@@ -11,7 +11,7 @@ import voluptuous as vol
 from homeassistant.core import CALLBACK_TYPE
 from homeassistant.helpers.importlib import async_import_module
 
-from ..decorator_abc import DispatchData, TriggerDecorator
+from ..decorator_abc import DispatchData, WaitUntilDecorator
 from .base import AutoKwargsDecorator, ExpressionDecorator
 
 if TYPE_CHECKING:
@@ -20,11 +20,13 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
-class MQTTTriggerDecorator(TriggerDecorator, ExpressionDecorator, AutoKwargsDecorator):
+class MQTTTriggerDecorator(WaitUntilDecorator, ExpressionDecorator, AutoKwargsDecorator):
     """Implementation for @mqtt_trigger."""
 
     name = "mqtt_trigger"
-    args_schema = vol.Schema(vol.All([vol.Coerce(str)], vol.Length(min=1, max=2)))
+    args_schema = vol.Schema(
+        vol.All([vol.Coerce(str)], vol.Length(min=1, max=2, msg="expected 1 or 2 arguments"))
+    )
     kwargs_schema = vol.Schema({vol.Optional("encoding", default="utf-8"): str})
 
     encoding: str

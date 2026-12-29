@@ -7,6 +7,7 @@ from collections import OrderedDict
 import copy
 import io
 import logging
+from typing import Any
 
 import voluptuous as vol
 import yaml
@@ -16,7 +17,7 @@ from homeassistant.core import ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.service import async_set_service_schema
 
-from .. import DOMAIN, SERVICE_JUPYTER_KERNEL_START, Function, State
+from .. import DOMAIN, SERVICE_GENERATE_STUBS, SERVICE_JUPYTER_KERNEL_START, Function, State
 from ..decorator import FunctionDecoratorManager
 from ..decorator_abc import DispatchData
 from .base import RequestResponseDecorator
@@ -24,7 +25,7 @@ from .base import RequestResponseDecorator
 _LOGGER = logging.getLogger(__name__)
 
 # the UI input for a parameter annotated with a simple type
-_ANNOTATION_SELECTORS = {
+_ANNOTATION_SELECTORS: dict[str, dict[str, Any]] = {
     "bool": {"boolean": {}},
     "int": {"number": {}},
     "float": {"number": {"mode": "box", "step": "any"}},
@@ -73,11 +74,7 @@ def service_validator(args: list[str]) -> list[str]:
     """Validate and normalize service name."""
     if len(args) == 0:
         return []
-    s = str(args[0]).strip()
-
-    if not isinstance(s, str):
-        raise vol.Invalid("must be string")
-    s = s.strip()
+    s = args[0].strip()
     if s.count(".") != 1:
         raise vol.Invalid("argument 1 should be a string with one period")
     domain, name = s.split(".", 1)
@@ -93,9 +90,12 @@ class ServiceDecorator(RequestResponseDecorator):
     """
 
     name = "service"
-    args_schema = vol.Schema(vol.All(vol.Length(max=1), service_validator))
+    args_schema = vol.Schema(vol.All(vol.Length(max=1), [str], service_validator))
     kwargs_schema = vol.Schema(
-        {vol.Optional("supports_response", default=SupportsResponse.NONE): vol.Coerce(SupportsResponse)}
+        {
+            vol.Optional("supports_response", default=SupportsResponse.NONE): vol.Coerce(SupportsResponse),
+            vol.Optional("description"): vol.Any(str, dict, None),
+        }
     )
 
     # @service is only applied to functions
@@ -109,16 +109,14 @@ class ServiceDecorator(RequestResponseDecorator):
 
         if len(self.args) != 2:
             self.args = [DOMAIN, self.dm.func_name]
-        # This condition still does not verify the domain. Keep the behavior
-        # for transition compatibility and revisit it after the legacy
-        # subsystem is removed.
-        if self.args[1] in (SERVICE_RELOAD, SERVICE_JUPYTER_KERNEL_START):
-            # Keep this wording for transition compatibility. Once the legacy
-            # subsystem is removed, update the message and related tests.
-            raise SyntaxError(
-                f"function '{self.dm.func_name}' defined in {self.dm.ast_ctx.get_global_ctx_name()}: "
-                f"@service conflicts with builtin service"
-            )
+        # Home Assistant ignores the case of service names
+        domain, name = (arg.lower() for arg in self.args)
+        if domain == DOMAIN and name in (
+            SERVICE_RELOAD,
+            SERVICE_JUPYTER_KERNEL_START,
+            SERVICE_GENERATE_STUBS,
+        ):
+            raise ValueError(f"@{self.name}: conflicts with builtin service {DOMAIN}.{name}")
 
         ast_funcdef = self.dm.eval_func.func_def
         args = ast_funcdef.args
@@ -139,26 +137,25 @@ class ServiceDecorator(RequestResponseDecorator):
         params = [arg.arg for arg in args.args + args.kwonlyargs if arg.arg not in call_added]
         required = {name for name in params if name not in defaults}
 
-        desc = ast.get_docstring(ast_funcdef)
-        if desc is None or desc == "":
-            desc = f"pyscript function {ast_funcdef.name}()"
-        desc = desc.lstrip(" \n\r")
-        if desc.startswith("yaml"):
+        description = self.kwargs.get("description")
+        desc: Any = description
+        if description is None:
+            desc = (ast.get_docstring(ast_funcdef) or f"pyscript function {ast_funcdef.name}()").lstrip(
+                " \n\r"
+            )
+        if isinstance(desc, dict):
+            self.description = desc
+        elif description is None and desc.startswith("yaml"):
             try:
                 desc = desc[4:].lstrip(" \n\r")
                 file_desc = io.StringIO(desc)
                 self.description = yaml.safe_load(file_desc) or OrderedDict()
                 file_desc.close()
             except Exception as exc:
-                self.dm.logger.error(
-                    "Unable to decode yaml doc_string for %s(): %s",
-                    ast_funcdef.name,
-                    str(exc),
-                )
-                raise exc
+                raise ValueError(f"@{self.name}: invalid yaml in docstring: {exc}") from None
         else:
             annotations = {arg.arg: arg.annotation for arg in args.args + args.kwonlyargs}
-            fields = OrderedDict()
+            fields: OrderedDict[str, Any] = OrderedDict()
             for name in params:
                 field = fields[name] = OrderedDict()
                 if name in required:
@@ -179,11 +176,12 @@ class ServiceDecorator(RequestResponseDecorator):
     async def _service_callback(self, call: ServiceCall) -> ServiceResponse:
         _LOGGER.info("Service callback: %s", call.service)
 
+        # the call's own values go last, so the caller can't replace them with service data
         func_args = {
+            **call.data,
             "trigger_type": "service",
             "context": call.context,
         }
-        func_args.update(call.data)
 
         result = await self.handle_request(func_args)
         if call.return_response and result is None:
@@ -218,9 +216,7 @@ class ServiceDecorator(RequestResponseDecorator):
         )
         async_set_service_schema(Function.hass, domain, name, self.description)
 
-        # update service params. In the legacy implementation, Pyscript services were registered
-        # right after the function definition, then decorators were executed, and finally the
-        # service cache was updated.
+        # refresh the cached service parameters, which entity methods use, now that the service is registered
         await State.get_service_params()
 
     async def stop(self) -> None:

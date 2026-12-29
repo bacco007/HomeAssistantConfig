@@ -20,10 +20,13 @@ from homeassistant.util import dt as dt_util
 
 from .. import decorator_abc
 from ..decorator import WaitUntilDecoratorManager
-from ..decorator_abc import DecoratorManagerStatus, DispatchData, TriggerDecorator, TriggerHandlerDecorator
+from ..decorator_abc import DecoratorManagerStatus, DispatchData, TriggerHandlerDecorator, WaitUntilDecorator
 from .base import AutoKwargsDecorator
 
 _LOGGER = logging.getLogger(__name__)
+
+# a date that omits the year, at the start of a datetime, eg: "12/24 18:00"
+YEARLESS_DATE_RE = re.compile(r"(\d+)[-/](\d+)(?![-/\d])")
 
 
 def dt_now():
@@ -99,7 +102,9 @@ class TrigTime:
                 cls.dow2int[name[0:3]] = idx
 
     @classmethod
-    async def parse_date_time(cls, date_time_str, day_offset, now, startup_time):
+    async def parse_date_time(
+        cls, date_time_str, day_offset, now, startup_time, *, missing_sun_raises=False
+    ):
         """Parse a date time string, returning datetime."""
         year = now.year
         month = now.month
@@ -108,9 +113,9 @@ class TrigTime:
 
         dt_str_orig = dt_str = date_time_str.strip().lower()
         #
-        # parse the date
+        # parse the date, and the T (lower case here) that ISO format puts before the time
         #
-        match0 = re.match(r"0*(\d+)[-/]0*(\d+)(?:[-/]0*(\d+))?", dt_str)
+        match0 = re.match(r"0*(\d+)[-/]0*(\d+)(?:[-/]0*(\d+))?t?", dt_str)
         match1 = re.match(r"(\w+)", dt_str)
         if match0:
             if match0[3]:
@@ -167,6 +172,8 @@ class TrigTime:
             event = SUN_EVENT_SUNRISE if dt_str.startswith(SUN_EVENT_SUNRISE) else SUN_EVENT_SUNSET
             time_sun = sun.get_astral_event_date(cls.hass, event, dt.date(year, month, day))
             if time_sun is None:
+                if missing_sun_raises:
+                    raise ValueError(f"no {event} on {year}/{month}/{day} at this latitude")
                 _LOGGER.warning("'%s' not defined at this latitude", dt_str)
                 # return something in the past so it is ignored
                 return now - dt.timedelta(days=100), fixed_date
@@ -248,6 +255,27 @@ class TrigTime:
         return result
 
     @classmethod
+    async def next_yearly(cls, date_time_str, now, startup_time):
+        """Return the next time of a datetime that omits the year, or None if there is none."""
+        # Raises ValueError for a date that no year has, eg: 2/30
+        dt.datetime(2000, *map(int, YEARLESS_DATE_RE.match(date_time_str).groups()))
+
+        # Start with last year, since an offset can move its date into this year. Eight years
+        # is the longest time between two Feb 29.
+        for year in range(now.year - 1, now.year + 9):
+            try:
+                this_t, _ = await cls.parse_date_time(
+                    date_time_str, 0, dt.datetime(year, 1, 1), startup_time, missing_sun_raises=True
+                )
+            except ValueError:
+                # a year without that Feb 29, or without a sunrise or sunset on that date
+                continue
+            if now < this_t or now == this_t == startup_time:
+                return this_t
+        _LOGGER.warning("'%s' has no time in the next years", date_time_str)
+        return None
+
+    @classmethod
     async def timer_trigger_next(cls, time_spec, now, startup_time):
         """Return the next trigger time based on the given time and time specification."""
         next_time = None
@@ -291,13 +319,19 @@ class TrigTime:
                     next_time_adj = now + delta
 
             elif len(match1) == 3:
-                this_t, _ = await cls.parse_date_time(match1[1].strip(), 0, now, startup_time)
-                day_offset = (now - this_t).days + 1
-                if day_offset != 0 and this_t != startup_time:
-                    #
-                    # Try a day offset (won't make a difference if spec has full date)
-                    #
-                    this_t, _ = await cls.parse_date_time(match1[1].strip(), day_offset, now, startup_time)
+                date_time_str = match1[1].strip()
+                if YEARLESS_DATE_RE.match(date_time_str):
+                    this_t = await cls.next_yearly(date_time_str, now, startup_time)
+                else:
+                    this_t, _ = await cls.parse_date_time(date_time_str, 0, now, startup_time)
+                    day_offset = (now - this_t).days + 1
+                    if day_offset != 0 and this_t != startup_time:
+                        #
+                        # Try a day offset (won't make a difference if spec has full date)
+                        #
+                        this_t, _ = await cls.parse_date_time(date_time_str, day_offset, now, startup_time)
+                if this_t is None:
+                    continue
                 startup = now == this_t and now == startup_time
                 if (now < this_t or startup) and (next_time is None or this_t < next_time):
                     next_time_adj = next_time = this_t
@@ -378,8 +412,10 @@ class TimeActiveDecorator(TriggerHandlerDecorator, AutoKwargsDecorator):
 
     async def _dispatch_after_hold_off(self) -> None:
         """Dispatch the latest suppressed payload after the current hold-off window."""
+        # only started when hold_off is set
+        hold_off = self.hold_off or 0.0
         while self._pending_data is not None:
-            delay = self.last_trig_time + self.hold_off - time.monotonic()
+            delay = self.last_trig_time + hold_off - time.monotonic()
             if delay > 0.0:
                 # A trigger may pass and clear _pending_data while we sleep;
                 # re-check the loop condition after every await.
@@ -414,15 +450,9 @@ class TimeActiveDecorator(TriggerHandlerDecorator, AutoKwargsDecorator):
             else:
                 now = dt_now()
 
-            for time_spec in self.args:
-                _LOGGER.debug("time_spec %s, %s", time_spec, self)
-                _LOGGER.debug("time_active now %s, %s", now, self)
-                if await TrigTime.timer_active_check(time_spec, now, self.dm.startup_time):
-                    self.last_trig_time = time.monotonic()
-                    if data is not self._pending_data:
-                        self._pending_data = None
-                    return True
-            return False
+            _LOGGER.debug("time_active now %s, %s", now, self)
+            if not await TrigTime.timer_active_check(self.args, now, self.dm.startup_time):
+                return False
 
         self.last_trig_time = time.monotonic()
         if data is not self._pending_data:
@@ -437,24 +467,16 @@ class TimeActiveDecorator(TriggerHandlerDecorator, AutoKwargsDecorator):
             self._hold_off_task.cancel()
 
 
-class TimeTriggerDecorator(TriggerDecorator):
+class TimeTriggerDecorator(WaitUntilDecorator):
     """Implementation for @time_trigger."""
 
     name = "time_trigger"
-    # args_schema = vol.Schema(vol.All([vol.Coerce(str)], vol.Length(min=0)))
-    args_schema = vol.Schema(
-        vol.All(
-            vol.Length(min=0),
-            vol.All(
-                [str], msg="argument 2 should be a string"
-            ),  # Keep this wording for transition compatibility.
-        )
-    )
+    args_schema = vol.Schema([str])
 
     run_on_startup: bool = False
     run_on_shutdown: bool = False
     timespec: list[str]
-    _cycle_task: asyncio.Task = None
+    _cycle_task: asyncio.Task | None = None
 
     async def validate(self) -> None:
         """Validate the decorator arguments."""

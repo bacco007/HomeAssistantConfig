@@ -7,7 +7,6 @@ from typing import Any, ClassVar, Self
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Context, HomeAssistant, State as CoreState
-from homeassistant.helpers.restore_state import DATA_RESTORE_STATE
 from homeassistant.helpers.service import async_get_all_descriptions
 
 try:
@@ -24,7 +23,7 @@ try:
     )
 except ImportError:
     # HA < 2026.5
-    from homeassistant.helpers.template import (  # type: ignore[no-redef]
+    from homeassistant.helpers.template import (  # type: ignore[no-redef,attr-defined]
         _SENTINEL,
         forgiving_boolean,
         forgiving_float as _forgiving_float,
@@ -60,13 +59,16 @@ except ImportError:
 
 from homeassistant.util import dt as dt_util
 
-from .const import LOGGER_PATH
-from .entity import PyscriptEntity
+from .const import DOMAIN, LOGGER_PATH, PERSISTENCE
 from .function import Function
 
 _LOGGER = logging.getLogger(LOGGER_PATH + ".state")
 
 STATE_VIRTUAL_ATTRS = {"entity_id", "last_changed", "last_updated", "last_reported"}
+
+# StateVal.__dict__ holds the entity's attributes, and under this key (which isn't an identifier, so
+# attribute syntax can't reach it) a tuple of the values for the virtual attributes
+STATE_VAL_CORE_STATE = "pyscript:core_state"
 
 
 class StateVal(str):
@@ -76,29 +78,53 @@ class StateVal(str):
         """Create a new instance given a state variable."""
         new_var = super().__new__(cls, state.state)
         new_var.__dict__ = state.attributes.copy()
-        new_var.entity_id = state.entity_id
-        new_var.last_updated = state.last_updated
-        new_var.last_changed = state.last_changed
-        new_var.last_reported = state.last_reported
+        new_var.__dict__[STATE_VAL_CORE_STATE] = (
+            state.entity_id,
+            state.last_changed,
+            state.last_updated,
+            state.last_reported,
+        )
         return new_var
 
-    def as_float(self, default: float = TYPECAST_SENTINEL) -> float:
+    # the virtual attributes are properties, so they take precedence over entity attributes with the
+    # same name, which are still kept, eg, for state.getattr()
+    @property
+    def entity_id(self) -> str:
+        """Return the entity id."""
+        return self.__dict__[STATE_VAL_CORE_STATE][0]
+
+    @property
+    def last_changed(self) -> datetime:
+        """Return the last time the state value changed."""
+        return self.__dict__[STATE_VAL_CORE_STATE][1]
+
+    @property
+    def last_updated(self) -> datetime:
+        """Return the last time the state value or attributes changed."""
+        return self.__dict__[STATE_VAL_CORE_STATE][2]
+
+    @property
+    def last_reported(self) -> datetime:
+        """Return the last time the integration set the state."""
+        return self.__dict__[STATE_VAL_CORE_STATE][3]
+
+    def as_float(self, default: Any = TYPECAST_SENTINEL) -> float:
         """Return the state converted to float via the forgiving helper."""
         return TypeCastExtension.forgiving_float(self, default=default)
 
-    def as_int(self, default: int = TYPECAST_SENTINEL, base: int = 10) -> int:
+    def as_int(self, default: Any = TYPECAST_SENTINEL, base: int = 10) -> int:
         """Return the state converted to int via the forgiving helper."""
         return TypeCastExtension.forgiving_int(self, default=default, base=base)
 
-    def as_bool(self, default: bool = _SENTINEL) -> bool:
+    def as_bool(self, default: Any = _SENTINEL) -> bool:
         """Return the state converted to bool via the forgiving helper."""
         return forgiving_boolean(self, default=default)
 
-    def as_round(self, precision: int = 0, method: str = "common", default: float = MATH_SENTINEL) -> float:
+    def as_round(self, precision: int = 0, method: str = "common", default: Any = MATH_SENTINEL) -> float:
         """Return the rounded state value via the forgiving helper."""
         return MathExtension.forgiving_round(self, precision=precision, method=method, default=default)
 
-    def as_datetime(self, default: datetime = _SENTINEL) -> datetime:
+    def as_datetime(self, default: Any = _SENTINEL) -> datetime:
         """Return the state converted to a datetime, matching the forgiving template behaviour."""
         try:
             return dt_util.parse_datetime(self, raise_on_error=True)
@@ -120,6 +146,13 @@ class StateVal(str):
         return not self.is_unknown() and not self.is_unavailable()
 
 
+def state_val_attributes(value: StateVal) -> dict[str, Any]:
+    """Return a copy of the entity's attributes in a StateVal."""
+    attrs = value.__dict__.copy()
+    del attrs[STATE_VAL_CORE_STATE]
+    return attrs
+
+
 STATE_CALLABLE_ATTRS = {
     attr for attr, value in StateVal.__dict__.items() if callable(value) and not attr.startswith("_")
 }
@@ -136,7 +169,7 @@ class State:
     #
     # notify message queues by variable
     #
-    notify: ClassVar[dict[str, dict[asyncio.Queue, list[str]]]] = {}
+    notify: ClassVar[dict[str, dict[asyncio.Queue, set[str]]]] = {}
 
     #
     # Last value of state variable notifications.  We maintain this
@@ -150,11 +183,6 @@ class State:
     # pyscript yaml configuration
     #
     pyscript_config: ClassVar[dict[str, Any]] = {}
-
-    #
-    # pyscript vars which have already been registered as persisted
-    #
-    persisted_vars: ClassVar[dict[str, PyscriptEntity]] = {}
 
     #
     # other parameters of all services that have "entity_id" as a parameter
@@ -262,9 +290,7 @@ class State:
                 #
                 # value is a StateVal, so extract the attributes and value
                 #
-                new_attributes = value.__dict__.copy()
-                for discard in STATE_VIRTUAL_ATTRS:
-                    new_attributes.pop(discard, None)
+                new_attributes = state_val_attributes(value)
             value = str(value)
 
         state_value = None
@@ -300,33 +326,18 @@ class State:
             #
             cls.notify_var_last[var_name] = StateVal(cls.hass.states.get(var_name))
 
-        if var_name in cls.persisted_vars:
-            cls.persisted_vars[var_name].set_state(value)
-            cls.persisted_vars[var_name].set_attributes(new_attributes)
-
     @classmethod
     def setattr(cls, var_attr_name, value):
         """Set a state variable's attribute in hass."""
         parts = var_attr_name.split(".")
         if len(parts) != 3:
             raise NameError(f"invalid name {var_attr_name} (should be 'domain.entity.attr')")
-        if not cls.exist(f"{parts[0]}.{parts[1]}"):
-            raise NameError(f"state {parts[0]}.{parts[1]} doesn't exist")
-        cls.set(f"{parts[0]}.{parts[1]}", **{parts[2]: value})
-
-    @classmethod
-    async def register_persist(cls, var_name):
-        """Register pyscript state variable to be persisted with RestoreState."""
-        if var_name.startswith("pyscript.") and var_name not in cls.persisted_vars:
-            # this is a hack accessing hass internals; should re-implement using RestoreEntity
-            restore_data = cls.hass.data[DATA_RESTORE_STATE]
-            this_entity = PyscriptEntity()
-            this_entity.entity_id = var_name
-            cls.persisted_vars[var_name] = this_entity
-            try:
-                restore_data.async_restore_entity_added(this_entity)
-            except TypeError:
-                restore_data.async_restore_entity_added(var_name)
+        var_name = f"{parts[0]}.{parts[1]}"
+        state = cls.hass.states.get(var_name)
+        if state is None:
+            raise NameError(f"state {var_name} doesn't exist")
+        # not passed as a keyword, since the attribute can be named like a parameter of set()
+        cls.set(var_name, state.state, {**state.attributes, parts[2]: value})
 
     @classmethod
     async def persist(cls, var_name, default_value=None, default_attributes=None):
@@ -334,16 +345,16 @@ class State:
         if var_name.count(".") != 1 or not var_name.startswith("pyscript."):
             raise NameError(f"invalid name {var_name} (should be 'pyscript.entity')")
 
-        await cls.register_persist(var_name)
+        cls.hass.data[DOMAIN][PERSISTENCE].persist(var_name)
         exists = cls.exist(var_name)
 
         if not exists and default_value is not None:
             cls.set(var_name, default_value, default_attributes)
         elif exists and default_attributes is not None:
-            # Patch the attributes with new values if necessary
+            # Add any missing default attributes after the current ones, keeping their order
             current = cls.hass.states.get(var_name)
-            new_attributes = {k: v for (k, v) in default_attributes.items() if k not in current.attributes}
-            cls.set(var_name, current.state, **new_attributes)
+            missing = {k: v for k, v in default_attributes.items() if k not in current.attributes}
+            cls.set(var_name, current.state, {**current.attributes, **missing})
 
     @classmethod
     def exist(cls, var_name):
@@ -459,10 +470,7 @@ class State:
     def getattr(cls, var_name):
         """Return a dict of attributes for a state variable."""
         if isinstance(var_name, StateVal):
-            attrs = var_name.__dict__.copy()
-            for discard in STATE_VIRTUAL_ATTRS:
-                attrs.pop(discard, None)
-            return attrs
+            return state_val_attributes(var_name)
         if var_name.count(".") != 1:
             raise NameError(f"invalid name {var_name} (should be 'domain.entity')")
         value = cls.hass.states.get(var_name)

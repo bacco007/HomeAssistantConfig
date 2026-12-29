@@ -3,18 +3,29 @@
 import ast
 import asyncio
 import builtins
+from collections.abc import Iterator, MutableMapping
+import contextlib
 import copy
 import functools
 import importlib
 import inspect
+import itertools
 import keyword
 import logging
 import operator
 import sys
 import time
 import traceback
-from types import CellType, CodeType, FunctionType, MethodType, TracebackType
-from typing import TYPE_CHECKING, Any
+from types import (
+    CellType,
+    CodeType,
+    FunctionType,
+    MethodType,
+    TracebackType,
+    prepare_class,
+    resolve_bases,
+)
+from typing import TYPE_CHECKING, Any, ClassVar, NoReturn, get_origin
 import weakref
 
 from .const import (
@@ -25,9 +36,11 @@ from .const import (
     LOGGER_PATH,
 )
 from .function import Function
-from .state import State
+from .source import Source, StringSource
+from .state import STATE_VIRTUAL_ATTRS, State, StateVal, state_val_attributes
 
 if TYPE_CHECKING:
+    from .decorator_abc import Decorator
     from .global_ctx import GlobalContext
 
 type SymTable = dict[str, Any]
@@ -35,7 +48,9 @@ type SymTable = dict[str, Any]
 _LOGGER = logging.getLogger(LOGGER_PATH + ".eval")
 
 #
-# Built-ins to exclude to improve security or avoid i/o
+# Built-ins that pyscript code can't use: breakpoint, input and open would block the event
+# loop, and print is replaced by a pyscript function that logs at debug level (see
+# Function.init()). compile and memoryview are excluded too.
 #
 BUILTIN_EXCLUDE = {
     "breakpoint",
@@ -49,23 +64,6 @@ BUILTIN_EXCLUDE = {
 COMP_DECORATORS = {
     "pyscript_compile",
     "pyscript_executor",
-}
-
-TRIGGER_KWARGS = {
-    "context",
-    "event_type",
-    "old_value",
-    "payload",
-    "payload_obj",
-    "qos",
-    "request",
-    "retain",
-    "topic",
-    "trigger_type",
-    "trigger_time",
-    "var_name",
-    "value",
-    "webhook_id",
 }
 
 #
@@ -84,10 +82,10 @@ GENEXP_SCOPE_ATTRS = (
     "curr_func",
     "genexp_iter",
     "genexp_id",
-    "code_str",
-    "code_list",
     "class_sym_table",
+    "class_sym_tables",
     "class_global_names",
+    "class_local_names",
     "loop_scopes",
 )
 
@@ -96,9 +94,13 @@ def ast_eval_exec_factory(ast_ctx, mode):
     """Generate a function that executes eval() or exec() with given ast_ctx."""
 
     async def eval_func(arg_str, eval_globals=None, eval_locals=None):
-        eval_ast = AstEval(ast_ctx.name, ast_ctx.global_ctx)
-        eval_ast.parse(arg_str, f"{mode}()", mode=mode)
-        eval_ast.local_sym_table = ast_ctx.local_sym_table
+        if isinstance(arg_str, list):
+            arg_str = "\n".join(arg_str)
+        source = StringSource.from_code(f"{mode}()", arg_str, origin=ast_ctx.current_source)
+        eval_ast = AstEval(ast_ctx.global_ctx, source, name=ast_ctx.name)
+        eval_ast.owner_global_ctx = ast_ctx.owner_global_ctx
+        eval_ast.parse(mode=mode)
+        eval_ast.external_vars = ast_ctx.external_vars
         if eval_globals is not None:
             eval_ast.global_sym_table = eval_globals
             if eval_locals is not None:
@@ -186,12 +188,14 @@ def ast_locals_factory(ast_ctx):
 #
 # Built-in functions that are also passed the ast context
 #
-BUILTIN_AST_FUNCS_FACTORY = {
-    "eval": ast_eval_factory,
-    "exec": ast_exec_factory,
-    "globals": ast_globals_factory,
-    "locals": ast_locals_factory,
-}
+Function.register_ast(
+    {
+        "eval": ast_eval_factory,
+        "exec": ast_exec_factory,
+        "globals": ast_globals_factory,
+        "locals": ast_locals_factory,
+    }
+)
 
 
 #
@@ -201,9 +205,9 @@ BUILTIN_AST_FUNCS_FACTORY = {
 class EvalStopFlow:
     """Denotes a statement or action that stops execution flow, eg: return, break etc."""
 
-    _name = None
+    _name: ClassVar[str]
 
-    def name(self):
+    def name(self) -> str:
         """Return short name."""
         return self._name
 
@@ -284,6 +288,42 @@ def strip_qualname_prefix(code, prefix):
         for const in code.co_consts
     )
     return code.replace(co_qualname=code.co_qualname.removeprefix(prefix), co_consts=consts)
+
+
+class _LocalSymTable(MutableMapping[str, Any]):
+    """Read-through view of a local sym_table that unwraps EvalLocalVar entries for exec()."""
+
+    def __init__(self, sym_table: SymTable) -> None:
+        """Initialize with the enclosing function's local symbol table."""
+        self.sym_table = sym_table
+        self.assigned: SymTable = {}
+
+    def __getitem__(self, key: str) -> Any:
+        """Return assigned value or unwrapped EvalLocalVar value."""
+        if key in self.assigned:
+            return self.assigned[key]
+        val = self.sym_table[key]
+        if isinstance(val, EvalLocalVar):
+            if not val.is_defined():
+                raise UnboundLocalError(unbound_local_msg(key))
+            return val.get()
+        return val
+
+    def __setitem__(self, key: str, value: Any) -> None:
+        """Record an assignment made by exec() without mutating sym_table."""
+        self.assigned[key] = value
+
+    def __delitem__(self, key: str) -> None:
+        """Delete an assigned entry."""
+        del self.assigned[key]
+
+    def __iter__(self) -> Iterator[str]:
+        """Iterate over all keys visible in the local symbol table."""
+        return iter(self.sym_table.keys() | self.assigned.keys())
+
+    def __len__(self) -> int:
+        """Return total number of keys visible in the local symbol table."""
+        return len(self.sym_table.keys() | self.assigned.keys())
 
 
 class EvalLocalVar:
@@ -444,6 +484,21 @@ AUGASSIGN_OPS = {
     ast.BitOr: operator.ior,
     ast.BitXor: operator.ixor,
     ast.BitAnd: operator.iand,
+}
+
+
+# the function for each comparison operator
+COMPARE_OPS = {
+    ast.Eq: operator.eq,
+    ast.NotEq: operator.ne,
+    ast.Lt: operator.lt,
+    ast.LtE: operator.le,
+    ast.Gt: operator.gt,
+    ast.GtE: operator.ge,
+    ast.Is: operator.is_,
+    ast.IsNot: operator.is_not,
+    ast.In: lambda left, right: left in right,
+    ast.NotIn: lambda left, right: left not in right,  # codespell:ignore notin
 }
 
 
@@ -634,31 +689,30 @@ class EvalFunc:
     def __init__(
         self,
         func_def: ast.FunctionDef,
-        code_list: list[str],
-        code_str: str,
+        source: Source,
         global_ctx: "GlobalContext",
         async_func: bool = False,
     ) -> None:
         """Initialize a function calling context."""
         self.func_def = func_def
         self.name = func_def.name
+        # the code that defines the function, which it keeps when called from another source
+        self.source = source
         self.global_ctx = global_ctx
         self.global_ctx_name = global_ctx.get_name()
         self.logger = logging.getLogger(LOGGER_PATH + "." + self.global_ctx_name)
-        self.defaults = []
-        self.kw_defaults = []
-        self.dm_decorators = []
-        self.global_names = set()
-        self.nonlocal_names = set()
+        self.defaults: list[Any] = []
+        self.kw_defaults: list[dict[str, Any]] = []
+        self.dm_decorators: list[Decorator] = []
+        self.global_names: set[str] = set()
+        self.nonlocal_names: set[str] = set()
         self.local_names = None
-        self.local_sym_table = {}
+        self.local_sym_table: SymTable = {}
         self.doc_string = ast.get_docstring(func_def)
         self.num_posonly_arg = len(self.func_def.args.posonlyargs)
         self.num_posn_arg = self.num_posonly_arg + len(self.func_def.args.args) - len(self.defaults)
         # like Python's __class__ cell: holds the class whose body defined this method, for super()
         self.class_cell: list[type | None] | None = None
-        self.code_list = code_list
-        self.code_str = code_str
         self.async_func = async_func
 
     def get_name(self):
@@ -679,19 +733,15 @@ class EvalFunc:
         for val in self.func_def.args.kw_defaults:
             self.kw_defaults.append({"ok": bool(val), "val": None if not val else await ast_ctx.aeval(val)})
 
-    async def trigger_init(self, trig_ctx, func_name):
-        """Log and name calls after trig_ctx, eg: for a function returned by a decorator from another module."""
-        # legacy: what is left of the old trigger setup
-        trig_ctx_name = trig_ctx.get_name()
-        self.logger = logging.getLogger(LOGGER_PATH + "." + trig_ctx_name)
-        self.global_ctx.set_logger_name(trig_ctx_name)
-        self.global_ctx_name = trig_ctx_name
+    def set_global_ctx_name(self, global_ctx):
+        """Log and name calls after global_ctx, eg: for a function returned by a decorator from another module."""
+        name = global_ctx.get_name()
+        self.logger = logging.getLogger(LOGGER_PATH + "." + name)
+        self.global_ctx.set_logger_name(name)
+        self.global_ctx_name = name
 
     async def eval_decorators(self, ast_ctx):
         """Evaluate the function decorators arguments."""
-        code_str, code_list = ast_ctx.code_str, ast_ctx.code_list
-        ast_ctx.code_str, ast_ctx.code_list = self.code_str, self.code_list
-
         dec_other = []
         dec_dm = []
         for dec in self.func_def.decorator_list:
@@ -700,7 +750,6 @@ class EvalFunc:
             else:
                 dec_other.append(await ast_ctx.aeval(dec))
 
-        ast_ctx.code_str, ast_ctx.code_list = code_str, code_list
         return reversed(dec_other), dec_dm
 
     async def resolve_nonlocals(self, ast_ctx):
@@ -823,23 +872,7 @@ class EvalFunc:
         if self.func_def.args.kwarg:
             sym_table[self.func_def.args.kwarg.arg] = kwargs
         elif kwargs:
-            if unexpected := [name for name in kwargs if name not in TRIGGER_KWARGS]:
-                raise TypeError(f"{self.name}() got an unexpected keyword argument '{unexpected[0]}'")
-            # Unexpected keyword arguments named in TRIGGER_KWARGS are still ignored in any call;
-            # decorator wrappers rely on it to pass trigger kwargs on via **kwargs.
-            # Deprecated: this will become a TypeError, as in Python. See
-            # https://github.com/custom-components/pyscript/issues/905
-            # The flag is kept on the AST node, so a function redefined on every call of its
-            # enclosing function warns once per source definition, not once per call.
-            if not getattr(self.func_def, "pyscript_ignored_kwargs_warned", False):
-                self.func_def.pyscript_ignored_kwargs_warned = True
-                self.logger.warning(
-                    "%s() was called with keyword arguments it doesn't declare: %s; they are ignored "
-                    "for now, but this will raise TypeError in a future release; declare them or add **kwargs "
-                    "(see https://github.com/custom-components/pyscript/issues/905)",
-                    self.name,
-                    ", ".join(sorted(kwargs)),
-                )
+            raise TypeError(f"{self.name}() got an unexpected keyword argument '{next(iter(kwargs))}'")
         num_posn = self.num_posonly_arg + len(self.func_def.args.args)
         if self.func_def.args.vararg:
             if len(args) > num_posn:
@@ -884,8 +917,6 @@ class EvalFunc:
             ast_ctx.sym_table_stack.append(ast_ctx.sym_table)
             prev_sym_table = None
         ast_ctx.sym_table = sym_table
-        code_str, code_list = ast_ctx.code_str, ast_ctx.code_list
-        ast_ctx.code_str, ast_ctx.code_list = self.code_str, self.code_list
         prev_func = ast_ctx.curr_func
         prev_genexp = ast_ctx.genexp_iter, ast_ctx.genexp_id
         ast_ctx.genexp_iter = ast_ctx.genexp_id = None
@@ -904,7 +935,6 @@ class EvalFunc:
             ast_ctx.curr_func = prev_func
             ast_ctx.genexp_iter, ast_ctx.genexp_id = prev_genexp
             ast_ctx.user_locals = save_user_locals
-            ast_ctx.code_str, ast_ctx.code_list = code_str, code_list
             if prev_sym_table is not None:
                 (
                     ast_ctx.global_sym_table,
@@ -1013,35 +1043,51 @@ class AstEval:
     # set while call_func() formats a call's arguments for debug logging, which can run pyscript code
     formatting_call_args = False
 
-    def __init__(self, name: str, global_ctx: "GlobalContext", logger_name: str | None = None) -> None:
-        """Initialize an interpreter execution context."""
-        self.name = name
+    def __init__(self, global_ctx: "GlobalContext", source: Source, *, name: str | None = None) -> None:
+        """Initialize an interpreter that runs source with global_ctx's globals."""
+        # what runs, for logs and messages; kept when pyscript.set_global_ctx() switches the globals
+        self.name = global_ctx.get_name() if name is None else name
         self.str = None
-        self.ast = None
+        self.ast: ast.AST | None = None
         self.global_ctx = global_ctx
+        # global_ctx switches while a call runs a function from another file; owner_global_ctx
+        # doesn't, so triggers created by that call are stopped when this context is reloaded
+        self.owner_global_ctx = global_ctx
         self.global_sym_table: SymTable = global_ctx.get_global_sym_table() if global_ctx else {}
         self.sym_table_stack: list[SymTable] = []
         self.sym_table = self.global_sym_table
-        self.local_sym_table: SymTable = {}
+        # Function.ast_functions that this context has used, by name
+        self.ast_funcs: dict[str, Any] = {}
+        # variables passed to eval(), eg, for a decorator's expression
+        self.external_vars: SymTable = {}
         self.user_locals: SymTable = {}
         self.curr_func: EvalFunc | None = None
         self.genexp_iter = None  # the outermost iterator of the generator expression being evaluated
         self.genexp_id = None  # an object that identifies that generator expression
-        self.filename = name
-        self.code_str: str | None = None
-        self.code_list: list[str] | None = None
-        self.logger_handlers = set()
+        self._source = source
+        self.logger_handlers: set[logging.Handler] = set()
         self.logger = None
-        self.set_logger_name(logger_name if logger_name is not None else self.name)
+        self.set_logger_name(self.name)
         self.config_entry = Function.hass.data.get(DOMAIN, {}).get(CONFIG_ENTRY, {})
         self.dec_eval_depth = 0
         self.class_sym_table: SymTable | None = None
-        self.class_sym_tables: list[SymTable] = []
+        self.class_sym_tables: tuple[SymTable, ...] = ()
         self.class_cell: list[type | None] | None = None
         self.class_global_names: set[str] = set()
+        self.class_local_names: set[str] = set()
         self.class_name: str | None = None
         self.loop_scopes: tuple[LoopScope, ...] = ()
         self.class_pending_annotations: list[tuple[str, ast.expr]] = []
+
+    @property
+    def source(self) -> Source:
+        """Return the code this interpreter was created to run."""
+        return self._source
+
+    @property
+    def current_source(self) -> Source:
+        """Use a running function's definition even when called from another source."""
+        return self.curr_func.source if self.curr_func else self.source
 
     async def ast_not_implemented(self, arg, *args):
         """Raise NotImplementedError exception for unimplemented AST types."""
@@ -1103,6 +1149,7 @@ class AstEval:
             _LOGGER.debug("Skipping stubs import %s", arg.module)
             return
         mod = await self.global_ctx.module_import(arg.module, arg.level)
+        is_pyscript_mod = mod is not None
         if not mod:
             if (
                 not self.config_entry.data.get(CONF_ALLOW_ALL_IMPORTS, False)
@@ -1119,13 +1166,32 @@ class AstEval:
                     if name[0] != "_":
                         self.assign_name(name, value)
             else:
-                if not hasattr(mod, imp.name):
-                    raise ImportError(
-                        f"cannot import name '{imp.name}' from '{mod.__name__}' "
-                        f"({getattr(mod, '__file__', None) or 'unknown location'})"
-                    )
-                value = getattr(mod, imp.name)
+                if hasattr(mod, imp.name):
+                    value = getattr(mod, imp.name)
+                else:
+                    # as in Python, the name can be a submodule that isn't loaded yet
+                    if is_pyscript_mod:
+                        value = await self.global_ctx.submodule_import(mod, imp.name)
+                    else:
+                        value = await self.import_submodule(mod, imp.name)
+                    if value is None:
+                        raise ImportError(
+                            f"cannot import name '{imp.name}' from '{mod.__name__}' "
+                            f"({getattr(mod, '__file__', None) or 'unknown location'})"
+                        )
                 self.assign_name(imp.name if imp.asname is None else imp.asname, value)
+
+    async def import_submodule(self, mod, name):
+        """Import a submodule of an installed package; return None if there is no such submodule."""
+        if not hasattr(mod, "__path__"):
+            return None
+        full_name = f"{mod.__name__}.{name}"
+        try:
+            return await Function.hass.async_add_executor_job(importlib.import_module, full_name)
+        except ModuleNotFoundError as err:
+            if err.name != full_name:
+                raise
+            return None
 
     async def ast_if(self, arg):
         """Execute if statement."""
@@ -1157,7 +1223,7 @@ class AstEval:
         else:
             for arg1 in arg.orelse:
                 val = await self.aeval(arg1)
-                if isinstance(val, EvalReturn):
+                if isinstance(val, EvalStopFlow):
                     return val
         return None
 
@@ -1179,30 +1245,42 @@ class AstEval:
         else:
             for arg1 in arg.orelse:
                 val = await self.aeval(arg1)
-                if isinstance(val, EvalReturn):
+                if isinstance(val, EvalStopFlow):
                     return val
         return None
 
     async def ast_classdef(self, arg):
         """Evaluate class definition."""
-        bases = [(await self.aeval(base)) for base in arg.bases]
+        orig_bases = tuple(await self.eval_elt_list(arg.bases))
         keywords = {kw.arg: await self.aeval(kw.value) for kw in arg.keywords}
-        metaclass = keywords.pop("metaclass", type(bases[0]) if bases else type)
-
-        if hasattr(metaclass, "__prepare__"):
-            sym_table = metaclass.__prepare__(arg.name, tuple(bases), **keywords)
-        else:
-            sym_table = {}
+        #
+        # as in Python, a base like NamedTuple or Generic[T] is replaced by the classes it stands for,
+        # and the most derived metaclass of all the bases is used (eg, EnumType for (str, Enum))
+        #
+        bases = resolve_bases(orig_bases)
+        metaclass, sym_table, keywords = prepare_class(arg.name, bases, keywords)
+        # the names the body binds or declares global, which aren't the enclosing function's variables
+        class_local_names: set[str] = set()
+        for arg1 in arg.body:
+            await self.get_names(arg1, global_names=class_local_names, local_names=class_local_names)
         self.sym_table_stack.append(self.sym_table)
         self.sym_table = sym_table
         prev_class_sym_table, self.class_sym_table = self.class_sym_table, sym_table
-        self.class_sym_tables.append(sym_table)
+        prev_class_sym_tables, self.class_sym_tables = (
+            self.class_sym_tables,
+            (*self.class_sym_tables, sym_table),
+        )
         class_cell: list[type | None] = [None]
         prev_class_cell, self.class_cell = self.class_cell, class_cell
         prev_class_global_names, self.class_global_names = self.class_global_names, set()
+        prev_class_local_names, self.class_local_names = self.class_local_names, class_local_names
         prev_class_name, self.class_name = self.class_name, arg.name
         prev_pending, self.class_pending_annotations = self.class_pending_annotations, []
         try:
+            # as in Python, the docstring is in the namespace before the body runs
+            doc_string = ast.get_docstring(arg)
+            if doc_string is not None:
+                sym_table["__doc__"] = doc_string
             for arg1 in arg.body:
                 val = await self.aeval(arg1)
                 if isinstance(val, EvalReturn):
@@ -1212,9 +1290,10 @@ class AstEval:
         finally:
             # restore the enclosing scope even if the class body raises and the exception is caught
             self.class_sym_table = prev_class_sym_table
-            self.class_sym_tables.pop()
+            self.class_sym_tables = prev_class_sym_tables
             self.class_cell = prev_class_cell
             self.class_global_names = prev_class_global_names
+            self.class_local_names = prev_class_local_names
             self.class_name = prev_class_name
             pending, self.class_pending_annotations = self.class_pending_annotations, prev_pending
             self.sym_table = self.sym_table_stack.pop()
@@ -1230,26 +1309,38 @@ class AstEval:
             #
             sym_table["__init__evalfunc_wrap__"] = sym_table["__init__"]
             del sym_table["__init__"]
+        if bases is not orig_bases:
+            sym_table["__orig_bases__"] = orig_bases
+            # NamedTuple reads it from here; this is what type() sets for the other classes
+            if "__module__" not in sym_table:
+                sym_table["__module__"] = __name__
         # create the class like any other instance, so a pyscript metaclass __new__ or __init__ is called
-        cls = await self.call_func(metaclass, None, arg.name, tuple(bases), sym_table, **keywords)
+        cls = await self.call_func(metaclass, None, arg.name, bases, sym_table, **keywords)
         if inspect.iscoroutine(cls):
             cls = await cls
         class_cell[0] = cls
         if pending:
-            await self.eval_pending_annotations(cls, arg.name, pending)
+            await self.eval_pending_annotations(cls, arg.name, pending, class_local_names)
         for dec_func in reversed(decorators):
             cls = await self.call_func(dec_func, None, cls)
         # as in Python, the name is bound only once the class has been created
         self.assign_name(arg.name, cls)
 
-    async def eval_pending_annotations(self, cls, cls_name, pending):
+    async def eval_pending_annotations(self, cls, cls_name, pending, class_local_names):
         """Evaluate class annotations that named the class itself, now that it exists."""
         annotations = cls.__dict__.get("__annotations__")
         if not isinstance(annotations, dict):
             return
+        enclosing_vars = {}
+        if self.curr_func:
+            enclosing_vars = {
+                name: var
+                for name, var in self.enclosing_sym_table().items()
+                if name not in class_local_names
+            }
         self.sym_table_stack.append(self.sym_table)
         # as in Python, an annotation sees the class's own names first, eg a type alias
-        self.sym_table = {cls_name: cls, **cls.__dict__}
+        self.sym_table = {**enclosing_vars, cls_name: cls, **cls.__dict__}
         try:
             for name, annotation in pending:
                 try:
@@ -1289,15 +1380,19 @@ class AstEval:
                 if len(pyscript_compile.keywords) > 0:
                     raise TypeError(f"@{dec_name}() takes no keyword arguments")
             arg.decorator_list = other_dec
-            # in a function, the name is a local variable whose value is kept in a cell
-            # (EvalLocalVar); exec() below replaces the cell, so keep it to put back
-            local_var = None
-            if arg.name in self.sym_table and isinstance(self.sym_table[arg.name], EvalLocalVar):
-                local_var = self.sym_table[arg.name]
-            code = compile(ast.Module(body=[arg], type_ignores=[]), filename=self.filename, mode="exec")
-            exec(code, self.global_sym_table, self.sym_table)  # pylint: disable=exec-used
+            code = compile(
+                ast.Module(body=[arg], type_ignores=[]),
+                filename=self.current_source.name,
+                mode="exec",
+            )
+            # in a function, locals are kept in EvalLocalVar cells; unwrap them for exec()
+            # so defaults/decorators see values rather than cells, and don't overwrite the cell
+            exec_locals: MutableMapping[str, Any] = (
+                _LocalSymTable(self.sym_table) if self.in_local_scope() else self.sym_table
+            )
+            exec(code, self.global_sym_table, exec_locals)  # pylint: disable=exec-used
 
-            func = self.sym_table[arg.name]
+            func = exec_locals[arg.name]
             if dec_name == "pyscript_executor":
                 if not inspect.iscoroutinefunction(func):
 
@@ -1313,15 +1408,14 @@ class AstEval:
                 else:
                     raise TypeError("@pyscript_executor() needs a regular, not async, function")
 
-            if local_var is not None:
-                # closures may already hold the cell, so put it back and store func in it
-                self.sym_table[arg.name] = local_var
-                local_var.set(func)
+            if arg.name in self.sym_table and isinstance(self.sym_table[arg.name], EvalLocalVar):
+                # closures may already hold the cell, so store func in it
+                self.sym_table[arg.name].set(func)
             else:
                 self.sym_table[arg.name] = func
             return
 
-        func = EvalFunc(arg, self.code_list, self.code_str, self.global_ctx, async_func)
+        func = EvalFunc(arg, self.current_source, self.global_ctx, async_func)
         if self.sym_table is self.class_sym_table:
             func.class_cell = self.class_cell
         elif self.curr_func:
@@ -1358,13 +1452,9 @@ class AstEval:
             func = func_var.get_func()
             func.dm_decorators = dec_dm
             if self.dec_eval_depth == 0:
-                try:
-                    await func.trigger_init(self.global_ctx, name)
-                except Exception as e:
-                    self.log_exception(e)
-
+                func.set_global_ctx_name(self.global_ctx)
                 if len(dec_dm) > 0:
-                    await self.get_global_ctx().create_decorator_manager(dec_dm, self, func_var)
+                    await self.owner_global_ctx.create_decorator_manager(dec_dm, self, func_var)
         else:
             func_var = func
 
@@ -1393,17 +1483,19 @@ class AstEval:
         # with enclosing functions). Compile the lambda inside a native function that has those
         # names as its parameters, so Python's compiler works out which of them the lambda reads,
         # exactly as Python would; they become the lambda's free variables, which we bind to the
-        # cells of our EvalLocalVar variables, so the lambda reads their current values.
+        # cells of our EvalLocalVar variables, so the lambda reads their current values. In a
+        # class body, those are the variables of the function the class is in.
         #
         enclosing_names = []
-        if self.in_local_scope():
+        enclosing_sym_table = self.enclosing_sym_table()
+        if enclosing_sym_table is not self.global_sym_table:
             enclosing_names = sorted(
                 name
                 for name in lambda_body_names(arg) - param_names(arg)
-                if isinstance(self.sym_table.get(name), EvalLocalVar)
+                if isinstance(enclosing_sym_table.get(name), EvalLocalVar)
             )
         lambda_code = self.cached_lambda_code(arg, enclosing_names)
-        closure = tuple(self.sym_table[name].get_cell() for name in lambda_code.co_freevars)
+        closure = tuple(enclosing_sym_table[name].get_cell() for name in lambda_code.co_freevars)
         # as in Python, a lambda without defaults has __defaults__ None
         func = FunctionType(lambda_code, self.global_sym_table, None, tuple(defaults) or None, closure)
         if kw_defaults:
@@ -1422,7 +1514,7 @@ class AstEval:
     def cached_lambda_code(self, arg, enclosing_names):
         """Return the compiled code of a lambda that can read enclosing_names, compiling it once."""
         # the compiled code depends only on the lambda and the names it might read from here
-        cache_key = (tuple(enclosing_names), self.filename)
+        cache_key = (tuple(enclosing_names), self.current_source.name)
         code_cache = arg.__dict__.setdefault("pyscript_lambda_code", {})
         lambda_code = code_cache.get(cache_key)
         if lambda_code is None:
@@ -1460,7 +1552,9 @@ class AstEval:
             ast.copy_location(node, arg)
         ast.fix_missing_locations(scope_func)
         module_code = compile(
-            ast.Module(body=[scope_func], type_ignores=[]), filename=self.filename, mode="exec"
+            ast.Module(body=[scope_func], type_ignores=[]),
+            filename=self.current_source.name,
+            mode="exec",
         )
         scope_code = next(const for const in module_code.co_consts if isinstance(const, CodeType))
         lambda_code = next(const for const in scope_code.co_consts if isinstance(const, CodeType))
@@ -1479,6 +1573,8 @@ class AstEval:
                 if isinstance(val, EvalStopFlow):
                     return val
         except Exception as err:
+            # where it was caught, for the formatter: the interpreter is unwound by the time it runs
+            formatter_caught_at = self.current_source, self.curr_func  # noqa: F841  # pylint: disable=unused-variable
             # match and bind the StopIteration Python replaced; if nothing matches, raise err unchanged
             visible_err = unwrap_stop_iteration(err)
             for handler in arg.handlers:
@@ -1571,6 +1667,8 @@ class AstEval:
             await self.call_func(exit_func, exit_attr, manager, *sys.exc_info())
             raise
         except Exception as err:  # pylint: disable=broad-exception-caught
+            # where it was caught, for the formatter: the interpreter is unwound by the time it runs
+            formatter_caught_at = self.current_source, self.curr_func  # noqa: F841  # pylint: disable=unused-variable
             # pass __exit__ the StopIteration Python replaced; if it isn't suppressed, raise err unchanged
             exc = unwrap_stop_iteration(err)
             if not await self.call_func(exit_func, exit_attr, manager, type(exc), exc, EXC_TRACEBACK(exc)):
@@ -1626,17 +1724,18 @@ class AstEval:
 
     async def recurse_assign(self, lhs, val):
         """Recursive assignment."""
-        if isinstance(lhs, ast.Tuple):
+        if isinstance(lhs, (ast.Tuple, ast.List)):
             try:
                 vals_iter = iter(val)
             except TypeError:
                 raise TypeError(f"cannot unpack non-iterable {type(val).__name__} object") from None
-            vals = [*vals_iter]
             got_star = 0
             for lhs_elt in lhs.elts:
                 if isinstance(lhs_elt, ast.Starred):
                     got_star = 1
                     break
+            # as in Python, without a starred target only one extra value is taken, to know there are too many
+            vals = [*(vals_iter if got_star else itertools.islice(vals_iter, len(lhs.elts) + 1))]
             if len(lhs.elts) > len(vals) + got_star:
                 if got_star:
                     err_msg = f"at least {len(lhs.elts) - got_star}"
@@ -1645,17 +1744,13 @@ class AstEval:
                 raise ValueError(f"not enough values to unpack (expected {err_msg}, got {len(vals)})")
             if len(lhs.elts) < len(vals) and got_star == 0:
                 # as in Python, the count is given only for a list, tuple or dict
-                got = f", got {len(vals)}" if type(val) in (list, tuple, dict) else ""
+                got = f", got {len(val)}" if type(val) in (list, tuple, dict) else ""
                 raise ValueError(f"too many values to unpack (expected {len(lhs.elts)}{got})")
             val_idx = 0
             for lhs_elt in lhs.elts:
                 if isinstance(lhs_elt, ast.Starred):
                     star_len = len(vals) - len(lhs.elts) + 1
-                    star_name = lhs_elt.value.id
-                    await self.recurse_assign(
-                        ast.Name(id=star_name, ctx=ast.Store()),
-                        vals[val_idx : val_idx + star_len],
-                    )
+                    await self.recurse_assign(lhs_elt.value, vals[val_idx : val_idx + star_len])
                     val_idx += star_len
                 else:
                     await self.recurse_assign(lhs_elt, vals[val_idx])
@@ -1787,7 +1882,9 @@ class AstEval:
     async def ast_delete(self, arg):
         """Execute del statement."""
         for arg1 in arg.targets:
-            if isinstance(arg1, ast.Subscript):
+            if isinstance(arg1, (ast.Tuple, ast.List)):
+                await self.ast_delete(ast.Delete(targets=arg1.elts))
+            elif isinstance(arg1, ast.Subscript):
                 var = await self.aeval(arg1.value)
                 del var[await self.aeval(arg1.slice)]
             elif isinstance(arg1, ast.Name):
@@ -1897,10 +1994,19 @@ class AstEval:
                     return self.global_sym_table[arg.id]
                 raise NameError(f"name '{arg.id}' is not defined")
             #
-            # now check in our current symbol table, and then some other places
+            # now check in our current symbol table, and then some other places; as in Python, a
+            # class body in a function also sees the function's variables, except for the names it binds
             #
-            if arg.id in self.sym_table:
-                val = self.sym_table[arg.id]
+            sym_table = self.sym_table
+            if (
+                in_class
+                and self.curr_func
+                and arg.id not in sym_table
+                and arg.id not in self.class_local_names
+            ):
+                sym_table = self.enclosing_sym_table()
+            if arg.id in sym_table:
+                val = sym_table[arg.id]
                 if isinstance(val, EvalLocalVar):
                     try:
                         return val.cell.cell_contents
@@ -1913,6 +2019,7 @@ class AstEval:
                     else:
                         is_local = (
                             self.curr_func
+                            and not in_class
                             and self.genexp_id is None
                             and arg.id in self.curr_func.local_names
                         )
@@ -1920,14 +2027,16 @@ class AstEval:
                         raise UnboundLocalError(unbound_local_msg(arg.id))
                     raise NameError(unbound_free_msg(arg.id))
                 return val
-            if arg.id in self.local_sym_table:
-                return self.local_sym_table[arg.id]
+            if arg.id in self.external_vars:
+                return self.external_vars[arg.id]
             if arg.id in self.global_sym_table:
-                if self.curr_func and arg.id in self.curr_func.local_names:
+                if self.curr_func and not in_class and arg.id in self.curr_func.local_names:
                     raise UnboundLocalError(unbound_local_msg(arg.id))
                 return self.global_sym_table[arg.id]
-            if arg.id in BUILTIN_AST_FUNCS_FACTORY:
-                return BUILTIN_AST_FUNCS_FACTORY[arg.id](self)
+            if arg.id in Function.ast_functions:
+                if arg.id not in self.ast_funcs:
+                    self.ast_funcs[arg.id] = Function.ast_functions[arg.id](self)
+                return self.ast_funcs[arg.id]
             if hasattr(builtins, arg.id) and arg.id not in BUILTIN_EXCLUDE and arg.id[0] != "_":
                 return getattr(builtins, arg.id)
             if Function.get(arg.id):
@@ -1963,6 +2072,10 @@ class AstEval:
     async def ast_binop_mult(self, arg0, arg1):
         """Evaluate binary operator: *."""
         return (await self.aeval(arg0)) * (await self.aeval(arg1))
+
+    async def ast_binop_matmult(self, arg0, arg1):
+        """Evaluate binary operator: @."""
+        return (await self.aeval(arg0)) @ (await self.aeval(arg1))
 
     async def ast_binop_div(self, arg0, arg1):
         """Evaluate binary operator: /."""
@@ -2015,78 +2128,31 @@ class AstEval:
 
     async def ast_unaryop_uadd(self, arg0):
         """Evaluate unary operator: +."""
-        return await self.aeval(arg0)
+        return +(await self.aeval(arg0))
 
     async def ast_unaryop_usub(self, arg0):
         """Evaluate unary operator: -."""
         return -(await self.aeval(arg0))
 
     async def ast_compare(self, arg):
-        """Evaluate comparison operators by calling function based on class."""
-        left = arg.left
-        for cmp_op, right in zip(arg.ops, arg.comparators):
-            name = "ast_cmpop_" + cmp_op.__class__.__name__.lower()
-            val = await getattr(self, name, self.ast_not_implemented)(left, right)
-            if not val:
-                return False
+        """Evaluate a comparison, each operand once as in Python; the result is the last comparison made."""
+        left = await self.aeval(arg.left)
+        last = len(arg.ops) - 1
+        for idx, (cmp_op, comparator) in enumerate(zip(arg.ops, arg.comparators)):
+            right = await self.aeval(comparator)
+            val = COMPARE_OPS[type(cmp_op)](left, right)
+            if idx == last or not val:
+                return val
             left = right
-        return True
-
-    async def ast_cmpop_eq(self, arg0, arg1):
-        """Evaluate comparison operator: ==."""
-        return (await self.aeval(arg0)) == (await self.aeval(arg1))
-
-    async def ast_cmpop_noteq(self, arg0, arg1):
-        """Evaluate comparison operator: !=."""
-        return (await self.aeval(arg0)) != (await self.aeval(arg1))
-
-    async def ast_cmpop_lt(self, arg0, arg1):
-        """Evaluate comparison operator: <."""
-        return (await self.aeval(arg0)) < (await self.aeval(arg1))
-
-    async def ast_cmpop_lte(self, arg0, arg1):
-        """Evaluate comparison operator: <=."""
-        return (await self.aeval(arg0)) <= (await self.aeval(arg1))
-
-    async def ast_cmpop_gt(self, arg0, arg1):
-        """Evaluate comparison operator: >."""
-        return (await self.aeval(arg0)) > (await self.aeval(arg1))
-
-    async def ast_cmpop_gte(self, arg0, arg1):
-        """Evaluate comparison operator: >=."""
-        return (await self.aeval(arg0)) >= (await self.aeval(arg1))
-
-    async def ast_cmpop_is(self, arg0, arg1):
-        """Evaluate comparison operator: is."""
-        return (await self.aeval(arg0)) is (await self.aeval(arg1))
-
-    async def ast_cmpop_isnot(self, arg0, arg1):
-        """Evaluate comparison operator: is not."""
-        return (await self.aeval(arg0)) is not (await self.aeval(arg1))
-
-    async def ast_cmpop_in(self, arg0, arg1):
-        """Evaluate comparison operator: in."""
-        return (await self.aeval(arg0)) in (await self.aeval(arg1))
-
-    async def ast_cmpop_notin(self, arg0, arg1):
-        """Evaluate comparison operator: not in."""
-        return (await self.aeval(arg0)) not in (await self.aeval(arg1))
 
     async def ast_boolop(self, arg):
-        """Evaluate boolean operators and and or."""
-        if isinstance(arg.op, ast.And):
-            val = True
-            for arg1 in arg.values:
-                val = await self.aeval(arg1)
-                if not val:
-                    return val
-            return val
-        val = False
-        for arg1 in arg.values:
+        """Evaluate boolean operators and and or; the last operand is returned without testing it."""
+        is_and = isinstance(arg.op, ast.And)
+        for arg1 in arg.values[:-1]:
             val = await self.aeval(arg1)
-            if val:
+            if (not val) if is_and else val:
                 return val
-        return val
+        return await self.aeval(arg.values[-1])
 
     async def eval_elt_list(self, elts):
         """Evaluate and star list elements."""
@@ -2187,11 +2253,11 @@ class AstEval:
         """Evaluate dict."""
         val = {}
         for key_ast, val_ast in zip(arg.keys, arg.values):
-            this_val = await self.aeval(val_ast)
             if key_ast is None:
-                val.update(this_val)
+                val.update(await self.aeval(val_ast))
             else:
-                val[await self.aeval(key_ast)] = this_val
+                key = await self.aeval(key_ast)
+                val[key] = await self.aeval(val_ast)
         return val
 
     async def dictcomp_loop(self, generators, key, value, loop_iter):
@@ -2399,13 +2465,30 @@ class AstEval:
     async def ast_call(self, arg):
         """Evaluate function call."""
         func = await self.aeval(arg.func)
+        #
+        # as in Python, the positional arguments are evaluated first, even a *args after a keyword;
+        # a *args which is the only positional argument is unpacked after the keywords
+        #
+        only_star = len(arg.args) == 1 and isinstance(arg.args[0], ast.Starred)
+        if only_star:
+            args = await self.aeval(arg.args[0].value)
+        else:
+            args = await self.eval_elt_list(arg.args)
         kwargs = {}
         for kw_arg in arg.keywords:
-            if kw_arg.arg is None:
-                kwargs.update(await self.aeval(kw_arg.value))
-            else:
-                kwargs[kw_arg.arg] = await self.aeval(kw_arg.value)
-        args = await self.eval_elt_list(arg.args)
+            val = await self.aeval(kw_arg.value)
+            if kw_arg.arg is None and not hasattr(val, "keys"):
+                raise TypeError(
+                    f"{ast.unparse(arg.func)}() argument after ** must be a mapping, not {type(val).__name__}"
+                )
+            for name, value in dict(val).items() if kw_arg.arg is None else [(kw_arg.arg, val)]:
+                if name in kwargs:
+                    raise TypeError(
+                        f"{ast.unparse(arg.func)}() got multiple values for keyword argument '{name}'"
+                    )
+                kwargs[name] = value
+        if only_star:
+            args = tuple(args)
         #
         # try to deduce function name, although this only works in simple cases
         #
@@ -2522,6 +2605,18 @@ class AstEval:
                 return await method.call(self, *args, **kwargs)
         if func is super and not args and not kwargs:
             return super(*self.super_args())
+        origin = get_origin(func)
+        if inspect.isclass(origin) and (
+            self.class_init(origin.__mro__) is not None or is_pyscript_func(origin.__new__)
+        ):
+            #
+            # eg, Box[int](): Python would call the class itself, without our __init__ or __new__,
+            # so create the instance here, and then set __orig_class__ as Python does
+            #
+            inst = await self.call_func(origin, func_name, *args, **kwargs)
+            with contextlib.suppress(Exception):
+                inst.__orig_class__ = func
+            return inst
         if inspect.isclass(func):
             init_func = self.class_init(func.__mro__)
             new_func = func.__new__
@@ -2534,13 +2629,13 @@ class AstEval:
                     inst = func()
                     await self.bind_init(init_func, inst, type(inst)).call(self, *args, **kwargs)
                     return inst
-            elif init_func is not None or isinstance(new_func, (EvalFunc, EvalFuncVar)):
+            elif init_func is not None or is_pyscript_func(new_func):
                 #
                 # Python can't call our async __init__ or __new__, so create the instance
                 # like type.__call__ does: call __new__, and then __init__ if __new__
                 # returned an instance of the class
                 #
-                if isinstance(new_func, (EvalFunc, EvalFuncVar)):
+                if is_pyscript_func(new_func):
                     inst = await new_func.call(self, func, *args, **kwargs)
                 elif new_func is object.__new__:
                     # object.__new__ rejects extra arguments, since our __init__ is renamed
@@ -2563,7 +2658,8 @@ class AstEval:
         if callable(func):
             if func is time.sleep:
                 _LOGGER.warning(
-                    "%s calls blocking time.sleep(); replaced with asyncio.sleep()", self.filename
+                    "%s calls blocking time.sleep(); replaced with asyncio.sleep()",
+                    self.current_source.location(),
                 )
                 return await asyncio.sleep(*args, **kwargs)
             return func(*args, **kwargs)
@@ -2621,12 +2717,11 @@ class AstEval:
     async def get_target_names(self, lhs):
         """Recursively find all the target names mentioned in the AST tree."""
         names = set()
-        if isinstance(lhs, ast.Tuple):
+        if isinstance(lhs, (ast.Tuple, ast.List)):
             for lhs_elt in lhs.elts:
-                if isinstance(lhs_elt, ast.Starred):
-                    names.add(lhs_elt.value.id)
-                else:
-                    names = names.union(await self.get_target_names(lhs_elt))
+                names = names.union(await self.get_target_names(lhs_elt))
+        elif isinstance(lhs, ast.Starred):
+            names = await self.get_target_names(lhs.value)
         elif isinstance(lhs, ast.Attribute):
             var_name = await self.ast_attribute_collapse(lhs, check_undef=False)
             if isinstance(var_name, str):
@@ -2651,6 +2746,11 @@ class AstEval:
                 return
         if cls_name == "Name":
             names.add(arg.id)
+            return
+        if cls_name == "Call" and isinstance(arg.func, ast.Attribute):
+            # a method call reads the object it's called on, not a variable named after the method
+            for child in [arg.func.value, *arg.args, *arg.keywords]:
+                await self.get_names_set(child, names, nonlocal_names, global_names, local_names, inner_free)
             return
         if cls_name == "Nonlocal" and nonlocal_names is not None:
             for var_name in arg.names:
@@ -2704,8 +2804,13 @@ class AstEval:
             elif cls_name in {"FunctionDef", "ClassDef", "AsyncFunctionDef"}:
                 local_names.add(arg.name)
                 names.add(arg.name)
-                for dec in arg.decorator_list:
-                    await self.get_names_set(dec, names, nonlocal_names, global_names, local_names)
+                # a function's defaults and a class's bases and keywords are in this scope, like decorators
+                if cls_name == "ClassDef":
+                    exprs = [*arg.decorator_list, *arg.bases, *arg.keywords]
+                else:
+                    exprs = [*arg.decorator_list, *arg.args.defaults, *filter(None, arg.args.kw_defaults)]
+                for expr in exprs:
+                    await self.get_names_set(expr, names, nonlocal_names, global_names, local_names)
                 #
                 # find unbound names from the body of the function or class; a name a nested
                 # function declares nonlocal comes from outside, even if it assigns it
@@ -2756,8 +2861,11 @@ class AstEval:
                 names.update(name for name in comp_names if name.split(".", 1)[0] not in loop_names)
                 return
             elif cls_name == "Delete":
-                for arg1 in arg.targets:
-                    if isinstance(arg1, ast.Name):
+                targets = list(arg.targets)
+                for arg1 in targets:
+                    if isinstance(arg1, (ast.Tuple, ast.List)):
+                        targets.extend(arg1.elts)
+                    elif isinstance(arg1, ast.Name):
                         local_names.add(arg1.id)
         for child in ast.iter_child_nodes(arg):
             await self.get_names_set(child, names, nonlocal_names, global_names, local_names, inner_free)
@@ -2790,21 +2898,17 @@ class AstEval:
             await self.get_names_set(this_ast, names, nonlocal_names, global_names, local_names)
         return names
 
-    def parse(self, code_str: str | list[str], filename: str | None = None, mode: str = "exec") -> None:
-        """Parse the code_str source code into an AST tree."""
+    def parse(self, *, mode: str = "exec") -> None:
+        """Parse the source, keeping the AST for repeated evaluation."""
         self.ast = None
-        if filename is not None:
-            self.filename = filename
-        if isinstance(code_str, list):
-            self.code_list = code_str
-            self.code_str = "\n".join(code_str)
-        elif isinstance(code_str, str):
-            self.code_str = code_str
-            self.code_list = code_str.split("\n")
-        else:
-            self.code_str = code_str
-            self.code_list = []
-        self.ast = ast.parse(self.code_str, filename=self.filename, mode=mode)
+        source = self.source
+        self.ast = ast.parse(source.text, filename=source.name, mode=mode)
+
+    def raise_at(
+        self, node: ast.AST | None, exc: BaseException, source: Source | None, func_name: str
+    ) -> NoReturn:
+        """Point the traceback at the node in its source, in a frame named after func_name."""
+        raise exc
 
     def log_exception(self, exc: Exception) -> None:
         """Log eval exception."""
@@ -2819,13 +2923,10 @@ class AstEval:
         except Exception:
             _LOGGER.exception("Error while formatting ast exception")
 
-    def set_local_sym_table(self, sym_table):
-        """Set the local symbol table."""
-        self.local_sym_table = sym_table
-
     def set_global_ctx(self, global_ctx):
         """Set the global context."""
         self.global_ctx = global_ctx
+        self.owner_global_ctx = global_ctx
         if self.sym_table is self.global_sym_table:
             self.global_sym_table = global_ctx.get_global_sym_table()
             self.sym_table = self.global_sym_table
@@ -2833,6 +2934,7 @@ class AstEval:
             self.global_sym_table = global_ctx.get_global_sym_table()
         if len(self.sym_table_stack) > 0:
             self.sym_table_stack[0] = self.global_sym_table
+        self.ast_funcs.clear()
 
     def get_global_ctx(self):
         """Return the global context."""
@@ -2881,7 +2983,12 @@ class AstEval:
             if name in self.global_sym_table:
                 var = self.global_sym_table[name]
                 try:
-                    for attr in var.__dict__:
+                    if isinstance(var, StateVal):
+                        # the entity's attributes and the virtual ones, not StateVal's internal key
+                        attrs = state_val_attributes(var).keys() | STATE_VIRTUAL_ATTRS
+                    else:
+                        attrs = var.__dict__
+                    for attr in attrs:
                         if attr.lower().startswith(attr_root) and (attr_root != "" or attr[0:1] != "_"):
                             words.add(f"{name}.{attr}")
                 except Exception:  # noqa: S110
@@ -2889,7 +2996,7 @@ class AstEval:
         for keyw in set(keyword.kwlist) - {"yield"}:
             if keyw.lower().startswith(root):
                 words.add(keyw)
-        sym_table = BUILTIN_AST_FUNCS_FACTORY.copy()
+        sym_table = {}
         for name, value in builtins.__dict__.items():
             if name[0] != "_" and name not in BUILTIN_EXCLUDE:
                 sym_table[name] = value
@@ -2899,12 +3006,10 @@ class AstEval:
                 words.add(name)
         return words
 
-    async def eval(self, new_state_vars: dict[str, Any] | None = None, merge_local: bool = False) -> None:
-        """Execute parsed code, with the optional state variables added to the scope."""
-        if new_state_vars:
-            if not merge_local:
-                self.local_sym_table = {}
-            self.local_sym_table.update(new_state_vars)
+    async def eval(self, external_vars: SymTable | None = None) -> Any:
+        """Execute parsed code, with the optional external variables added to the scope."""
+        if external_vars is not None:
+            self.external_vars = external_vars
         if self.ast:
             val = await self.aeval(self.ast)
             if isinstance(val, EvalStopFlow):
@@ -2926,9 +3031,9 @@ class EvalExceptionFormatter:
         self.exc = unwrap_stop_iteration(exc)
 
         self.current_func: str | None = None
-        self.current_code_list: list[str] | None = None
-        self.current_filename: str | None = None
-        self.last_eval_frame: traceback.FrameSummary | None = None
+        self._last_source: Source | None = None
+        # the frames of the stack up to the last script frame
+        self.script_frames = 0
         self.lineno: int = 1
         self.col_offset: int = 0
         self.end_col_offset: int = 0
@@ -2937,14 +3042,15 @@ class EvalExceptionFormatter:
         self._build_stack(exc.__traceback__)
         if self.exc is not exc:
             self._build_stack(self.exc.__traceback__)
-        self.chained_msg: str | None = None
+        self.chained_msg: str = ""
         self.chained_exc: EvalExceptionFormatter | None = None
         # stop if the chain loops back, eg, after "raise exc" in "except StopIteration as exc"
         seen = set() if seen is None else seen
         seen.update((id(exc), id(self.exc)))
-        chained, chained_msg = self.exc.__cause__, traceback._cause_message
+        # traceback's own wording for chained exceptions, which it doesn't export
+        chained, chained_msg = self.exc.__cause__, traceback._cause_message  # type: ignore[attr-defined]
         if chained is None and not self.exc.__suppress_context__:
-            chained, chained_msg = self.exc.__context__, traceback._context_message
+            chained, chained_msg = self.exc.__context__, traceback._context_message  # type: ignore[attr-defined]
         elif chained is not None:
             # eg, "raise ValueError() from exc": the script frames are on what replaced exc, in the context
             context, walked = self.exc.__context__, set()
@@ -2962,7 +3068,7 @@ class EvalExceptionFormatter:
         """Return formatted traceback lines for this exception."""
         result = []
 
-        if self.chained_msg and self.chained_exc:
+        if self.chained_exc:
             result.extend(self.chained_exc.format())
             result.append(self.chained_msg)
 
@@ -2977,6 +3083,8 @@ class EvalExceptionFormatter:
 
     def _build_stack(self, current_tb: TracebackType | None) -> None:
         """Build stack summary from traceback frames."""
+        current_ctx: AstEval | None = None
+        source: Source
         while current_tb:
             frame = current_tb.tb_frame
             code = frame.f_code
@@ -2986,57 +3094,95 @@ class EvalExceptionFormatter:
                     eval_func = frame.f_locals.get("self")
                     if isinstance(eval_func, EvalFunc):
                         self.current_func = eval_func.get_name()
-                        self.current_code_list = eval_func.code_list
-                        self.current_filename = eval_func.global_ctx.get_file_path()
+                        # The interpreter has already restored the caller's globals.
+                        current_ctx = frame.f_locals["ast_ctx"]
+                        source = eval_func.source
+                elif code.co_qualname in (AstEval.ast_try.__qualname__, AstEval.with_items.__qualname__):
+                    # a cause's traceback starts at the handler frame, without the EvalFunc.call around it
+                    if current_ctx is None and "formatter_caught_at" in frame.f_locals:
+                        current_ctx = frame.f_locals["self"]
+                        source, func = frame.f_locals["formatter_caught_at"]
+                        self.current_func = func.get_name() if func else None
                 elif code.co_qualname == AstEval.call_func.__qualname__ and self.current_func is None:
                     self.current_func = frame.f_locals.get("func_name", None)
                 elif code.co_qualname == AstEval.parse.__qualname__ and isinstance(self.exc, SyntaxError):
-                    ctx = frame.f_locals.get("self")
-                    self.current_code_list = ctx.code_list
-                    self.current_filename = ctx.global_ctx.get_file_path() or ctx.filename
-                    self.lineno = self.exc.lineno
-                    self.col_offset = self.exc.offset - 1
-                    self.end_col_offset = self.exc.end_offset - 1
-                    self.ast_frame(ctx)
+                    self.current_func = None
+                    source = frame.f_locals["source"]
+                    # ast.parse() always sets the location
+                    self.lineno = self.exc.lineno or 1
+                    self.col_offset = (self.exc.offset or 1) - 1
+                    self.end_col_offset = (self.exc.end_offset or 1) - 1
+                    self.ast_frame(source)
                     # cancel frames from ast.py
                     return
-                elif code.co_qualname in [AstEval.aeval.__qualname__, AstEval.recurse_assign.__qualname__]:
-                    ctx = frame.f_locals.get("self")
-                    if not self.current_filename:
-                        self.current_filename = ctx.global_ctx.get_file_path() or ctx.filename
-                    if not self.current_code_list:
-                        self.current_code_list = ctx.code_list
+                elif code.co_qualname == AstEval.genexp_loop.__qualname__:
+                    # an element runs where the generator expression was made, not where it's iterated
+                    func = frame.f_locals["scope"]["curr_func"]
+                    if func is not None:
+                        current_ctx = frame.f_locals["self"]
+                        source, self.current_func = func.source, func.get_name()
+                elif code.co_qualname in [
+                    AstEval.aeval.__qualname__,
+                    AstEval.recurse_assign.__qualname__,
+                    AstEval.raise_at.__qualname__,
+                ]:
+                    raise_at = code.co_qualname == AstEval.raise_at.__qualname__
+                    ctx: AstEval = frame.f_locals["self"]
+                    if raise_at:
+                        # the error belongs to the script source; drop the internal frames that raised it
+                        del self.stack[self.script_frames :]
+                        source = frame.f_locals["source"]
+                        self.current_func = frame.f_locals["func_name"]
+                    elif ctx is not current_ctx:
+                        # code run by eval() or exec() is outside the calling function
+                        if current_ctx is not None:
+                            self.current_func = None
+                        current_ctx = ctx
+                        source = ctx.current_source
 
-                    for val in frame.f_locals.values():
-                        if isinstance(val, (ast.expr, ast.stmt)) and hasattr(val, "lineno"):
-                            self.lineno = getattr(val, "lineno", self.lineno)
-                            self.col_offset = getattr(val, "col_offset", self.col_offset)
-                            self.end_col_offset = getattr(val, "end_col_offset", self.col_offset)
-                            self.ast_frame(ctx)
+                    # where a decorator not created from source is written isn't known: no frame for it
+                    for val in frame.f_locals.values() if source is not None else ():
+                        if isinstance(val, (ast.expr, ast.stmt, ast.keyword)) and hasattr(val, "lineno"):
+                            self.lineno = val.lineno
+                            self.col_offset = val.col_offset
+                            self.end_col_offset = (
+                                val.end_col_offset if val.end_col_offset is not None else val.col_offset
+                            )
+                            if raise_at and val.end_lineno != val.lineno and val.lineno <= len(source.lines):
+                                # only its first line is shown: underline to the end of it
+                                self.end_col_offset = len(source.lines[self.lineno - 1].rstrip())
+                            self.ast_frame(source)
                             break
+                    if raise_at:
+                        # an expression of that place or the function it started may follow, in frames of their own
+                        current_ctx = self.current_func = self._last_source = None
+                        # skip the internals that raised it, up to the script code that runs there
+                        while (
+                            current_tb.tb_next and current_tb.tb_next.tb_frame.f_code.co_filename != __file__
+                        ):
+                            current_tb = current_tb.tb_next
             else:
-                self.real_frame(current_tb)
+                self.stack.extend(traceback.extract_tb(current_tb, limit=1))
 
             current_tb = current_tb.tb_next
 
-    def ast_frame(self, ctx: AstEval) -> None:
+    def ast_frame(self, source: Source) -> None:
         """Add or replace a frame that points to AST source."""
-        source = ctx.get_global_ctx().source or ""
-        code_list = self.current_code_list or source.splitlines()
-        if code_list and self.lineno <= len(code_list):
-            codeline = code_list[self.lineno - 1]
+        if not self.script_frames:
+            # the frames before the first script frame are pyscript's own, which caught the exception
+            del self.stack[:]
+        filename = source.location()
+        if self.lineno <= len(source.lines):
+            codeline = source.lines[self.lineno - 1]
         else:
-            _LOGGER.error("Source code is unavailable for %s.", self.current_filename)
+            _LOGGER.error("Source code is unavailable for %s.", filename)
             codeline = None
 
-        func = self.current_func
-        if not func and self.current_filename != ctx.name:
-            func = ctx.name
-
         new_frame = traceback.FrameSummary(
-            filename=self.current_filename,
+            filename=filename,
             lineno=self.lineno,
-            name=func,
+            # like Python: code outside a function runs in <module>
+            name=self.current_func or "<module>",
             colno=self.col_offset,
             line=codeline,
             lookup_line=False,
@@ -3044,36 +3190,15 @@ class EvalExceptionFormatter:
             end_colno=self.end_col_offset,
         )
 
-        last_frame = self.stack[-1] if self.stack else None
-        if last_frame and new_frame.filename == last_frame.filename and new_frame.name == last_frame.name:
+        # Nested eval/exec calls can share a filename and name but have distinct sources.
+        if (
+            self._last_source is source
+            and len(self.stack) == self.script_frames
+            and self.stack[-1].name == new_frame.name
+        ):
             # Replace with more detailed (deeper) data
             self.stack[-1] = new_frame
         else:
             self.stack.append(new_frame)
-        self.last_eval_frame = new_frame
-
-    def real_frame(self, tb: TracebackType) -> None:
-        """Add a regular Python traceback frame."""
-        lineno = tb.tb_lineno
-        end_lineno = colno = end_colno = None
-        frame = tb.tb_frame
-        code = frame.f_code
-
-        if tb.tb_lasti >= 0:
-            target = tb.tb_lasti // 2
-            for idx, pos in enumerate(code.co_positions()):
-                if idx == target:
-                    if pos[0] is not None:
-                        lineno = pos[0]
-                    end_lineno, colno, end_colno = pos[1:]
-                    break
-        self.stack.append(
-            traceback.FrameSummary(
-                filename=code.co_filename,
-                lineno=lineno,
-                name=code.co_name,
-                end_lineno=end_lineno,
-                colno=colno,
-                end_colno=end_colno,
-            )
-        )
+        self._last_source = source
+        self.script_frames = len(self.stack)

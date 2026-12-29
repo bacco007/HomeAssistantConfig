@@ -11,7 +11,8 @@ import voluptuous as vol
 
 from ..decorator import FunctionDecoratorManager
 from ..decorator_abc import CallResultHandlerDecorator, Decorator, DispatchData
-from ..eval import AstEval, Function
+from ..eval import AstEval
+from ..source import Source, StringSource
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,31 +50,44 @@ class AutoKwargsDecorator(Decorator, ABC):
 class ExpressionDecorator(Decorator, ABC):
     """Base for AstEval-based decorators."""
 
-    _ast_expression: AstEval = None
+    _ast_expression: AstEval | None = None
 
     def create_expression(self, expression: str) -> None:
         """Create AstEval expression."""
         _LOGGER.debug("Create expression: %s, %s", expression, self)
+        # the decorator's name marks the expression's own line numbers in a traceback
         dec_name = self.name
         if isinstance(self.dm, FunctionDecoratorManager):
             dec_name = "@" + dec_name + "()"
 
-        self._ast_expression = AstEval(
-            self.dm.name + " " + dec_name, self.dm.ast_ctx.global_ctx, self.dm.name
-        )
-        Function.install_ast_funcs(self._ast_expression)
-        self._ast_expression.parse(strip_trigger_expr(expression), mode="eval")
+        text = strip_trigger_expr(expression)
+        if self.ast_source is None:
+            source = Source(dec_name, text)
+            global_ctx = self.dm.ast_ctx.global_ctx
+        else:
+            source = StringSource.from_code(dec_name, text, origin=self.ast_source)
+            global_ctx = self.global_ctx
+        self._ast_expression = AstEval(global_ctx, source, name=self.dm.name)
+        self._ast_expression.owner_global_ctx = self.dm.ast_ctx.owner_global_ctx
+        self._ast_expression.parse(mode="eval")
 
     def has_expression(self) -> bool:
         """Return True if expression was created."""
         return self._ast_expression is not None
 
+    async def get_expression_names(self) -> set[str]:
+        """Return the names used in the expression."""
+        if self._ast_expression is None:
+            raise AttributeError(f"{self} has no expression defined")
+        return await self._ast_expression.get_names()
+
     async def check_expression_vars(self, state_vars: dict[str, Any]) -> bool:
         """Evaluate expression and dispatch an exception event via manager on failure."""
-        if not self.has_expression():
+        if self._ast_expression is None:
             raise AttributeError(f"{self} has no expression defined")
         try:
-            return await self._ast_expression.eval(state_vars)
+            # an error points at the decorator in the script, then at the expression
+            return bool(await self.dm.await_at(self, self._ast_expression.eval(state_vars)))
         except Exception as exc:
             await self.dm.handle_exception(exc)
             return False

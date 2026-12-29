@@ -1,7 +1,8 @@
 """Component to allow running Python scripts."""
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
 import glob
 import ipaddress
 import json
@@ -15,9 +16,9 @@ import traceback
 from types import ModuleType
 from typing import Any
 
-import voluptuous as vol
 from watchdog.events import DirModifiedEvent, FileSystemEvent, FileSystemEventHandler
 import watchdog.observers
+from watchdog.observers.api import BaseObserver
 
 from homeassistant.config import async_hass_config_yaml
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
@@ -30,8 +31,9 @@ from homeassistant.const import (
 from homeassistant.core import Event as HAEvent, HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 import homeassistant.helpers.config_validation as cv
-from homeassistant.helpers.restore_state import DATA_RESTORE_STATE
+from homeassistant.helpers.event import EventStateChangedData
 from homeassistant.helpers.service import async_register_admin_service
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType, NoEventData
 from homeassistant.loader import bind_hass
 
@@ -45,6 +47,7 @@ from .const import (
     DOMAIN,
     FOLDER,
     LOGGER_PATH,
+    PERSISTENCE,
     REQUIREMENTS_FILE,
     SERVICE_GENERATE_STUBS,
     SERVICE_JUPYTER_KERNEL_START,
@@ -52,14 +55,20 @@ from .const import (
     WATCHDOG_TASK,
 )
 from .decorator import DecoratorRegistry
-from .eval import AstEval
 from .function import Function
 from .global_ctx import GlobalContext, GlobalContextMgr
-from .jupyter_kernel import Kernel
+from .jupyter_kernel import JupyterAstEval, Kernel
+from .persistence import StatePersistence
 from .requirements import install_requirements
+from .source import FileSource, Source
 from .state import State, StateVal
 from .stubs.generator import StubsGenerator
 from .task_functions import TaskFunctions
+
+try:
+    import probatio as vol
+except ImportError:  # HA < 2026.9
+    import voluptuous as vol  # type: ignore[no-redef]
 
 _LOGGER = logging.getLogger(LOGGER_PATH)
 
@@ -101,7 +110,9 @@ def _is_requirements_file(path: str, path_module: ModuleType = os.path) -> bool:
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Component setup, run import config flow for each entry in config."""
-    await restore_state(hass)
+    persistence = StatePersistence(hass)
+    hass.data.setdefault(DOMAIN, {})[PERSISTENCE] = persistence
+    await persistence.async_load()
     if DOMAIN in config:
         hass.async_create_task(
             hass.config_entries.flow.async_init(
@@ -110,25 +121,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         )
 
     return True
-
-
-async def restore_state(hass: HomeAssistant) -> None:
-    """Restores the persisted pyscript state."""
-    # this is a hack accessing hass internals; should re-implement using RestoreEntity
-    # if hass internals change, log the error rather than failing pyscript setup
-    try:
-        restore_data = hass.data[DATA_RESTORE_STATE]
-        # Home Assistant 2026.11 split last_states by entity id and by registry id;
-        # pyscript states have no registry entry
-        last_states = getattr(restore_data, "last_states_by_entity_id", None)
-        if last_states is None:
-            last_states = restore_data.last_states
-        for entity_id, value in last_states.items():
-            if entity_id.startswith("pyscript."):
-                last_state = value.state
-                hass.states.async_set(entity_id, last_state.state, last_state.attributes)
-    except Exception as exc:
-        _LOGGER.error("Unable to restore persisted pyscript state variables: %s", exc)
 
 
 async def update_yaml_config(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
@@ -167,16 +159,15 @@ async def update_yaml_config(hass: HomeAssistant, config_entry: ConfigEntry) -> 
     return False
 
 
-def start_global_contexts(global_ctx_only: str | None = None) -> None:
-    """Start all the file and apps global contexts."""
+def start_global_contexts(global_ctx_names: set[str] | None = None) -> None:
+    """Start the given global contexts, or all of them if not given."""
     start_list = []
     for global_ctx_name, global_ctx in GlobalContextMgr.items():
         idx = global_ctx_name.find(".")
         if idx < 0 or global_ctx_name[0:idx] not in {"file", "apps", "modules", "scripts"}:
             continue
-        if global_ctx_only is not None and global_ctx_only != "*":
-            if global_ctx_name != global_ctx_only and not global_ctx_name.startswith(global_ctx_only + "."):
-                continue
+        if global_ctx_names is not None and global_ctx_name not in global_ctx_names:
+            continue
         global_ctx.set_auto_start(True)
         start_list.append(global_ctx)
     for global_ctx in start_list:
@@ -186,7 +177,7 @@ def start_global_contexts(global_ctx_only: str | None = None) -> None:
 async def watchdog_start(
     hass: HomeAssistant,
     pyscript_folder: str,
-    reload_scripts_handler: Callable[[ServiceCall], Awaitable[None]],
+    reload_scripts_handler: Callable[[ServiceCall | None], Awaitable[None]],
 ) -> None:
     """Start watchdog thread to look for changed files in pyscript_folder."""
     if WATCHDOG_TASK in hass.data[DOMAIN]:
@@ -196,7 +187,7 @@ async def watchdog_start(
         """Class for handling watchdog events."""
 
         def __init__(
-            self, watchdog_q: asyncio.Queue, observer: watchdog.observers.ObserverType, path: str
+            self, watchdog_q: asyncio.Queue[FileSystemEvent], observer: BaseObserver, path: str
         ) -> None:
             self.watchdog_q = watchdog_q
             self._observer = observer
@@ -241,7 +232,7 @@ async def watchdog_start(
             """File deleted."""
             self.process(event)
 
-    async def task_watchdog(watchdog_q: asyncio.Queue) -> None:
+    async def task_watchdog(watchdog_q: asyncio.Queue[FileSystemEvent]) -> None:
         def check_event(event: FileSystemEvent, do_reload: bool) -> bool:
             """Check if event should trigger a reload."""
             if event.is_directory:
@@ -252,7 +243,7 @@ async def watchdog_start(
             # only reload if it's a script, yaml, or requirements.txt file
             # also check dest_path: atomic saves (tempfile + os.replace) surface
             # as a moved event whose src_path is an unrelated temp name
-            paths = (event.src_path, event.dest_path)
+            paths = (os.fsdecode(event.src_path), os.fsdecode(event.dest_path))
             for valid_suffix in [".py", ".yaml"]:
                 if any(path.endswith(valid_suffix) for path in paths):
                     return True
@@ -286,7 +277,7 @@ async def watchdog_start(
             except Exception:
                 _LOGGER.error("task_watchdog: got exception %s", traceback.format_exc(-1))
 
-    watchdog_q = asyncio.Queue(0)
+    watchdog_q: asyncio.Queue[FileSystemEvent] = asyncio.Queue(0)
     observer = watchdog.observers.Observer()
     if observer is not None:
         # don't run watchdog when we are testing (Observer() patches to None)
@@ -347,7 +338,7 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
     await install_requirements(hass, config_entry, pyscript_folder)
     await load_scripts(hass, config_entry.data, global_ctx_only=global_ctx_only)
 
-    async def reload_scripts_handler(call: ServiceCall) -> None:
+    async def reload_scripts_handler(call: ServiceCall | None) -> None:
         """Handle reload service calls."""
         _LOGGER.debug("reload: yaml, reloading scripts, and restarting")
 
@@ -360,9 +351,10 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
         await State.get_service_params()
 
         await install_requirements(hass, config_entry, pyscript_folder)
-        await load_scripts(hass, config_entry.data, global_ctx_only=global_ctx_only)
+        loaded = await load_scripts(hass, config_entry.data, global_ctx_only=global_ctx_only)
 
-        start_global_contexts(global_ctx_only=global_ctx_only)
+        # reloading one context also loads others, such as the scripts that import a module
+        start_global_contexts(loaded if global_ctx_only else None)
 
     async_register_admin_service(hass, DOMAIN, SERVICE_RELOAD, reload_scripts_handler, ADMIN_SERVICE_SCHEMA)
 
@@ -425,8 +417,7 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
         global_ctx.set_auto_start(True)
         GlobalContextMgr.set(global_ctx_name, global_ctx)
 
-        ast_ctx = AstEval(global_ctx_name, global_ctx)
-        Function.install_ast_funcs(ast_ctx)
+        ast_ctx = JupyterAstEval(global_ctx, Source(global_ctx_name, ""))
         bind_address = hass.data[DOMAIN][CONFIG_ENTRY].data.get(CONF_JUPYTER_BIND_ADDRESS)
         kernel = Kernel(call.data, ast_ctx, global_ctx, global_ctx_name, bind_address=bind_address)
         await kernel.session_start()
@@ -452,16 +443,16 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
         supports_response=SupportsResponse.OPTIONAL,
     )
 
-    async def state_changed(event: HAEvent) -> None:
+    async def state_changed(event: HAEvent[EventStateChangedData]) -> None:
         var_name = event.data["entity_id"]
-        if event.data.get("new_state", None):
-            new_val = StateVal(event.data["new_state"])
+        if new_state := event.data.get("new_state"):
+            new_val = StateVal(new_state)
         else:
             # state variable has been deleted
             new_val = None
 
-        if event.data.get("old_state", None):
-            old_val = StateVal(event.data["old_state"])
+        if old_state := event.data.get("old_state"):
+            old_val = StateVal(old_state)
         else:
             # no previous state
             old_val = None
@@ -504,8 +495,9 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> b
     await watchdog_start(hass, pyscript_folder, reload_scripts_handler)
 
     if doing_reload:
-        start_global_contexts(global_ctx_only="*")
+        start_global_contexts()
 
+    hass.data[DOMAIN][UNSUB_LISTENERS].append(async_at_started(hass, hass.data[DOMAIN][PERSISTENCE].started))
     return True
 
 
@@ -522,6 +514,7 @@ async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> 
     await Function.waiter_sync()
     await Function.waiter_stop()
     await Function.reaper_stop()
+    await hass.data[DOMAIN][PERSISTENCE].async_flush()
 
     return True
 
@@ -546,43 +539,29 @@ async def unload_scripts(global_ctx_only: str | None = None, unload_all: bool = 
 
 @bind_hass
 async def load_scripts(
-    hass: HomeAssistant, config_data: dict[str, Any], global_ctx_only: str | None = None
-) -> None:
-    """Load all python scripts in FOLDER."""
+    hass: HomeAssistant, config_data: Mapping[str, Any], global_ctx_only: str | None = None
+) -> set[str]:
+    """Load all python scripts in FOLDER, and return the names of the global contexts it loaded."""
 
-    class SourceFile:
+    @dataclass
+    class ScriptInfo:
         """Class for information about a source file."""
 
-        def __init__(
-            self,
-            global_ctx_name=None,
-            file_path=None,
-            rel_path=None,
-            rel_import_path=None,
-            fq_mod_name=None,
-            check_config=None,
-            app_config=None,
-            source=None,
-            mtime=None,
-            autoload=None,
-        ):
-            self.global_ctx_name = global_ctx_name
-            self.file_path = file_path
-            self.rel_path = rel_path
-            self.rel_import_path = rel_import_path
-            self.fq_mod_name = fq_mod_name
-            self.check_config = check_config
-            self.app_config = app_config
-            self.source = source
-            self.mtime = mtime
-            self.autoload = autoload
-            self.force = False
+        global_ctx_name: str
+        file: FileSource
+        rel_path: str
+        rel_import_path: str | None
+        fq_mod_name: str
+        app_config: dict[str, Any] | None
+        autoload: bool
+        # load it in this pass: it is new or changed, or imports a module being reloaded
+        force: bool = False
 
     pyscript_dir = hass.config.path(FOLDER)
 
     def glob_read_files(
-        load_paths: list[tuple[str, str, bool, bool]], apps_config: dict[str, Any]
-    ) -> dict[str, SourceFile]:
+        load_paths: list[tuple[str, str, bool, bool]], apps_config: dict[str, Any] | None
+    ) -> dict[str, ScriptInfo]:
         """Expand globs and read all the source files."""
         ctx2source = {}
         for path, match, check_config, autoload in load_paths:
@@ -631,38 +610,33 @@ async def load_scripts(
                     app_config = apps_config[app_name]
 
                 try:
-                    with open(this_path, encoding="utf-8") as file_desc:
-                        source = file_desc.read()
-                    mtime = os.path.getmtime(this_path)
+                    file = FileSource.read(this_path)
                 except Exception as exc:
                     _LOGGER.error("load_scripts: skipping %s due to exception %s", this_path, exc)
                     continue
 
-                ctx2source[global_ctx_name] = SourceFile(
+                ctx2source[global_ctx_name] = ScriptInfo(
                     global_ctx_name=global_ctx_name,
-                    file_path=this_path,
+                    file=file,
                     rel_path=rel_path,
                     rel_import_path=rel_import_path,
                     fq_mod_name=fq_mod_name,
-                    check_config=check_config,
                     app_config=app_config,
-                    source=source,
-                    mtime=mtime,
                     autoload=autoload,
                 )
 
         return ctx2source
 
-    load_paths = [
+    load_paths: list[tuple[str, str, bool, bool]] = [
         # path, glob, check_config, autoload
-        ["", "*.py", False, True],
-        ["apps", "*/__init__.py", True, True],
-        ["apps", "*.py", True, True],
-        ["apps", "*/**/*.py", False, False],
-        ["modules", "*/__init__.py", False, False],
-        ["modules", "*.py", False, False],
-        ["modules", "*/**/*.py", False, False],
-        ["scripts", "**/*.py", False, True],
+        ("", "*.py", False, True),
+        ("apps", "*/__init__.py", True, True),
+        ("apps", "*.py", True, True),
+        ("apps", "*/**/*.py", False, False),
+        ("modules", "*/__init__.py", False, False),
+        ("modules", "*.py", False, False),
+        ("modules", "*/**/*.py", False, False),
+        ("scripts", "**/*.py", False, True),
     ]
 
     #
@@ -688,7 +662,7 @@ async def load_scripts(
     if global_ctx_only is not None and global_ctx_only != "*":
         if global_ctx_only not in ctx_all and global_ctx_only not in ctx2files:
             _LOGGER.error("pyscript.reload: no global context '%s' to reload", global_ctx_only)
-            return
+            return set()
         if global_ctx_only not in ctx2files:
             ctx_delete.add(global_ctx_only)
         else:
@@ -702,15 +676,11 @@ async def load_scripts(
         for global_ctx_name, global_ctx in ctx_all.items():
             if global_ctx_name not in ctx2files:
                 ctx_delete.add(global_ctx_name)
-        # delete all global_ctxs that have changed source or mtime
+        # delete all global_ctxs whose file (path, text or mtime) or app config has changed
         for global_ctx_name, src_info in ctx2files.items():
             if global_ctx_name in ctx_all:
                 ctx = ctx_all[global_ctx_name]
-                if (
-                    src_info.source != ctx.get_source()
-                    or src_info.app_config != ctx.get_app_config()
-                    or src_info.mtime != ctx.get_mtime()
-                ):
+                if src_info.file != ctx.file or src_info.app_config != ctx.get_app_config():
                     ctx_delete.add(global_ctx_name)
                     src_info.force = True
             else:
@@ -730,25 +700,19 @@ async def load_scripts(
 
     if len(will_reload) > 0:
 
-        def import_recurse(ctx_name, visited, ctx2imports):
-            if ctx_name in visited or ctx_name in ctx2imports:
-                return ctx2imports.get(ctx_name, set())
-            visited.add(ctx_name)
-            ctx = GlobalContextMgr.get(ctx_name)
-            if not ctx:
-                return set()
-            ctx2imports[ctx_name] = set()
-            for imp_name in ctx.get_imports():
-                ctx2imports[ctx_name].add(imp_name)
-                ctx2imports[ctx_name].update(import_recurse(imp_name, visited, ctx2imports))
-            return ctx2imports[ctx_name]
+        def all_imports(ctx_name: str) -> set[str]:
+            """Return the modules a context imports, directly or through other modules."""
+            found: set[str] = set()
+            todo = [ctx_name]
+            while todo:
+                if ctx := GlobalContextMgr.get(todo.pop()):
+                    new = ctx.get_imports() - found
+                    found |= new
+                    todo.extend(new)
+            return found
 
-        ctx2imports = {}
-        for global_ctx_name, global_ctx in ctx_all.items():
-            if global_ctx_name not in ctx2imports:
-                visited = set()
-                import_recurse(global_ctx_name, visited, ctx2imports)
-            for mod_name in ctx2imports.get(global_ctx_name, set()):
+        for global_ctx_name in ctx_all:
+            for mod_name in all_imports(global_ctx_name):
                 parts = mod_name.split(".")
                 root = f"{parts[0]}.{parts[1]}"
                 if root in will_reload:
@@ -805,13 +769,12 @@ async def load_scripts(
             manager=GlobalContextMgr,
             rel_import_path=src_info.rel_import_path,
             app_config=src_info.app_config,
-            source=src_info.source,
-            mtime=src_info.mtime,
         )
         reload = src_info.global_ctx_name in ctx_delete
         try:
-            await GlobalContextMgr.load_file(
-                global_ctx, src_info.file_path, source=src_info.source, reload=reload
-            )
+            await GlobalContextMgr.load_file(global_ctx, src_info.file, reload=reload)
         except Exception:
-            _LOGGER.error("Failed to load %s", src_info.file_path)
+            _LOGGER.error("Failed to load %s", src_info.file.name)
+
+    # includes the modules that were loaded by an import
+    return {name for name, ctx in GlobalContextMgr.items() if ctx is not ctx_all.get(name)}

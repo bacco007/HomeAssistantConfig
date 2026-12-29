@@ -10,8 +10,8 @@ import voluptuous as vol
 from homeassistant.helpers import config_validation as cv
 
 from ..decorator import WaitUntilDecoratorManager
-from ..decorator_abc import DecoratorManagerStatus, DispatchData, TriggerDecorator, TriggerHandlerDecorator
-from ..state import STATE_VIRTUAL_ATTRS, State
+from ..decorator_abc import DecoratorManagerStatus, DispatchData, TriggerHandlerDecorator, WaitUntilDecorator
+from ..state import State, state_val_attributes
 from .base import AutoKwargsDecorator, ExpressionDecorator, strip_trigger_expr
 
 STATE_RE = re.compile(r"\w+\.\w+(\.((\w+)|\*))?$")
@@ -47,13 +47,10 @@ def ident_any_values_changed(func_args, ident):
             if len(var_pieces) == 3 and f"{var_pieces[0]}.{var_pieces[1]}" == var_name:
                 if var_pieces[2] == "*":
                     # catch all has been requested, check all attributes for change
-                    all_attrs = set()
-                    if value is not None:
-                        all_attrs |= set(value.__dict__.keys())
-                    if old_value is not None:
-                        all_attrs |= set(old_value.__dict__.keys())
-                    for attr in all_attrs - STATE_VIRTUAL_ATTRS:
-                        if getattr(value, attr, None) != getattr(old_value, attr, None):
+                    attrs = state_val_attributes(value) if value is not None else {}
+                    old_attrs = state_val_attributes(old_value) if old_value is not None else {}
+                    for attr in attrs.keys() | old_attrs.keys():
+                        if attrs.get(attr) != old_attrs.get(attr):
                             return True
                 elif getattr(value, var_pieces[2], None) != getattr(old_value, var_pieces[2], None):
                     return True
@@ -89,14 +86,7 @@ class StateActiveDecorator(TriggerHandlerDecorator, ExpressionDecorator):
     """Implementation for @state_active."""
 
     name = "state_active"
-    args_schema = vol.Schema(
-        vol.All(
-            vol.Length(
-                min=1, max=1, msg="got 2 arguments, expected 1"
-            ),  # Keep this wording for transition compatibility.
-            vol.All([str]),
-        )
-    )
+    args_schema = vol.Schema(vol.All(vol.Length(min=1, max=1, msg="expected 1 argument"), [str]))
 
     var_names: set[str]
 
@@ -104,7 +94,7 @@ class StateActiveDecorator(TriggerHandlerDecorator, ExpressionDecorator):
         """Validate the decorator arguments."""
         await super().validate()
         self.create_expression(self.args[0])
-        self.var_names = await self._ast_expression.get_names()
+        self.var_names = await self.get_expression_names()
 
     async def handle_dispatch(self, data: DispatchData) -> bool:
         """Handle dispatch events."""
@@ -113,32 +103,16 @@ class StateActiveDecorator(TriggerHandlerDecorator, ExpressionDecorator):
         return await self.check_expression_vars(active_vars)
 
 
-def _validate_state_trigger_args(args: list[Any]) -> list[str]:
-    """Validate and normalize @state_trigger positional arguments."""
-    if not isinstance(args, list):
-        raise vol.Invalid("arguments must be a list")
-    if len(args) == 0:
-        raise vol.Invalid("needs at least one argument")
-
-    normalized: list[str] = []
-    for idx, arg in enumerate(args, start=1):
-        if isinstance(arg, str):
-            normalized.append(arg)
-            continue
-        if isinstance(arg, (list, set)):
-            if not all(isinstance(expr, str) for expr in arg):
-                raise vol.Invalid(f"argument {idx} should be a string, or list, or set")
-            normalized.extend(list(arg))
-            continue
-        raise vol.Invalid(f"argument {idx} should be a string, or list, or set")
-    return normalized
-
-
-class StateTriggerDecorator(TriggerDecorator, ExpressionDecorator, AutoKwargsDecorator):
+class StateTriggerDecorator(WaitUntilDecorator, ExpressionDecorator, AutoKwargsDecorator):
     """Implementation for @state_trigger."""
 
     name = "state_trigger"
-    args_schema = vol.Schema(vol.All(_validate_state_trigger_args))
+    args_schema = vol.Schema(
+        vol.All(
+            vol.Length(min=1, msg="needs at least one argument"),
+            [vol.Any(str, [str], {str}, msg="should be a string, or a list or set of strings")],
+        )
+    )
     kwargs_schema = vol.Schema(
         {
             vol.Optional("state_hold"): vol.Any(None, cv.positive_float),
@@ -156,10 +130,12 @@ class StateTriggerDecorator(TriggerDecorator, ExpressionDecorator, AutoKwargsDec
 
     notify_q: asyncio.Queue
     in_wait_until_function: bool
-    cycle_task: asyncio.Task = None
+    cycle_task: asyncio.Task | None = None
 
     state_trig_ident: set[str]
     state_trig_ident_any: set[str]
+    # with watch, the expression's names, to give them values; without it, they're in state_trig_ident
+    state_trig_expr_ident: set[str]
     true_entered_at: float | None
     false_entered_at: float | None
 
@@ -171,6 +147,7 @@ class StateTriggerDecorator(TriggerDecorator, ExpressionDecorator, AutoKwargsDec
         await super().validate()
         self.state_trig_ident = set()
         self.state_trig_ident_any = set()
+        self.state_trig_expr_ident = set()
 
         self.in_wait_until_function = isinstance(self.dm, WaitUntilDecoratorManager)
 
@@ -178,6 +155,8 @@ class StateTriggerDecorator(TriggerDecorator, ExpressionDecorator, AutoKwargsDec
             # check by default for task.wait_until
             self.state_check_now = True
 
+        # the expressions and entities, with the lists and sets of them unpacked
+        self.args = [trig for arg in self.args for trig in ([arg] if isinstance(arg, str) else arg)]
         state_trig = []
 
         for trig in self.args:
@@ -197,9 +176,12 @@ class StateTriggerDecorator(TriggerDecorator, ExpressionDecorator, AutoKwargsDec
 
         if self.kwargs.get("watch") is not None:
             self.state_trig_ident = set(self.kwargs.get("watch", []))
+            if self.has_expression():
+                # watch replaces the expression's names, so keep them to give them values as without watch
+                self.state_trig_expr_ident = await self.get_expression_names()
         else:
             if self.has_expression():
-                self.state_trig_ident = await self._ast_expression.get_names()
+                self.state_trig_ident = await self.get_expression_names()
             self.state_trig_ident.update(self.state_trig_ident_any)
 
         _LOGGER.debug("trigger %s: watching vars %s", self.name, self.state_trig_ident)
@@ -278,7 +260,7 @@ class StateTriggerDecorator(TriggerDecorator, ExpressionDecorator, AutoKwargsDec
                     self.false_entered_at = now
 
     async def _check_state_hold(self) -> None:
-        if self.true_entered_at is None:
+        if self.true_entered_at is None or self.state_hold is None:
             raise RuntimeError(f"state_hold not started for {self}")
 
         now = asyncio.get_running_loop().time()
@@ -359,6 +341,9 @@ class StateTriggerDecorator(TriggerDecorator, ExpressionDecorator, AutoKwargsDec
 
     async def _is_trig_ok(self, new_vars: dict[str, Any]) -> bool:
         if self.has_expression():
+            if self.state_trig_expr_ident:
+                # with watch, new_vars has only the watched names; add the expression's others
+                new_vars = State.notify_var_get(self.state_trig_expr_ident, new_vars)
             return await self.check_expression_vars(new_vars)
         return True
 

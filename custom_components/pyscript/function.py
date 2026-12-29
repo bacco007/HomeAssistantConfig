@@ -7,7 +7,7 @@ import logging
 import traceback
 from typing import ClassVar
 
-from homeassistant.core import Context, SupportsResponse
+from homeassistant.core import Context, HomeAssistant, SupportsResponse
 
 from .const import LOGGER_PATH
 
@@ -18,9 +18,9 @@ class Function:
     """Define function handler functions."""
 
     #
-    # Global hass instance
+    # Global hass instance, set by init(); None before that, which async_setup_entry() checks
     #
-    hass = None
+    hass: ClassVar[HomeAssistant] = None  # type: ignore[assignment]
 
     #
     # Mappings of tasks ids <-> task names
@@ -370,12 +370,6 @@ class Function:
     def register_ast(cls, funcs):
         """Register functions that need ast context to be available for calling."""
         cls.ast_functions.update(funcs)
-
-    @classmethod
-    def install_ast_funcs(cls, ast_ctx):
-        """Install ast functions into the local symbol table."""
-        sym_table = {name: func(ast_ctx) for name, func in cls.ast_functions.items()}
-        ast_ctx.set_local_sym_table(sym_table)
 
     @classmethod
     def get(cls, name):

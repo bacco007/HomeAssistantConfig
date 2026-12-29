@@ -44,8 +44,13 @@ class TaskFunctions:
             except Exception:
                 func_name = "<function>"
 
-            new_ast_ctx = AstEval(f"{ast_ctx.get_global_ctx_name()}.{func_name}", ast_ctx.get_global_ctx())
-            Function.install_ast_funcs(new_ast_ctx)
+            new_ast_ctx = AstEval(
+                ast_ctx.get_global_ctx(),
+                ast_ctx.current_source,
+                name=f"{ast_ctx.get_global_ctx_name()}.{func_name}",
+            )
+            # the task belongs to the same script as the code that created it
+            new_ast_ctx.owner_global_ctx = ast_ctx.owner_global_ctx
             task = Function.create_task(
                 func_call(func, func_name, new_ast_ctx, *args, **kwargs), ast_ctx=new_ast_ctx
             )

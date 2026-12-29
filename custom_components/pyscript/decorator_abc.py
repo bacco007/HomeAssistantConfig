@@ -3,19 +3,24 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+import ast
 import asyncio
 from collections.abc import Awaitable
 from dataclasses import dataclass, field
 import datetime as dt
 from enum import StrEnum
 import logging
-from typing import Any, ClassVar, final
+from typing import TYPE_CHECKING, Any, ClassVar, final
 
 import voluptuous as vol
 
 from homeassistant.core import Context, HomeAssistant
 
 from .eval import AstEval
+
+if TYPE_CHECKING:
+    from .global_ctx import GlobalContext
+    from .source import Source
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -68,12 +73,25 @@ class Decorator(ABC):
 
     args: list[Any]
     kwargs: dict[str, Any]
+    # the global context where the decorator is written
+    global_ctx: GlobalContext
+    # the decorator in the script, for error locations; None if not created from source (eg: task.wait_until)
+    ast_node: ast.AST | None = None
+    # the code that has ast_node, which can be a module's: modules decorate functions for scripts too;
+    # None, like ast_node, if the decorator isn't created from source
+    ast_source: Source | None = None
 
     @final
     def __init__(self, raw_args: list[Any], raw_kwargs: dict[str, Any]) -> None:
         """Initialize the decorator definition."""
         self.raw_args = raw_args
         self.raw_kwargs = raw_kwargs
+
+    def set_origin(self, ast_ctx: AstEval, node: ast.AST | None = None) -> None:
+        """Remember where the decorator is written: the code that ast_ctx runs now."""
+        self.ast_node = node
+        self.ast_source = ast_ctx.current_source
+        self.global_ctx = ast_ctx.global_ctx
 
     async def validate(self) -> None:
         """Validate the arguments."""
@@ -83,24 +101,24 @@ class Decorator(ABC):
         try:
             self.args = self.args_schema(self.raw_args)
             self.kwargs = self.kwargs_schema(self.raw_kwargs)
-
         except vol.Invalid as err:
-            # Keep this wording for transition compatibility. Once the legacy
-            # subsystem is removed, update the message and related tests.
-            if len(err.path) == 1:
-                # voluptuous says "extra keys not allowed"; probatio (HA >= 2026.11) says "not a valid option"
-                if "extra keys not allowed" in err.msg or "not a valid option" in err.msg:
-                    message = f"invalid keyword argument '{err.path[0]}'"
-                else:
-                    message = f"keyword '{err.path[0]}' {err}"
-            else:
-                message = str(err)
+            # point the error at the argument it is about, if there is one
+            arg = self._arg_node(err.path)
+            self.ast_node = arg or self.ast_node
+            # the underline shows which argument it is; a longer path still says where in it
+            msg = err.msg if arg is not None and len(err.path) == 1 else str(err)
+            raise TypeError(f"@{self.name}: {msg}") from None
 
-            type_error = TypeError(
-                f"function '{self.dm.func_name}' defined in {self.dm.ast_ctx.get_global_ctx_name()}: "
-                f"decorator @{self.name} {message}"
-            )
-            raise type_error from err
+    def _arg_node(self, path: list) -> ast.AST | None:
+        """Return the argument at the start of path (index or keyword) in the decorator call, if written there."""
+        if not path or not isinstance(self.ast_node, ast.Call):
+            return None
+        key, call = path[0], self.ast_node
+        if isinstance(key, str):
+            return next((kw for kw in call.keywords if kw.arg == key), None)
+        if not isinstance(key, int) or any(isinstance(arg, ast.Starred) for arg in call.args[: key + 1]):
+            return None
+        return call.args[key] if key < len(call.args) else None
 
     async def start(self):  # noqa: B027
         """Start the decorator."""
@@ -153,7 +171,7 @@ class DecoratorManager(ABC):
     def get_decorators[DT](self, decorator_type: type[DT] | None = None) -> list[DT]:
         """Get decorators of a specific type."""
         if decorator_type is None:
-            return self._decorators.copy()
+            return self._decorators.copy()  # type: ignore[return-value]
         return [dec for dec in self._decorators if isinstance(dec, decorator_type)]
 
     async def validate(self) -> None:
@@ -161,7 +179,7 @@ class DecoratorManager(ABC):
         try:
             for decorator in self._decorators:
                 _LOGGER.debug("Validating decorator: %s", decorator)
-                await decorator.validate()
+                await self.await_at(decorator, decorator.validate())
         except Exception:
             self.update_status(DecoratorManagerStatus.INVALID)
             raise
@@ -182,14 +200,23 @@ class DecoratorManager(ABC):
         for decorator in self._decorators:
             _LOGGER.debug("Starting decorator: %s", decorator)
             try:
-                await decorator.start()
+                await self.await_at(decorator, decorator.start())
                 started.append(decorator)
-            except Exception:
+            except BaseException:
+                # a cancelled task.wait_until() too
                 for started_dec in started:
                     await self._stop_decorator(started_dec)
                 self.startup_time = None
                 self.update_status(DecoratorManagerStatus.INVALID)
                 raise
+
+    async def await_at[T](self, decorator: Decorator, coro: Awaitable[T]) -> T:
+        """Await a coroutine of the decorator; an error in it points at the decorator in the script."""
+        try:
+            return await coro
+        except Exception as exc:
+            # the traceback names the frame after the decorated function
+            self.ast_ctx.raise_at(decorator.ast_node, exc, decorator.ast_source, self.func_name)
 
     async def _stop_decorator(self, decorator: Decorator) -> None:
         try:
@@ -257,6 +284,10 @@ class TriggerDecorator(Decorator, ABC):
         await self.dm.dispatch(data)
 
 
+class WaitUntilDecorator(TriggerDecorator, ABC):
+    """Trigger decorator that task.wait_until() accepts; it rejects every other decorator."""
+
+
 class TriggerHandlerDecorator(Decorator, ABC):
     """Base class for trigger handler decorators."""
 
@@ -265,20 +296,7 @@ class TriggerHandlerDecorator(Decorator, ABC):
         await super().validate()
         decorators = self.dm.get_decorators(TriggerDecorator)
         if len(decorators) == 0:
-            # Keep this wording for transition compatibility. Once the legacy
-            # subsystem is removed, update the message and related tests.
-            trig_decorators_reqd = {
-                "event_trigger",
-                "mqtt_trigger",
-                "sentence_trigger",
-                "state_trigger",
-                "time_trigger",
-                "webhook_trigger",
-            }
-            raise ValueError(
-                f"{self.dm.func_name} defined in {self.dm.ast_ctx.get_global_ctx_name()}: "
-                f"needs at least one trigger decorator (ie: {', '.join(sorted(trig_decorators_reqd))})"
-            )
+            raise ValueError(f"@{self.name}: needs at least one trigger decorator")
 
     @abstractmethod
     async def handle_dispatch(self, data: DispatchData) -> bool | None:

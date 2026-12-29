@@ -17,8 +17,8 @@ from .decorator_abc import (
     DecoratorManager,
     DecoratorManagerStatus,
     DispatchData,
-    TriggerDecorator,
     TriggerHandlerDecorator,
+    WaitUntilDecorator,
 )
 from .eval import AstEval, EvalFunc, EvalFuncVar
 from .function import Function
@@ -26,6 +26,12 @@ from .logbook import RUNNING_EVENT_FUNC_ARGS
 from .state import State
 
 _LOGGER = logging.getLogger(__name__)
+
+LEGACY_WAIT_UNTIL_ARG_ALIASES = {
+    "mqtt_trigger_encoding": "encoding",
+    "webhook_local_only": "local_only",
+    "webhook_methods": "methods",
+}
 
 LEGACY_WAIT_UNTIL_ARGS = [
     "state_trigger",
@@ -82,24 +88,28 @@ class DecoratorRegistry:
     @classmethod
     async def get_decorator_by_expr(cls, ast_ctx: AstEval, dec_expr: ast.expr) -> Decorator | None:
         """Return decorator instance from an AST decorator expression."""
-        dec_name = None
-        has_args = False
+        dec_name = ""
+        call = None
 
         if isinstance(dec_expr, ast.Name):  # decorator without ()
             dec_name = dec_expr.id
         elif isinstance(dec_expr, ast.Call) and isinstance(dec_expr.func, ast.Name):
             dec_name = dec_expr.func.id
-            has_args = True
+            call = dec_expr
 
         if know_decorator := cls._decorators.get(dec_name):
-            if has_args:
-                args = await ast_ctx.eval_elt_list(dec_expr.args)
-                kwargs = {keyw.arg: await ast_ctx.aeval(keyw.value) for keyw in dec_expr.keywords}
+            if call is not None:
+                args = await ast_ctx.eval_elt_list(call.args)
+                # a **kwargs argument has no name (None), which the decorator's validation reports
+                kwargs: dict[Any, Any] = {
+                    keyw.arg: await ast_ctx.aeval(keyw.value) for keyw in call.keywords
+                }
             else:
                 args = []
                 kwargs = {}
 
             decorator = know_decorator(args, kwargs)
+            decorator.set_origin(ast_ctx, dec_expr)
             return decorator
 
         return None
@@ -108,15 +118,22 @@ class DecoratorRegistry:
     async def wait_until(cls, ast_ctx: AstEval, *args: Any, **kwargs: Any) -> Any:
         """Build a temporary decorator manager that waits until one of trigger decorators fires."""
 
+        kwargs = kwargs.copy()
+        for alias, name in LEGACY_WAIT_UNTIL_ARG_ALIASES.items():
+            if alias in kwargs:
+                if name in kwargs:
+                    raise TypeError(f"task.wait_until() got multiple values for argument '{name}'")
+                kwargs[name] = kwargs.pop(alias)
+
         if len(args) > 0:
             # Preserve legacy positional arguments for now; reject them in a future release.
             ast_ctx.get_logger().warning(
                 "Ambiguous positional arguments in task.wait_until%s; use keyword arguments instead",
                 args,
             )
-            kwargs = kwargs.copy()
             for i, arg in enumerate(args):
                 key = LEGACY_WAIT_UNTIL_ARGS[i]
+                key = LEGACY_WAIT_UNTIL_ARG_ALIASES.get(key, key)
                 if key in kwargs:
                     raise TypeError(f"task.wait_until() got multiple values for argument '{key}'")
                 kwargs[key] = arg
@@ -126,16 +143,18 @@ class DecoratorRegistry:
             return {"trigger_type": "none"}
 
         found_args = set()
-        dm = WaitUntilDecoratorManager(ast_ctx, **kwargs)
+        timeout = kwargs.get("timeout")
+        # float() also takes a state variable's value, which is a string
+        dm = WaitUntilDecoratorManager(ast_ctx, None if timeout is None else float(timeout))
 
         found_args.add("timeout")
         found_args.add("__test_handshake__")
 
         for dec_name, dec_class in cls._decorators.items():
-            if not issubclass(dec_class, TriggerDecorator):
-                continue
             if dec_name not in func_args:
                 continue
+            if not issubclass(dec_class, WaitUntilDecorator):
+                raise TypeError(f"task.wait_until() doesn't support {dec_name}")
 
             dec_args = kwargs[dec_name]
             if not isinstance(dec_args, list):
@@ -144,12 +163,13 @@ class DecoratorRegistry:
 
             dec_kwargs = {}
             func_args.remove(dec_name)
-            kwargs_schema_keys = dec_class.kwargs_schema.schema.keys()
-            for key in kwargs_schema_keys:
+            # by name, not by the schema markers, so an error names the argument plainly
+            for key in map(str, dec_class.kwargs_schema.schema.keys()):
                 if key in kwargs:
                     dec_kwargs[key] = kwargs[key]
                     found_args.add(key)
             dec = dec_class(dec_args, dec_kwargs)
+            dec.set_origin(ast_ctx)
             dm.add(dec)
 
         unknown_args = set(kwargs.keys()).difference(found_args)
@@ -167,11 +187,13 @@ class DecoratorRegistry:
                 # listen to the queue
                 #
                 State.set(test_handshake[0], test_handshake[1])
-        await dm.start()
+        if dm.status is DecoratorManagerStatus.VALIDATED:
+            await dm.start()
+        elif timeout is None:
+            # nothing to wait for
+            return {"trigger_type": "none"}
 
-        ret = await dm.wait_until()
-
-        return ret
+        return await dm.wait_until()
 
     @classmethod
     def wait_until_factory(cls, ast_ctx):
@@ -186,16 +208,11 @@ class DecoratorRegistry:
 class WaitUntilDecoratorManager(DecoratorManager):
     """Decorator manager for task.wait_until."""
 
-    def __init__(self, ast_ctx: AstEval, **kwargs: dict[str, Any]) -> None:
+    def __init__(self, ast_ctx: AstEval, timeout: float | None = None) -> None:
         """Initialize the task.wait_until decorator manager."""
         super().__init__(ast_ctx, ast_ctx.name)
-        self.kwargs = kwargs
+        self.timeout = timeout
         self._future: asyncio.Future[DispatchData] = self.hass.loop.create_future()
-        self.timeout_decorator = None
-        if timeout := kwargs.get("timeout"):
-            to_dec = DecoratorRegistry._decorators.get("time_trigger")
-            self.timeout_decorator = to_dec([f"once(now + {timeout}s)"], {})
-            self.add(self.timeout_decorator)
 
     async def dispatch(self, data: DispatchData) -> None:
         """Resolve the waiting future on the first incoming dispatch."""
@@ -204,7 +221,6 @@ class WaitUntilDecoratorManager(DecoratorManager):
             _LOGGER.debug("task.wait_until future already completed: %s", self._future.exception())
             # ignore another calls
             return
-        await self.stop()
         self._future.set_result(data)
 
     async def handle_exception(self, exc: Exception) -> None:
@@ -212,23 +228,18 @@ class WaitUntilDecoratorManager(DecoratorManager):
         if self._future.done():
             _LOGGER.debug("task.wait_until future already completed: %s", self._future.exception())
             return
-        await self.stop()
         self._future.set_exception(exc)
 
     async def wait_until(self) -> dict[str, Any]:
         """Wait for dispatch and normalize the return payload."""
         try:
-            data = await self._future
-        except asyncio.CancelledError:
-            # dispatch() and handle_exception() stop the decorators; a cancelled wait reaches
-            # neither, so stop them here unless a trigger fired just before the cancel
+            # wait() doesn't cancel the future: stop() can still dispatch "shutdown" to it
+            done, _ = await asyncio.wait({self._future}, timeout=self.timeout)
+        finally:
+            # stopped here, once all the triggers have started: one can fire while the others start
             if self.status is DecoratorManagerStatus.RUNNING:
                 await self.stop()
-            raise
-        if data.trigger == self.timeout_decorator:
-            ret = {"trigger_type": "timeout"}
-        else:
-            ret = data.func_args
+        ret = self._future.result().func_args if done else {"trigger_type": "timeout"}
         _LOGGER.debug("task.wait_until finish: %s", ret)
         return ret
 
@@ -240,17 +251,29 @@ class FunctionDecoratorManager(DecoratorManager):
         """Initialize the function decorator manager."""
         super().__init__(ast_ctx, f"{ast_ctx.get_global_ctx_name()}.{eval_func_var.get_name()}")
         self.eval_func: EvalFunc = eval_func_var.func
+        # the script (or app or Jupyter session) the trigger belongs to, which can differ from the
+        # file that defines the function, eg, when a module's function creates it for a script
+        self.owner_global_ctx = ast_ctx.owner_global_ctx
 
         self.logger = self.eval_func.logger
 
+        # The weakref.finalize registry keeps callbacks alive until eval_func_var dies, so
+        # the callbacks must not strongly reference this manager. Otherwise the finalizer
+        # keeps the old GlobalContext alive forever on every script reload.
+        wself = weakref.ref(self)
+
         def stop_deleted_func():
-            if self.status is DecoratorManagerStatus.RUNNING:
-                self.hass.async_create_task(self.safe_await(self.stop()))
+            manager = wself()
+            if manager is not None and manager.status is DecoratorManagerStatus.RUNNING:
+                manager.hass.async_create_task(manager.safe_await(manager.stop()))
 
         def on_func_var_deleted():
             # garbage collection can run this in any thread, so hand off to the loop
+            manager = wself()
+            if manager is None:
+                return
             try:
-                self.hass.loop.call_soon_threadsafe(stop_deleted_func)
+                manager.hass.loop.call_soon_threadsafe(stop_deleted_func)
             except RuntimeError:
                 # once HA has closed the loop at shutdown there is nothing left to stop
                 pass
@@ -258,6 +281,21 @@ class FunctionDecoratorManager(DecoratorManager):
         # not at interpreter exit either, the loop is closed by then
         self.func_var_finalizer = weakref.finalize(eval_func_var, on_func_var_deleted)
         self.func_var_finalizer.atexit = False
+
+    async def start(self) -> None:
+        """Start all decorators, unless the function is no longer referenced."""
+        # the finalizer runs as soon as the function is deleted, while its callback waits for the loop
+        if not self.func_var_finalizer.alive:
+            self.logger.warning(
+                "function '%s' (%s line %d) is no longer referenced (redefined or deleted), "
+                "so its triggers and services won't start",
+                self.eval_func.name,
+                self.eval_func.source.location(),
+                self.eval_func.func_def.lineno,
+            )
+            self.update_status(DecoratorManagerStatus.INVALID)
+            return
+        await super().start()
 
     async def _call(self, data: DispatchData) -> None:
         handlers = self.get_decorators(CallHandlerDecorator)
@@ -291,7 +329,10 @@ class FunctionDecoratorManager(DecoratorManager):
             else:
                 accepted = {a.arg for a in func_args.args + func_args.kwonlyargs}
                 call_kwargs = {k: v for k, v in data.func_args.items() if k in accepted}
-            result = await data.call_ast_ctx.call_func(self.eval_func, None, **call_kwargs)
+            # start_call() sets call_ast_ctx
+            call = data.call_ast_ctx.call_func(self.eval_func, None, **call_kwargs)  # type: ignore[union-attr]
+            # a traceback starts at the decorator that triggered the call
+            result = await self.await_at(data.trigger, call) if data.trigger else await call
         except asyncio.CancelledError:
             # the call was killed while running; let result handlers answer their callers
             self.logger.debug("Call cancelled for %s", self.name)
@@ -324,9 +365,11 @@ class FunctionDecoratorManager(DecoratorManager):
     async def start_call(self, data: DispatchData) -> None:
         """Create a context and invoke the function; an explicit call starts here, without the trigger handlers."""
         action_ast_ctx = AstEval(
-            f"{self.eval_func.global_ctx_name}.{self.eval_func.name}", self.eval_func.global_ctx
+            self.eval_func.global_ctx,
+            self.eval_func.source,
+            name=f"{self.eval_func.global_ctx_name}.{self.eval_func.name}",
         )
-        Function.install_ast_funcs(action_ast_ctx)
+        action_ast_ctx.owner_global_ctx = self.owner_global_ctx
         data.call_ast_ctx = action_ast_ctx
 
         # Create new HASS Context with incoming as parent

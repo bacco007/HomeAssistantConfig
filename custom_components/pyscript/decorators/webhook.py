@@ -19,7 +19,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.json import json_dumps
 
-from ..decorator_abc import DispatchData, TriggerDecorator
+from ..decorator_abc import DispatchData, TriggerDecorator, WaitUntilDecorator
 from .base import AutoKwargsDecorator, ExpressionDecorator, RequestResponseDecorator
 
 _LOGGER = logging.getLogger(__name__)
@@ -31,7 +31,7 @@ class _WebhookDecoratorBase(TriggerDecorator, ExpressionDecorator, AutoKwargsDec
     args_schema = vol.Schema(
         vol.All(
             [vol.Coerce(str)],
-            vol.Length(min=1, max=2, msg="needs at least one argument"),
+            vol.Length(min=1, max=2, msg="expected 1 or 2 arguments"),
         )
     )
     kwargs_schema = vol.Schema(
@@ -89,7 +89,7 @@ class _WebhookDecoratorBase(TriggerDecorator, ExpressionDecorator, AutoKwargsDec
         )
 
 
-class WebhookTriggerDecorator(_WebhookDecoratorBase):
+class WebhookTriggerDecorator(_WebhookDecoratorBase, WaitUntilDecorator):
     """Implementation for @webhook_trigger."""
 
     name = "webhook_trigger"
@@ -117,7 +117,7 @@ class WebhookTriggerDecorator(_WebhookDecoratorBase):
         existing = next(iter(triggers))
         if existing.local_only != self.local_only or existing.methods != self.methods:
             raise ValueError(
-                f"'{self.dm.func_name}' @webhook_trigger for '{self.webhook_id}' conflicts with existing "
+                f"@{self.name}: '{self.webhook_id}' conflicts with existing "
                 f"'{existing.dm.ast_ctx.get_global_ctx_name()}.{existing.dm.func_name}' "
                 f"(local_only={existing.local_only}, methods={existing.methods})"
             )

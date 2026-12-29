@@ -6,20 +6,20 @@ import voluptuous as vol
 
 from homeassistant.core import CALLBACK_TYPE, Event
 
-from ..decorator_abc import DispatchData, TriggerDecorator
+from ..decorator_abc import DispatchData, WaitUntilDecorator
 from .base import ExpressionDecorator
 
 _LOGGER = logging.getLogger(__name__)
 
 
-class EventTriggerDecorator(TriggerDecorator, ExpressionDecorator):
+class EventTriggerDecorator(WaitUntilDecorator, ExpressionDecorator):
     """Implementation for @event_trigger."""
 
     name = "event_trigger"
     args_schema = vol.Schema(
         vol.All(
             [vol.Coerce(str)],
-            vol.Length(min=1, max=2, msg="needs at least one argument"),
+            vol.Length(min=1, max=2, msg="expected 1 or 2 arguments"),
         )
     )
 

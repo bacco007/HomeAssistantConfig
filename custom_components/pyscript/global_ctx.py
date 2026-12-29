@@ -15,6 +15,7 @@ from .decorator import DecoratorRegistry, FunctionDecoratorManager
 from .decorator_abc import Decorator, DecoratorManagerStatus
 from .eval import AstEval, EvalFuncVar, SymTable
 from .function import Function
+from .source import FileSource
 
 _LOGGER = logging.getLogger(LOGGER_PATH + ".global_ctx")
 
@@ -29,8 +30,6 @@ class GlobalContext:
         manager: type["GlobalContextMgr"] | None = None,
         rel_import_path: str | None = None,
         app_config: dict[str, Any] | None = None,
-        source: str | None = None,
-        mtime: float | None = None,
     ) -> None:
         """Initialize GlobalContext."""
         self.name: str = name
@@ -38,15 +37,16 @@ class GlobalContext:
         self.dms: set[FunctionDecoratorManager] = set()
         self.dms_delay_start: set[FunctionDecoratorManager] = set()
         self.logger: logging.Logger = logging.getLogger(LOGGER_PATH + "." + name)
-        self.manager = manager
+        self.manager: type[GlobalContextMgr] = manager if manager is not None else GlobalContextMgr
         self.auto_start: bool = False
         self.module: ModuleType | None = None
-        self.rel_import_path: str = rel_import_path
+        # the context whose import is loading this module; None once it is loaded
+        self.importer: GlobalContext | None = None
+        self.rel_import_path: str | None = rel_import_path
         # the base the old rules used for relative imports, kept as a fallback for now
         self.legacy_rel_import_path: str | None = rel_import_path
-        self.source: str = source
-        self.file_path: str | None = None
-        self.mtime: float = mtime
+        # the snapshot load_file() ran, which reload compares with the file; None for a Jupyter session
+        self.file: FileSource | None = None
         self.app_config = app_config
         self.imports: set[str] = set()
         config_entry: ConfigEntry = Function.hass.data.get(DOMAIN, {}).get(CONFIG_ENTRY, {})
@@ -72,11 +72,21 @@ class GlobalContext:
 
         await dm.safe_await(dm.validate())
         if dm.status is DecoratorManagerStatus.VALIDATED:
-            self.dms.add(dm)
             if self.auto_start:
-                await dm.safe_await(dm.start())
+                await self.start_manager(dm)
             else:
                 self.dms_delay_start.add(dm)
+
+    async def start_manager(self, dm: FunctionDecoratorManager) -> None:
+        """Start a decorator manager, and forget it if it doesn't start."""
+        if not self.auto_start:
+            # the context was stopped before the manager got to start
+            return
+        # add it first, so stop() also stops a manager that is still starting
+        self.dms.add(dm)
+        await dm.safe_await(dm.start())
+        if dm.status is not DecoratorManagerStatus.RUNNING:
+            self.dms.discard(dm)
 
     def set_auto_start(self, auto_start: bool) -> None:
         """Set the auto-start flag."""
@@ -85,7 +95,7 @@ class GlobalContext:
     def start(self) -> None:
         """Start any unstarted triggers."""
         for dm in self.dms_delay_start:
-            Function.hass.async_create_task(dm.safe_await(dm.start()))
+            Function.hass.async_create_task(self.start_manager(dm))
         self.dms_delay_start = set()
 
     def stop(self) -> None:
@@ -108,21 +118,13 @@ class GlobalContext:
         """Return the global symbol table."""
         return self.global_sym_table
 
-    def get_source(self) -> str:
-        """Return the source code."""
-        return self.source
-
-    def get_app_config(self) -> dict[str, Any]:
+    def get_app_config(self) -> dict[str, Any] | None:
         """Return the app config."""
         return self.app_config
 
-    def get_mtime(self) -> float:
-        """Return the mtime."""
-        return self.mtime
-
-    def get_file_path(self) -> str:
+    def get_file_path(self) -> str | None:
         """Return the file path."""
-        return self.file_path
+        return self.file.name if self.file else None
 
     def get_imports(self) -> set[str]:
         """Return the imports."""
@@ -130,7 +132,8 @@ class GlobalContext:
 
     def relative_import_name(self, target: str) -> str:
         """Return the relative import name of a pyscript folder path, from this file's folder."""
-        base = self.rel_import_path.removesuffix("/__init__").split("/")
+        # only called for relative imports, which need rel_import_path
+        base = (self.rel_import_path or "").removesuffix("/__init__").split("/")
         parts = target.split("/")
         common = len(os.path.commonprefix([base, parts]))
         if common == len(parts):
@@ -138,69 +141,101 @@ class GlobalContext:
             common -= 1
         return "." * (len(base) - common + 1) + ".".join(parts[common:])
 
-    async def module_import(self, module_name: str, import_level: int) -> ModuleType | None:
-        """Import a pyscript module from the pyscript/modules or apps folder."""
+    def find_module_ctx(self, ctx_name: str) -> "GlobalContext | None":
+        """Return the context of a module that is loaded, or is loading and led to this import."""
+        ctx = self.manager.get(ctx_name)
+        if ctx and ctx.module:
+            return ctx
+        ctx = self
+        while ctx and not (ctx.module and ctx.name == ctx_name):
+            ctx = ctx.importer
+        return ctx
+
+    async def submodule_import(self, package: ModuleType, name: str) -> ModuleType | None:
+        """Import a submodule of a pyscript package; return None if there is no such submodule."""
+        for folder in ("apps", "modules"):
+            ctx = self.find_module_ctx(f"{folder}.{package.__name__}")
+            if ctx and ctx.module is package and ctx.file and ctx.file.name.endswith("/__init__.py"):
+                mod = await self.module_import(name, 0, package_path=ctx.rel_import_path)
+                if mod and self.manager.get(f"{ctx.name}.{name}"):
+                    # as in Python, the package has the submodule as an attribute once it is loaded
+                    setattr(package, name, mod)
+                return mod
+        return None
+
+    async def module_import(
+        self, module_name: str, import_level: int, package_path: str | None = None
+    ) -> ModuleType | None:
+        """Import a pyscript module from the package_path, pyscript/modules or apps folder."""
 
         pyscript_dir = Function.hass.config.path(FOLDER)
         module_path = module_name.replace(".", "/")
-        file_paths = []
-        legacy_file_paths = []
+        # each candidate is (context name, path, its rel_import_path)
+        file_paths: list[tuple[str, str, str | None]] = []
+        legacy_file_paths: list[tuple[str, str, str | None]] = []
         import_name = "." * import_level + module_name
 
-        def find_first_file(file_paths: list[list[str]]) -> list[str] | None:
+        def find_first_file(
+            file_paths: list[tuple[str, str, str | None]],
+        ) -> tuple[str, str, str | None] | None:
             for ctx_name, path, rel_path in file_paths:
                 abs_path = os.path.join(pyscript_dir, path)
                 if os_path_isfile(abs_path):
-                    return [ctx_name, abs_path, rel_path]
+                    return ctx_name, abs_path, rel_path
             return None
+
+        def candidates(path: str) -> list[tuple[str, str, str | None]]:
+            # the context name follows the file's location, so each file has one context,
+            # and a module's relative imports start from its own folder
+            ctx_name = f"{path}/{module_path}".replace("/", ".")
+            return [
+                (ctx_name, f"{path}/{module_path}/__init__.py", f"{path}/{module_path}"),
+                (ctx_name, f"{path}/{module_path}.py", os.path.dirname(f"{path}/{module_path}.py")),
+            ]
 
         #
         # first build a list of potential import files
         #
-        if import_level > 0:
+        if package_path is not None:
+            file_paths = candidates(package_path)
+        elif import_level > 0:
             if self.rel_import_path is None:
                 raise ImportError("attempted relative import with no known parent package")
 
-            def base_path(path: str) -> str:
+            def base_path(path: str) -> str | None:
                 path = path.removesuffix("/__init__")
                 for _ in range(import_level - 1):
                     path = os.path.dirname(path)
                     if path.find("/") < 0:
-                        raise ImportError("attempted relative import above parent package")
+                        return None  # above the parent package
                 return path
 
-            def candidates(path: str) -> list[list[str]]:
-                # the context name follows the file's location, so each file has one context,
-                # and a module's relative imports start from its own folder
-                ctx_name = f"{path}/{module_path}".replace("/", ".")
-                return [
-                    [ctx_name, f"{path}/{module_path}/__init__.py", f"{path}/{module_path}"],
-                    [ctx_name, f"{path}/{module_path}.py", os.path.dirname(f"{path}/{module_path}.py")],
-                ]
-
             path = base_path(self.rel_import_path)
-            file_paths = candidates(path)
-            try:
-                legacy_path = base_path(self.legacy_rel_import_path or self.rel_import_path)
-            except ImportError:
-                legacy_path = path
-            if legacy_path != path:
+            legacy_path = base_path(self.legacy_rel_import_path or self.rel_import_path)
+            if path is None and legacy_path is None:
+                raise ImportError("attempted relative import above parent package")
+            if path is not None:
+                file_paths = candidates(path)
+            if legacy_path is not None and legacy_path != path:
                 legacy_file_paths = candidates(legacy_path)
 
         else:
+            # relative imports in a module of a package start from the folder of the package
+            parent_path = os.path.dirname(module_path)
             if self.rel_import_path is not None and self.rel_import_path.startswith("apps/"):
                 ctx_name = f"apps.{module_name}"
-                file_paths.append([ctx_name, f"apps/{module_path}/__init__.py", f"apps/{module_path}"])
-                file_paths.append([ctx_name, f"apps/{module_path}.py", f"apps/{module_path}"])
+                file_paths.append((ctx_name, f"apps/{module_path}/__init__.py", f"apps/{module_path}"))
+                file_paths.append((ctx_name, f"apps/{module_path}.py", f"apps/{parent_path or module_path}"))
 
             ctx_name = f"modules.{module_name}"
-            file_paths.append([ctx_name, f"modules/{module_path}/__init__.py", f"modules/{module_path}"])
-            file_paths.append([ctx_name, f"modules/{module_path}.py", None])
+            file_paths.append((ctx_name, f"modules/{module_path}/__init__.py", f"modules/{module_path}"))
+            file_paths.append(
+                (ctx_name, f"modules/{module_path}.py", f"modules/{parent_path}" if parent_path else None)
+            )
 
-        def find_loaded(file_paths: list[list[str]]) -> ModuleType | None:
+        def find_loaded(file_paths: list[tuple[str, str, str | None]]) -> ModuleType | None:
             for ctx_name, _, _ in file_paths:
-                mod_ctx = self.manager.get(ctx_name)
-                if mod_ctx and mod_ctx.module:
+                if mod_ctx := self.find_module_ctx(ctx_name):
                     self.imports.add(mod_ctx.get_name())
                     return mod_ctx.module
             return None
@@ -238,19 +273,26 @@ class GlobalContext:
         if not file_info:
             return None
 
-        [ctx_name, file_path, rel_import_path] = file_info
+        ctx_name, file_path, rel_import_path = file_info
         module_name = ctx_name[ctx_name.find(".") + 1 :]
 
         mod = ModuleType(module_name)
         global_ctx = GlobalContext(
             ctx_name, global_sym_table=mod.__dict__, manager=self.manager, rel_import_path=rel_import_path
         )
-        if import_level > 0 and not file_path.endswith("/__init__.py"):
-            # with the old rules, a plain module's relative imports started where this one did
-            global_ctx.legacy_rel_import_path = path
+        if not file_path.endswith("/__init__.py"):
+            # with the old rules, a plain module's relative imports started where this one did,
+            # or from a folder with the module's name if an app imported it by its full name
+            if import_level > 0:
+                global_ctx.legacy_rel_import_path = path
+            elif ctx_name.startswith("apps.") and package_path is None:
+                global_ctx.legacy_rel_import_path = f"apps/{module_path}"
         global_ctx.set_auto_start(self.auto_start)
+        global_ctx.module = mod
+        global_ctx.importer = self
         try:
-            await self.manager.load_file(global_ctx, file_path)
+            file = await Function.hass.async_add_executor_job(FileSource.read, file_path)
+            await self.manager.load_file(global_ctx, file)
         except Exception:
             _LOGGER.error(
                 "module_import: failed to load module %s, ctx = %s, path = %s",
@@ -260,7 +302,8 @@ class GlobalContext:
             )
             global_ctx.stop()
             raise
-        global_ctx.module = mod
+        finally:
+            global_ctx.importer = None
         self.imports.add(ctx_name)
         return mod
 
@@ -358,28 +401,8 @@ class GlobalContextMgr:
                 return name
 
     @classmethod
-    async def load_file(
-        cls, global_ctx: GlobalContext, file_path: str, source: str | None = None, reload: bool = False
-    ) -> None:
-        """Load, parse and run the given script file."""
-
-        mtime = None
-        if source is None:
-
-            def read_file(path: str) -> tuple[str | None, float]:
-                try:
-                    with open(path, encoding="utf-8") as file_desc:
-                        source = file_desc.read()
-                    return source, os.path.getmtime(path)
-                except Exception as exc:
-                    _LOGGER.error("%s", exc)
-                    return None, 0
-
-            source, mtime = await Function.hass.async_add_executor_job(read_file, file_path)
-
-        if source is None:
-            return
-
+    async def load_file(cls, global_ctx: GlobalContext, file: FileSource, reload: bool = False) -> None:
+        """Parse and run a script or module from a snapshot of its file."""
         ctx_curr = cls.get(global_ctx.get_name())
         if ctx_curr:
             # stop triggers and destroy old global context
@@ -389,14 +412,10 @@ class GlobalContextMgr:
         #
         # create new ast eval context and parse source file
         #
-        ast_ctx = AstEval(global_ctx.get_name(), global_ctx)
-        Function.install_ast_funcs(ast_ctx)
-        global_ctx.source = source
-        global_ctx.file_path = file_path
-        if mtime is not None:
-            global_ctx.mtime = mtime
+        ast_ctx = AstEval(global_ctx, file)
+        global_ctx.file = file
         try:
-            ast_ctx.parse(source, filename=file_path)
+            ast_ctx.parse()
             await ast_ctx.eval()
         except Exception as e:
             global_ctx.stop()
@@ -404,4 +423,4 @@ class GlobalContextMgr:
             raise
         cls.set(global_ctx.get_name(), global_ctx)
 
-        _LOGGER.info("%s %s", "Reloaded" if reload else "Loaded", file_path)
+        _LOGGER.info("%s %s", "Reloaded" if reload else "Loaded", file.name)

@@ -29,15 +29,21 @@ class _service:
 
     @overload
     def __call__(
-        self, *service_name: str, supports_response: Literal["none", "only", "optional"] = "none"
+        self,
+        *service_name: str,
+        supports_response: Literal["none", "only", "optional"] = "none",
+        description: str | dict | None = None,
     ) -> Callable[[_F], _F]: ...
 
-    def __call__(self, *service_name: Any, supports_response: Any = "none") -> Any:
+    def __call__(
+        self, *service_name: Any, supports_response: Any = "none", description: str | dict | None = None
+    ) -> Any:
         """Register the wrapped function as a Home Assistant service.
 
         Args:
             service_name: Optional ``DOMAIN.SERVICE`` aliases; defaults to ``pyscript.<function>``.
             supports_response: Advertised response mode (``"none"``, ``"only"``, or ``"optional"``).
+            description: Plain text or a service description dictionary; overrides the docstring.
         """
         ...
 
@@ -99,7 +105,7 @@ def state_trigger(
     ...
 
 
-def state_active(str_expr: str) -> Callable[..., Any]:
+def state_active(str_expr: str, /) -> Callable[..., Any]:
     """Restrict trigger execution to state-based condition.
 
     Args:
@@ -108,17 +114,18 @@ def state_active(str_expr: str) -> Callable[..., Any]:
     ...
 
 
-def time_trigger(*time_spec: str | None, kwargs: dict | None = None) -> Callable[..., Any]:
+def time_trigger(*time_spec: str, kwargs: dict | None = None) -> Callable[..., Any]:
     """Schedule the function using time specifications.
 
     Args:
-        time_spec: Time expressions such as ``startup``, ``shutdown``, ``once()``, ``period()``, or ``cron()``.
+        time_spec: Time expressions such as ``startup``, ``shutdown``, ``once()``, ``period()``, or ``cron()``;
+            no arguments means ``startup``.
         kwargs: Optional trigger keywords merged into each invocation.
     """
     ...
 
 
-def task_unique(name: str, kill_me: bool = False) -> Callable[..., Any]:
+def task_unique(name: str, /, *, kill_me: bool = False) -> Callable[..., Any]:
     """Ensure only one running instance of the decorated task.
 
     Args:
@@ -129,12 +136,12 @@ def task_unique(name: str, kill_me: bool = False) -> Callable[..., Any]:
 
 
 def event_trigger(
-    *event_type: str, str_expr: str | None = None, kwargs: dict | None = None
+    event_type: str, str_expr: str | None = None, /, *, kwargs: dict | None = None
 ) -> Callable[..., Any]:
     """Trigger when a Home Assistant event matches the criteria.
 
     Args:
-        event_type: Event types to subscribe to; multiple values act as aliases.
+        event_type: Event type to subscribe to.
         str_expr: Optional filter evaluated against the event payload and context variables.
         kwargs: Extra keyword arguments merged into each call.
 
@@ -158,7 +165,7 @@ def time_active(
 
 
 def mqtt_trigger(
-    topic: str, str_expr: str | None = None, encoding: str = "utf-8", kwargs: dict | None = None
+    topic: str, str_expr: str | None = None, /, *, encoding: str = "utf-8", kwargs: dict | None = None
 ) -> Callable[..., Any]:
     """Trigger when a subscribed MQTT message matches the specification.
 
@@ -174,6 +181,8 @@ def mqtt_trigger(
 def webhook_trigger(
     webhook_id: str,
     str_expr: str | None = None,
+    /,
+    *,
     local_only: bool = True,
     methods: set[WebhookMethod] | list[WebhookMethod] = {"POST", "PUT"},
     kwargs: dict | None = None,
@@ -195,6 +204,8 @@ def webhook_trigger(
 def webhook_handler(
     webhook_id: str,
     str_expr: str | None = None,
+    /,
+    *,
     local_only: bool = True,
     methods: set[WebhookMethod] | list[WebhookMethod] = {"POST", "PUT"},
     timeout: int | float = 10.0,
@@ -566,10 +577,10 @@ class task:
         time_trigger: str | list[str] | None = None,
         event_trigger: str | list[str] | None = None,
         mqtt_trigger: str | list[str] | None = None,
-        mqtt_trigger_encoding: str | None = None,
+        encoding: str = "utf-8",
         webhook_trigger: str | list[str] | None = None,
-        webhook_local_only: bool = True,
-        webhook_methods: list[WebhookMethod] = ["POST", "PUT"],
+        local_only: bool = True,
+        methods: list[WebhookMethod] = ["POST", "PUT"],
         timeout: int | float | None = None,
         state_check_now: bool = True,
         state_hold: int | float | None = None,
@@ -582,10 +593,10 @@ class task:
             time_trigger: Time specifications matching ``@time_trigger`` semantics.
             event_trigger: Event types or filters matching ``@event_trigger`` semantics.
             mqtt_trigger: MQTT topics or filters matching ``@mqtt_trigger`` semantics.
-            mqtt_trigger_encoding: Character encoding for MQTT payload decoding; defaults to ``"utf-8"`` when omitted.
+            encoding: Character encoding for MQTT payload decoding.
             webhook_trigger: Webhook ids matching ``@webhook_trigger`` semantics.
-            webhook_local_only: Limit webhooks to local network clients when ``True``.
-            webhook_methods: Allowed HTTP methods for webhook triggers.
+            local_only: Limit webhooks to local network clients when ``True``.
+            methods: Allowed HTTP methods for webhook triggers.
             timeout: Seconds to wait before returning ``trigger_type="timeout"``.
             state_check_now: Evaluate state expressions immediately when ``True``.
             state_hold: Seconds a state expression must remain true before returning.
