@@ -1,4 +1,4 @@
-import{i as e,N as t,a as o,b as i,A as r,f as s,r as n,c as a,v as l,d as c,e as d,g as h,_ as u,n as p,h as g,t as f}from"./abc-emergency-map-card-CshlSngE.js";const v=[0,0,0,1],m=[255,255,255,1];function _(e,t){const o=e[3]+t[3]*(1-e[3]),i=i=>o?(e[i]*e[3]+t[i]*t[3]*(1-e[3]))/o:0;return[i(0),i(1),i(2),o]}function b(e){const t=e=>e<=10.31475?e/3294.6:((e/255+.055)/1.055)**2.4;return.2126*t(e[0])+.7152*t(e[1])+.0722*t(e[2])}function y(e,t){const o=b(_(e,t))+.05,i=b(t)+.05;return Math.max(o,i)/Math.min(o,i)}function x(e){const t=e.shadowRoot?.querySelector(".editor-container");if(!t)return;if(!t.querySelector(".native-select"))return;const o=document.createElement("canvas");o.width=o.height=1;const i=o.getContext?.("2d",{willReadFrequently:!0});if(!i)return;const r=new Map,s=e=>{if(e=e.trim(),r.has(e))return r.get(e);if(/^(currentcolor|inherit|initial|unset|revert(-layer)?)$/i.test(e)||!CSS.supports("color",e))return;i.fillStyle="#010203",i.fillStyle=e;const t=i.fillStyle;if(i.fillStyle="#040506",i.fillStyle=e,t!==i.fillStyle)return;i.clearRect(0,0,1,1),i.fillRect(0,0,1,1);const[o,s,n,a]=i.getImageData(0,0,1,1).data,l=[o,s,n,a/255];return r.set(e,l),l},n=e=>{const t=[];for(let o=e;o;){const e=s(getComputedStyle(o).backgroundColor);if(e&&t.push(e),1===e?.[3])break;const i=o.getRootNode();o=o.assignedSlot??o.parentElement??(i instanceof ShadowRoot?i.host:null)}const o=getComputedStyle(e).colorScheme,i="dark"===o||o.includes("dark")&&matchMedia("(prefers-color-scheme: dark)").matches;return t.reduceRight((e,t)=>_(t,e),i?v:m)},a=getComputedStyle(t),l=n(t),c=s(a.getPropertyValue("--primary-text-color")),d=s(a.getPropertyValue("--secondary-text-color")),h=(e,t,o=4.5)=>e&&y(e,t)>=o?e:(e=>y(v,e)>=y(m,e)?v:m)(t),u=(e,t,o)=>{return e.style.setProperty(t,`rgb(${(i=o)[0]} ${i[1]} ${i[2]} / ${i[3]})`);var i};u(t,"--editor-label",h(c,l)),u(t,"--editor-help",h(d,l)),u(t,"--editor-focus",h(c,l,3));for(const e of t.querySelectorAll(".native-field:not(.color-row *)")){const t=e.querySelector(".native-control");if(!t)continue;const o=getComputedStyle(t),i=n(e),r=_(s(o.backgroundColor)??[0,0,0,0],i),a=s(o.getPropertyValue("--mdc-text-field-ink-color"))??c,l=s(o.getPropertyValue("--mdc-text-field-label-ink-color"))??d;u(e,"--editor-ink",h(a,r)),u(e,"--editor-placeholder",h(l,r)),u(e,"--editor-focus",h(c,i,3));u(e,"--editor-boundary",[c,v,m].find(e=>e&&y(e,i)>=3&&y(e,r)>=3)??h(c,i,3))}}const w=[{value:"none",en:"No basemap (default)",fr:"Aucun fond de carte (par défaut)"},{value:"osm",en:"OpenStreetMap",fr:"OpenStreetMap"},{value:"cartodb",en:"CARTO (requires API key)",fr:"CARTO (clé d’API requise)"},{value:"mapbox",en:"Mapbox (requires API key)",fr:"Mapbox (clé d’API requise)"},{value:"homeassistant",en:"Home Assistant (experimental)",fr:"Home Assistant (expérimental)"},{value:"custom",en:"Custom URL",fr:"URL personnalisée"}],$=[{value:"auto",en:"Auto (from Home Assistant)",fr:"Auto (selon Home Assistant)"},{value:"light",en:"Always Light",fr:"Toujours clair"},{value:"dark",en:"Always Dark",fr:"Toujours sombre"}],C=[{value:"australian",en:"Australian Warning System (Default)",fr:"Australie (par défaut)"},{value:"us_nws",en:"US National Weather Service",fr:"États-Unis (NWS)"},{value:"eu_meteo",en:"European Meteorological",fr:"Europe (services météo)"},{value:"high_contrast",en:"High Contrast (Accessibility)",fr:"Contraste élevé (accessibilité)"},{value:"custom",en:"Custom Colors",fr:"Couleurs personnalisées"}],k=[{level:"extreme",en:"Emergency Warning",fr:"Alerte d’urgence"},{level:"severe",en:"Watch and Act",fr:"Surveillez la situation et agissez"},{level:"moderate",en:"Advice",fr:"Conseils"},{level:"minor",en:"Information",fr:"Information"}],S={"hide-markers-no-effect":{message:{en:'"Hide Markers for Polygons" has no effect when "Show Warning Areas" is off.',fr:"L’option « Masquer les repères si un périmètre est tracé » n’a aucun effet quand l’option « Afficher les périmètres d’alerte » est désactivée."},suggestion:{en:"Without warning areas, incidents can only appear as markers. Turn off the first option or turn on the second.",fr:"Sans périmètres, les incidents ne peuvent s’afficher que sous forme de repères. Désactivez la première option ou activez la seconde."}}};let A=class extends e{constructor(){super(...arguments),this._nativeSourceSubscription=new t,this._fieldThemeTargets=[]}static{this.styles=o`
+import{i as e,N as t,a as o,b as i,A as r,f as s,r as a,c as n,v as l,d as c,e as d,g as h,_ as u,n as p,h as g,t as f}from"./abc-emergency-map-card-sOPS2EKn.js";const v=[0,0,0,1],m=[255,255,255,1];function _(e,t){const o=e[3]+t[3]*(1-e[3]),i=i=>o?(e[i]*e[3]+t[i]*t[3]*(1-e[3]))/o:0;return[i(0),i(1),i(2),o]}function b(e){const t=e=>e<=10.31475?e/3294.6:((e/255+.055)/1.055)**2.4;return.2126*t(e[0])+.7152*t(e[1])+.0722*t(e[2])}function y(e,t){const o=b(_(e,t))+.05,i=b(t)+.05;return Math.max(o,i)/Math.min(o,i)}function x(e){const t=e.shadowRoot?.querySelector(".editor-container");if(!t)return;if(!t.querySelector(".native-select"))return;const o=document.createElement("canvas");o.width=o.height=1;const i=o.getContext?.("2d",{willReadFrequently:!0});if(!i)return;const r=new Map,s=e=>{if(e=e.trim(),r.has(e))return r.get(e);if(/^(currentcolor|inherit|initial|unset|revert(-layer)?)$/i.test(e)||!CSS.supports("color",e))return;i.fillStyle="#010203",i.fillStyle=e;const t=i.fillStyle;if(i.fillStyle="#040506",i.fillStyle=e,t!==i.fillStyle)return;i.clearRect(0,0,1,1),i.fillRect(0,0,1,1);const[o,s,a,n]=i.getImageData(0,0,1,1).data,l=[o,s,a,n/255];return r.set(e,l),l},a=e=>{const t=[];for(let o=e;o;){const e=s(getComputedStyle(o).backgroundColor);if(e&&t.push(e),1===e?.[3])break;const i=o.getRootNode();o=o.assignedSlot??o.parentElement??(i instanceof ShadowRoot?i.host:null)}const o=getComputedStyle(e).colorScheme,i="dark"===o||o.includes("dark")&&matchMedia("(prefers-color-scheme: dark)").matches;return t.reduceRight((e,t)=>_(t,e),i?v:m)},n=getComputedStyle(t),l=a(t),c=s(n.getPropertyValue("--primary-text-color")),d=s(n.getPropertyValue("--secondary-text-color")),h=(e,t,o=4.5)=>e&&y(e,t)>=o?e:(e=>y(v,e)>=y(m,e)?v:m)(t),u=(e,t,o)=>{return e.style.setProperty(t,`rgb(${(i=o)[0]} ${i[1]} ${i[2]} / ${i[3]})`);var i};u(t,"--editor-label",h(c,l)),u(t,"--editor-help",h(d,l)),u(t,"--editor-focus",h(c,l,3));for(const e of t.querySelectorAll(".native-field:not(.color-row *)")){const t=e.querySelector(".native-control");if(!t)continue;const o=getComputedStyle(t),i=a(e),r=_(s(o.backgroundColor)??[0,0,0,0],i),n=s(o.getPropertyValue("--mdc-text-field-ink-color"))??c,l=s(o.getPropertyValue("--mdc-text-field-label-ink-color"))??d;u(e,"--editor-ink",h(n,r)),u(e,"--editor-placeholder",h(l,r)),u(e,"--editor-focus",h(c,i,3));u(e,"--editor-boundary",[c,v,m].find(e=>e&&y(e,i)>=3&&y(e,r)>=3)??h(c,i,3))}}const w=[{value:"none",en:"No basemap (default)",fr:"Aucun fond de carte (par défaut)"},{value:"osm",en:"OpenStreetMap",fr:"OpenStreetMap"},{value:"cartodb",en:"CARTO (requires API key)",fr:"CARTO (clé d’API requise)"},{value:"mapbox",en:"Mapbox (requires API key)",fr:"Mapbox (clé d’API requise)"},{value:"homeassistant",en:"Home Assistant (experimental)",fr:"Home Assistant (expérimental)"},{value:"custom",en:"Custom URL",fr:"URL personnalisée"}],$=[{value:"auto",en:"Auto (from Home Assistant)",fr:"Auto (selon Home Assistant)"},{value:"light",en:"Always Light",fr:"Toujours clair"},{value:"dark",en:"Always Dark",fr:"Toujours sombre"}],C=[{value:"australian",en:"Australian Warning System (Default)",fr:"Australie (par défaut)"},{value:"us_nws",en:"US National Weather Service",fr:"États-Unis (NWS)"},{value:"eu_meteo",en:"European Meteorological",fr:"Europe (services météo)"},{value:"high_contrast",en:"High Contrast (Accessibility)",fr:"Contraste élevé (accessibilité)"},{value:"custom",en:"Custom Colors",fr:"Couleurs personnalisées"}],k=[{level:"extreme",en:"Emergency Warning",fr:"Alerte d’urgence"},{level:"severe",en:"Watch and Act",fr:"Surveillez la situation et agissez"},{level:"moderate",en:"Advice",fr:"Conseils"},{level:"minor",en:"Information",fr:"Information"}],S={"hide-markers-no-effect":{message:{en:'"Hide Markers for Polygons" has no effect when "Show Warning Areas" is off.',fr:"L’option « Masquer les repères si un périmètre est tracé » n’a aucun effet quand l’option « Afficher les périmètres d’alerte » est désactivée."},suggestion:{en:"Without warning areas, incidents can only appear as markers. Turn off the first option or turn on the second.",fr:"Sans périmètres, les incidents ne peuvent s’afficher que sous forme de repères. Désactivez la première option ou activez la seconde."}}};let A=class extends e{constructor(){super(...arguments),this._nativeSourceSubscription=new t,this._fieldThemeTargets=[]}static{this.styles=o`
     .editor-container {
       padding: 16px;
     }
@@ -439,7 +439,7 @@ import{i as e,N as t,a as o,b as i,A as r,f as s,r as n,c as a,v as l,d as c,e a
       color: var(--secondary-text-color);
       min-width: 50px;
     }
-  `}setConfig(e){this._config=e}connectedCallback(){super.connectedCallback(),this._ensureNativeSourceSubscription(),this._bindFieldThemeObserver()}disconnectedCallback(){super.disconnectedCallback(),this._fieldThemeObserver?.disconnect(),this._fieldThemeObserver=void 0,this._fieldThemeTargets=[],this._nativeSourceSubscription.stop(),this._nativeSourceIndex=void 0}updated(){this._bindFieldThemeObserver(),this._refreshFieldTheme()}_refreshFieldTheme(){this._updateColorInputInk(),x(this)}_bindFieldThemeObserver(){const e=[this],t=this.getRootNode();for(let o=this.assignedSlot??this.parentElement??(t instanceof ShadowRoot?t.host:null);o;){e.push(o);const t=o.getRootNode();o=o.assignedSlot??o.parentElement??(t instanceof ShadowRoot?t.host:null)}const o=[...new Set(e)];if(o.length!==this._fieldThemeTargets.length||!o.every((e,t)=>e===this._fieldThemeTargets[t])){this._fieldThemeObserver?.disconnect(),this._fieldThemeObserver??=new MutationObserver(()=>this._refreshFieldTheme()),this._fieldThemeTargets=o;for(const e of o)this._fieldThemeObserver.observe(e,{attributes:!0,attributeFilter:["style","class"]})}}_updateColorInputInk(){for(const e of this.shadowRoot?.querySelectorAll(".color-input")??[]){const t=getComputedStyle(e).backgroundColor,o=/^rgba?\(\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(t);if(!o){e.style.removeProperty("color"),e.style.removeProperty("caret-color");continue}const i=o[4];if(1!==(i?.endsWith("%")?Number(i.slice(0,-1))/100:void 0===i?1:Number(i))){e.style.removeProperty("color"),e.style.removeProperty("caret-color");continue}const r=e=>{const t=e/255;return t<=.04045?t/12.92:((t+.055)/1.055)**2.4},s=.2126*r(Number(o[1]))+.7152*r(Number(o[2]))+.0722*r(Number(o[3])),n=(s+.05)/.05>=1.05/(s+.05)?"#000":"#fff";e.style.color=n,e.style.caretColor=n}}render(){if(!this.hass||!this._config)return i``;const e=this._tileProviderHelp();return i`
+  `}setConfig(e){this._config=e}connectedCallback(){super.connectedCallback(),this._ensureNativeSourceSubscription(),this._bindFieldThemeObserver()}disconnectedCallback(){super.disconnectedCallback(),this._fieldThemeObserver?.disconnect(),this._fieldThemeObserver=void 0,this._fieldThemeTargets=[],this._nativeSourceSubscription.stop(),this._nativeSourceIndex=void 0}updated(){this._bindFieldThemeObserver(),this._refreshFieldTheme(),this._connectEditorAccessibility()}async _connectEditorAccessibility(){const e=this.shadowRoot?.querySelectorAll("ha-switch[aria-describedby], ha-select, ha-slider[aria-valuetext]");e&&await Promise.all([...e].map(async e=>{if(customElements.get(e.localName)||await customElements.whenDefined(e.localName),await e.updateComplete,!e.isConnected)return;const t=e.shadowRoot;if("ha-switch"===e.localName){const o=e.getAttribute("aria-describedby"),i=o?this.shadowRoot?.getElementById(o):void 0,r=t?.querySelector('input[role="switch"]');r&&i&&"ariaDescribedByElements"in r&&(r.ariaDescribedByElements=[i])}else if("ha-slider"===e.localName){const o=t?.querySelector('[role="slider"]'),i=this.shadowRoot?.getElementById(e.getAttribute("aria-describedby")??"");if(o&&i&&"ariaDescribedByElements"in o){const t=e.closest(".slider-row")?.querySelector(".slider-value");o.ariaDescribedByElements=t&&"0"===o.getAttribute("aria-valuenow")?[t,i]:[i]}}else for(const e of t?.querySelectorAll(".mdc-select__dropdown-icon-graphic")??[])e.setAttribute("aria-hidden","true")}))}_refreshFieldTheme(){this._updateColorInputInk(),x(this)}_bindFieldThemeObserver(){const e=[this],t=this.getRootNode();for(let o=this.assignedSlot??this.parentElement??(t instanceof ShadowRoot?t.host:null);o;){e.push(o);const t=o.getRootNode();o=o.assignedSlot??o.parentElement??(t instanceof ShadowRoot?t.host:null)}const o=[...new Set(e)];if(o.length!==this._fieldThemeTargets.length||!o.every((e,t)=>e===this._fieldThemeTargets[t])){this._fieldThemeObserver?.disconnect(),this._fieldThemeObserver??=new MutationObserver(()=>this._refreshFieldTheme()),this._fieldThemeTargets=o;for(const e of o)this._fieldThemeObserver.observe(e,{attributes:!0,attributeFilter:["style","class"]})}}_updateColorInputInk(){for(const e of this.shadowRoot?.querySelectorAll(".color-input")??[]){const t=getComputedStyle(e).backgroundColor,o=/^rgba?\(\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(t);if(!o){e.style.removeProperty("color"),e.style.removeProperty("caret-color");continue}const i=o[4];if(1!==(i?.endsWith("%")?Number(i.slice(0,-1))/100:void 0===i?1:Number(i))){e.style.removeProperty("color"),e.style.removeProperty("caret-color");continue}const r=e=>{const t=e/255;return t<=.04045?t/12.92:((t+.055)/1.055)**2.4},s=.2126*r(Number(o[1]))+.7152*r(Number(o[2]))+.0722*r(Number(o[3])),a=(s+.05)/.05>=1.05/(s+.05)?"#000":"#fff";e.style.color=a,e.style.caretColor=a}}render(){if(!this.hass||!this._config)return i``;const e=this._tileProviderHelp();return i`
       <div class="editor-container">
         <!-- Basic Settings -->
         <div class="section">
@@ -557,13 +557,12 @@ import{i as e,N as t,a as o,b as i,A as r,f as s,r as n,c as a,v as l,d as c,e a
 
           <!-- Color Preview -->
           <div class="color-preview-row">
-            ${k.map(({level:e,en:t,fr:o})=>{const r=this._t(t,o),s=this._getEffectiveColor(e),a=n(s,"#000000");return i`
+            ${k.map(({level:e,en:t,fr:o})=>{const r=this._t(t,o),s=this._getEffectiveColor(e),n=a(s,"#000000");return i`
                 <div
                   class="color-preview-swatch"
                   role="img"
                   aria-label=${r}
-                  style="background: ${s}; color: ${a};"
-                  title="${r}"
+                  style="background: ${s}; color: ${n};"
                 >
                   ${r.charAt(0)}
                 </div>
@@ -608,7 +607,7 @@ import{i as e,N as t,a as o,b as i,A as r,f as s,r as n,c as a,v as l,d as c,e a
                         .checked=${(this._config?.native_geo_location_sources??[]).includes(e)}
                         @change=${t=>this._nativeGeoLocationSourceChanged(t,e)}
                       />
-                      <span>${e} (${a(t,this.hass?.locale)} ${s(this.hass?.locale)?1===t?"entité":"entités":1===t?"entity":"entities"})</span>
+                      <span>${e} (${n(t,this.hass?.locale)} ${s(this.hass?.locale)?1===t?"entité":"entités":1===t?"entity":"entities"})</span>
                     </label>
                   `)}
             </div>
@@ -659,10 +658,11 @@ import{i as e,N as t,a as o,b as i,A as r,f as s,r as n,c as a,v as l,d as c,e a
       <div class="toggle-row">
         <div>
           <div class="toggle-label">${e}</div>
-          <div class="toggle-description">${t}</div>
+          <div class="toggle-description" id="${o}-help">${t}</div>
         </div>
         <ha-switch
           aria-label="${e}"
+          aria-describedby="${o}-help"
           .checked=${r}
           @change=${e=>this._toggleChanged(e,o)}
         ></ha-switch>
@@ -683,20 +683,23 @@ import{i as e,N as t,a as o,b as i,A as r,f as s,r as n,c as a,v as l,d as c,e a
           @change=${e=>this._sliderChanged(e,t)}
         ></ha-slider>
       </div>
-    `}_renderOptionalSlider(e,t,o,r,s,n){const a=r??0,l=0===a?this._t("Always","Toujours"):String(a);return i`
+    `}_renderOptionalSlider(e,t,o,r,s,a){const n=r??0,l=0===n?this._t("Always","Toujours"):String(n);return i`
       <div class="slider-row">
         <div class="slider-header">
           <div>
             <span class="slider-label">${e}</span>
-            <div class="toggle-description">${t}</div>
+            <div class="toggle-description"><span id="${o}-help">${t.split(" (")[0]}</span>${t.slice(t.split(" (")[0].length)}</div>
           </div>
           <span class="slider-value">${l}</span>
         </div>
         <ha-slider
           .label=${e}
-          .value=${a}
+          .value=${n}
+          aria-describedby="${o}-help"
+          aria-valuetext=${l}
+          .valueFormatter=${e=>0===e?this._t("Always","Toujours"):String(e)}
           .min=${s}
-          .max=${n}
+          .max=${a}
           .step=${1}
           pin
           @change=${e=>this._optionalSliderChanged(e,o)}
@@ -709,7 +712,7 @@ import{i as e,N as t,a as o,b as i,A as r,f as s,r as n,c as a,v as l,d as c,e a
             ${s?i`<div class="config-warning-suggestion">${s}</div>`:r}
           </div>
         `})}
-    `}_optionalSliderChanged(e,t){const o=Number(e.target.value);this._updateConfig({[t]:0===o?void 0:o})}_renderNumberInputWithUnit(e,t,o,r,s,n,a,l=100){return i`
+    `}_optionalSliderChanged(e,t){const o=Number(e.target.value);this._updateConfig({[t]:0===o?void 0:o})}_renderNumberInputWithUnit(e,t,o,r,s,a,n,l=100){return i`
       <div class="form-row">
         <div class="input-header">
           <label class="input-label" for=${o}>${e}</label>
@@ -722,8 +725,8 @@ import{i as e,N as t,a as o,b as i,A as r,f as s,r as n,c as a,v as l,d as c,e a
             type="number"
             aria-describedby="${o}-help ${o}-unit"
             .value=${String(r??"")}
-            min=${n}
-            max=${a}
+            min=${a}
+            max=${n}
             step=${l}
             @change=${e=>this._numberInputChanged(e,o)}
             placeholder=${this._t("Disabled","Désactivé")}
@@ -757,4 +760,4 @@ import{i as e,N as t,a as o,b as i,A as r,f as s,r as n,c as a,v as l,d as c,e a
           `})}
       </div>
     `}_customColorChanged(e,t){this._updateAlertColor(t,e.target.value)}_customColorTextChanged(e,t){const o=e.target.value.trim();/^#[0-9A-Fa-f]{6}$/.test(o)&&this._updateAlertColor(t,o)}_updateAlertColor(e,t){this._updateConfig({alert_colors:{...this._config?.alert_colors||{},[e]:t}})}_updateConfig(e){if(!this._config)return;const t={...this._config,...e};this._config=t;const o=new CustomEvent("config-changed",{detail:{config:t},bubbles:!0,composed:!0});this.dispatchEvent(o)}};u([p({attribute:!1})],A.prototype,"hass",void 0),u([g()],A.prototype,"_config",void 0),A=u([f("abc-emergency-map-card-editor")],A);export{A as ABCEmergencyMapCardEditor};
-//# sourceMappingURL=editor-WdSeS6pN.js.map
+//# sourceMappingURL=editor-CKa5dhra.js.map
