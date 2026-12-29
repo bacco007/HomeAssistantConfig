@@ -1,0 +1,171 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Custom Component Monitor",
+        "description": "Richte Custom Component Monitor ein, um die über HACS installierten Komponenten in Home Assistant im Blick zu behalten."
+      }
+    },
+    "error": {
+      "unknown": "Ein unerwarteter Fehler ist aufgetreten."
+    },
+    "abort": {
+      "single_instance_allowed": "Es ist nur eine Konfiguration möglich."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Optionen für Custom Component Monitor",
+        "description": "Lege genauer fest, was als ungenutzt gilt, und lass auf Wunsch eine KI deine ausstehenden Updates zusammenfassen und einordnen.",
+        "data": {
+          "exclude": "Komponenten, die als genutzt gelten sollen",
+          "ai_categorization_enabled": "Updates mit KI zusammenfassen und einordnen",
+          "ai_task_entity": "KI-Entität",
+          "new_items_enabled": "Karte „Neu in HACS“ anzeigen",
+          "auto_hide_foreign": "Neue Einträge für andere Länder ausblenden",
+          "home_country": "Dein Land",
+          "extra_home_terms": "Weitere Begriffe für dein Land",
+          "new_items_ai_budget_seconds": "KI-Sortierzeit pro Durchlauf"
+        },
+        "data_description": {
+          "exclude": "Komponenten, die in Benutzung sind, aber als ungenutzt gemeldet werden. Wähle sie aus der Liste der ungenutzten Komponenten oder gib für alles andere einen Namen oder eine Domain ein.",
+          "ai_categorization_enabled": "Versieht jedes ausstehende HACS-Update mit Kategorien und einer Zusammenfassung in einer Zeile.",
+          "ai_task_entity": "Wähle eine AI-Task-Entität (Home Assistant 2025.7 oder neuer) oder einen Konversationsagenten. Wenn eines davon mit deinem Modell nicht funktioniert, probiere das andere.",
+          "new_items_enabled": "Verfolgt neu in HACS aufgenommene Repositorys, die du noch nicht installiert hast, und zeigt sie auf einer eigenen Karte an.",
+          "auto_hide_foreign": "Blendet neue Einträge aus, die für ein anderes Land gemacht sind – z. B. einen nationalen Postdienst oder einen lokalen Versorger –, statt sie zwischen allen anderen anzuzeigen.",
+          "home_country": "Dein Ländercode, z. B. DE. Damit werden neue Einträge für dein Land von denen für andere Länder unterschieden.",
+          "extra_home_terms": "Weitere Begriffe, die bedeuten „das ist für mein Land“ – einer pro Zeile. Gedacht für alles, was der Ländercode allein nicht erfasst (ein Bundesland, eine lokale Marke, ein Versorger).",
+          "new_items_ai_budget_seconds": "Wie lange ein Sortierdurchlauf mit der KI arbeiten darf, bevor er pausiert und später dort weitermacht. Das Sortieren wiederholt sich automatisch, bis alles Neue sortiert ist. Die Einstellung verteilt die Arbeit also nur und begrenzt sie nicht. Die Anzahl der Einträge pro Durchlauf passt sich an die Antwortzeit deiner KI an."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "all_hacs_components": {
+        "name": "Installierte HACS-Komponenten"
+      },
+      "unused_integrations": {
+        "name": "Ungenutzte Integrationen"
+      },
+      "unused_themes": {
+        "name": "Ungenutzte Designs"
+      },
+      "unused_frontend": {
+        "name": "Ungenutzte Frontend-Ressourcen"
+      }
+    },
+    "todo": {
+      "hacs_update_actions": {
+        "name": "Aufgaben nach HACS-Updates"
+      }
+    }
+  },
+  "services": {
+    "scan_now": {
+      "name": "Custom Component Monitor: manueller Scan",
+      "description": "Startet sofort einen Scan aller über HACS installierten Komponenten."
+    },
+    "update_and_action": {
+      "name": "Aktualisieren und Aufgabe anlegen",
+      "description": "Installiert das HACS-Update und legt eine Aufgabe an, um die nötigen Nacharbeiten zu verfolgen.",
+      "fields": {
+        "entity_id": {
+          "name": "Update-Entität",
+          "description": "Die zu installierende Update-Entität (z. B. update.my_integration_update)."
+        },
+        "version": {
+          "name": "Version",
+          "description": "Bestimmte Version, die installiert werden soll. Ohne Angabe wird die neueste Version installiert."
+        }
+      }
+    },
+    "update_all": {
+      "name": "Alle aktualisieren",
+      "description": "Installiert alle verfügbaren HACS-Updates auf einmal (Integrationen, Karten und Designs, für die gerade ein Update angezeigt wird).",
+      "fields": {
+        "create_actions": {
+          "name": "Aufgaben anlegen",
+          "description": "Legt zusätzlich für jede Komponente eine Aufgabe an (mit Versionshinweisen), genau wie „Aktualisieren und Aufgabe anlegen“. Standardmäßig aus – dann wird nur installiert."
+        },
+        "entity_ids": {
+          "name": "Auf Entitäten beschränken",
+          "description": "Nur diese Update-Entitäten aktualisieren. Ohne Angabe werden alle ausstehenden HACS-Updates installiert."
+        }
+      }
+    },
+    "generate_summaries": {
+      "name": "KI-Zusammenfassungen erstellen",
+      "description": "Erstellt die fehlenden KI-Zusammenfassungen und Kategorien für ausstehende HACS-Updates. Nur Updates ohne Zusammenfassung werden an die KI gesendet, außer „Erzwingen“ ist aktiviert.",
+      "fields": {
+        "entity_ids": {
+          "name": "Auf Entitäten beschränken",
+          "description": "Nur diese Update-Entitäten zusammenfassen. Ohne Angabe werden alle ausstehenden Updates ohne Zusammenfassung bearbeitet."
+        },
+        "force": {
+          "name": "Erzwingen",
+          "description": "Erstellt die Zusammenfassung auch dann neu, wenn schon eine existiert, und ignoriert die Wartezeit nach früheren Fehlern. Kostet einen KI-Aufruf pro Update."
+        },
+        "max_items": {
+          "name": "Maximale Anzahl an Updates",
+          "description": "Nach dieser Anzahl an KI-Aufrufen aufhören. Leer lassen für keine Begrenzung."
+        }
+      }
+    },
+    "dismiss_new_items": {
+      "name": "Neue HACS-Einträge verwerfen",
+      "description": "Verwirft einen oder mehrere Einträge der Karte „Neu in HACS“. Gib genau eines von repositories, category oder all an – es gilt für alles, was sensor.hacs_new_items gerade als neu anzeigt.",
+      "fields": {
+        "repositories": {
+          "name": "Repositorys",
+          "description": "Diese Repositorys verwerfen (Besitzer/Repository, z. B. „home-assistant/core“). Nur Einträge, die gerade als neu angezeigt werden, sind betroffen – alles andere wird ignoriert."
+        },
+        "category": {
+          "name": "Kategorie",
+          "description": "Alle neuen Einträge dieser Kategorie verwerfen, die gerade angezeigt werden."
+        },
+        "all": {
+          "name": "Alle",
+          "description": "Alle neuen Einträge verwerfen, die gerade angezeigt werden."
+        }
+      }
+    },
+    "restore_new_items": {
+      "name": "Neue HACS-Einträge wiederherstellen",
+      "description": "Holt Einträge zurück, die auf der Karte „Neu in HACS“ verworfen oder automatisch ausgeblendet wurden. Gib genau eines von repositories, category oder all an. Ein automatisch ausgeblendeter Eintrag wird dabei zusätzlich als „nie wieder ausblenden“ markiert, damit ihn die Länderregel nicht gleich wieder ausblendet.",
+      "fields": {
+        "repositories": {
+          "name": "Repositorys",
+          "description": "Diese Repositorys wiederherstellen (Besitzer/Repository). Einträge, die weder verworfen noch ausgeblendet sind, werden ignoriert."
+        },
+        "category": {
+          "name": "Kategorie",
+          "description": "Alle ausgeblendeten oder verworfenen Einträge dieser Kategorie wiederherstellen."
+        },
+        "all": {
+          "name": "Alle",
+          "description": "Alle ausgeblendeten und verworfenen Einträge wiederherstellen."
+        }
+      }
+    },
+    "categorise_new_items": {
+      "name": "Neue HACS-Einträge einordnen",
+      "description": "Startet die KI-Einordnung für ausstehende Einträge der Karte „Neu in HACS“. Normalerweise brauchst du das nicht: Das Sortieren beginnt nach jedem Scan von selbst und läuft, bis alles abgearbeitet ist. Bearbeitet werden nur Einträge ohne gespeicherte Kategorie, außer „Erzwingen“ ist aktiviert. Dafür müssen die KI-Zusammenfassungen in den Optionen der Integration aktiviert sein.",
+      "fields": {
+        "max_items": {
+          "name": "Maximale Anzahl an Einträgen",
+          "description": "Höchstens so viele Einträge sortieren und dann endgültig aufhören – ohne anschließendes Nachholen im Hintergrund. Leer lassen, um alles zu sortieren."
+        },
+        "max_seconds": {
+          "name": "Zeitlimit",
+          "description": "Wie lange dieser eine Durchlauf mit KI-Aufrufen verbringen darf, bevor der Rest im Hintergrund nachgeholt wird. Leer lassen, um die Option „KI-Sortierzeit pro Durchlauf“ zu verwenden."
+        },
+        "force": {
+          "name": "Erzwingen",
+          "description": "Ordnet auch Einträge neu ein, für die schon eine KI-Kategorie gespeichert ist, und ignoriert den Zwischenspeicher. Kostet einen KI-Aufruf pro Eintrag."
+        }
+      }
+    }
+  }
+}

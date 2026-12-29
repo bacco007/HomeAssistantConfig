@@ -7,7 +7,7 @@
  * country-filtered items.
  */
 
-const CARD_VERSION = "1.24.0";
+const CARD_VERSION = "1.25.0";
 const HNI_DOMAIN = "custom_component_monitor";
 
 /* -- Helpers -------------------------------------------------- */

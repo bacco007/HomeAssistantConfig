@@ -1,0 +1,171 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Custom Component Monitor",
+        "description": "Stel Custom Component Monitor in om de via HACS geïnstalleerde componenten in je Home Assistant-installatie bij te houden."
+      }
+    },
+    "error": {
+      "unknown": "Er is een onverwachte fout opgetreden."
+    },
+    "abort": {
+      "single_instance_allowed": "Er is maar één configuratie toegestaan."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opties voor Custom Component Monitor",
+        "description": "Bepaal welke componenten als ongebruikt worden gemarkeerd. Je kunt openstaande updates ook door AI laten samenvatten en indelen.",
+        "data": {
+          "exclude": "Componenten die als gebruikt moeten worden beschouwd",
+          "ai_categorization_enabled": "Updates samenvatten en indelen met AI",
+          "ai_task_entity": "AI-entiteit",
+          "new_items_enabled": "De kaart “Nieuw in HACS” tonen",
+          "auto_hide_foreign": "Nieuwe items voor andere landen verbergen",
+          "home_country": "Je land",
+          "extra_home_terms": "Extra termen voor je land",
+          "new_items_ai_budget_seconds": "AI-indelingstijd per ronde"
+        },
+        "data_description": {
+          "exclude": "Componenten die je gebruikt maar die als ongebruikt zijn gemarkeerd. Kies uit de lijst met ongebruikte componenten of voer zelf een naam of domein in.",
+          "ai_categorization_enabled": "Geef elke openstaande HACS-update categorieën en een korte samenvatting van één regel.",
+          "ai_task_entity": "Kies een AI-taakentiteit (Home Assistant 2025.7 of nieuwer) of een gespreksagent. Werkt de ene optie niet met je model? Probeer dan de andere.",
+          "new_items_enabled": "Houd nieuw geïndexeerde HACS-repositories bij die je nog niet hebt geïnstalleerd en toon ze op een aparte kaart.",
+          "auto_hide_foreign": "Verberg nieuwe items die bedoeld zijn voor een ander land, zoals een nationale postdienst of een lokaal nutsbedrijf.",
+          "home_country": "Voer je landcode in, bijvoorbeeld NL of BE. Deze bepaalt welke nieuwe items voor je eigen land bedoeld zijn.",
+          "extra_home_terms": "Voer per regel één extra term in die aangeeft dat een item voor je land bedoeld is, bijvoorbeeld een provincienaam, een lokaal merk of een nutsbedrijf. Zo worden ook items herkend die alleen op basis van de landcode niet te herkennen zijn.",
+          "new_items_ai_budget_seconds": "Bepaalt hoelang AI-aanroepen per ronde mogen duren voordat de indeling pauzeert. De indeling gaat daarna automatisch verder tot alle nieuwe items zijn ingedeeld. Het aantal items per ronde past zich aan de snelheid van je AI aan."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "all_hacs_components": {
+        "name": "Via HACS geïnstalleerde componenten"
+      },
+      "unused_integrations": {
+        "name": "Ongebruikte aangepaste integraties"
+      },
+      "unused_themes": {
+        "name": "Ongebruikte aangepaste thema’s"
+      },
+      "unused_frontend": {
+        "name": "Ongebruikte frontendbronnen"
+      }
+    },
+    "todo": {
+      "hacs_update_actions": {
+        "name": "HACS-updateacties"
+      }
+    }
+  },
+  "services": {
+    "scan_now": {
+      "name": "Custom Component Monitor: handmatige scan",
+      "description": "Scan direct alle via HACS geïnstalleerde aangepaste componenten."
+    },
+    "update_and_action": {
+      "name": "Bijwerken en actie toevoegen",
+      "description": "Installeer de HACS-update en voeg een taak toe voor eventuele vervolgacties.",
+      "fields": {
+        "entity_id": {
+          "name": "Update-entiteit",
+          "description": "De update-entiteit waarvan je de update wilt installeren, bijvoorbeeld update.my_integration_update."
+        },
+        "version": {
+          "name": "Versie",
+          "description": "De specifieke versie die je wilt installeren. Laat dit veld leeg om de nieuwste versie te installeren."
+        }
+      }
+    },
+    "update_all": {
+      "name": "Alles bijwerken",
+      "description": "Installeer alle beschikbare HACS-updates tegelijk voor integraties, kaarten en thema’s waarvoor een update klaarstaat.",
+      "fields": {
+        "create_actions": {
+          "name": "Taken toevoegen",
+          "description": "Voeg ook voor elk component een taak met releaseopmerkingen toe, net als bij “Bijwerken en actie toevoegen”. Standaard staat deze optie uit en worden alleen de updates geïnstalleerd."
+        },
+        "entity_ids": {
+          "name": "Beperken tot entiteiten",
+          "description": "Werk alleen deze update-entiteiten bij. Laat dit veld leeg om alle openstaande HACS-updates te installeren."
+        }
+      }
+    },
+    "generate_summaries": {
+      "name": "AI-samenvattingen genereren",
+      "description": "Genereer ontbrekende AI-samenvattingen en categorieën voor openstaande HACS-updates. Alleen updates zonder samenvatting worden naar de AI gestuurd, tenzij “Forceren” is ingeschakeld.",
+      "fields": {
+        "entity_ids": {
+          "name": "Beperken tot entiteiten",
+          "description": "Vat alleen deze update-entiteiten samen. Laat dit veld leeg om alle openstaande updates zonder samenvatting te verwerken."
+        },
+        "force": {
+          "name": "Forceren",
+          "description": "Genereer opnieuw, ook als er al een samenvatting is, en sla de wachttijd na eerdere mislukte pogingen over. Dit kost één AI-aanroep per update."
+        },
+        "max_items": {
+          "name": "Maximumaantal updates",
+          "description": "Stop na dit aantal AI-aanroepen. Laat dit veld leeg voor onbeperkte verwerking."
+        }
+      }
+    },
+    "dismiss_new_items": {
+      "name": "Nieuwe HACS-items verwijderen van de kaart",
+      "description": "Verwijder een of meer items van de kaart “Nieuw in HACS”. Geef precies één van deze opties op: repositories, category of all. De actie geldt voor items die sensor.hacs_new_items op dat moment als nieuw toont.",
+      "fields": {
+        "repositories": {
+          "name": "Repositories",
+          "description": "Verwijder deze repositories van de kaart (in het formaat eigenaar/repository, bijvoorbeeld “home-assistant/core”). Alleen repositories die op dat moment als nieuw worden getoond, worden verwerkt."
+        },
+        "category": {
+          "name": "Categorie",
+          "description": "Verwijder alle nieuwe items in deze categorie die nu op de kaart staan."
+        },
+        "all": {
+          "name": "Alles",
+          "description": "Verwijder alle nieuwe items die nu op de kaart staan."
+        }
+      }
+    },
+    "restore_new_items": {
+      "name": "Nieuwe HACS-items terugzetten",
+      "description": "Zet eerder verwijderde of automatisch verborgen items terug op de kaart “Nieuw in HACS”. Geef precies één van deze opties op: repositories, category of all. Items die automatisch waren verborgen en worden teruggezet, krijgen de markering “Nooit meer verbergen”, zodat de landinstelling ze niet meteen opnieuw verbergt.",
+      "fields": {
+        "repositories": {
+          "name": "Repositories",
+          "description": "Zet deze repositories terug (in het formaat eigenaar/repository). Alleen verwijderde of verborgen repositories worden verwerkt."
+        },
+        "category": {
+          "name": "Categorie",
+          "description": "Zet alle verborgen of verwijderde items in deze categorie terug."
+        },
+        "all": {
+          "name": "Alles",
+          "description": "Zet alle verborgen en verwijderde items terug."
+        }
+      }
+    },
+    "categorise_new_items": {
+      "name": "Nieuwe HACS-items indelen",
+      "description": "Laat AI de nog niet ingedeelde items op de kaart “Nieuw in HACS” indelen. Na elke scan start de indeling automatisch en gaat die door tot alle items zijn verwerkt. Alleen items zonder opgeslagen categorie worden verwerkt, tenzij “Forceren” is ingeschakeld. Schakel AI-samenvattingen in bij de integratieopties om deze actie te gebruiken.",
+      "fields": {
+        "max_items": {
+          "name": "Maximumaantal items",
+          "description": "Deel maximaal dit aantal items in en stop daarna ook op de achtergrond. Laat dit veld leeg om alle openstaande items in te delen."
+        },
+        "max_seconds": {
+          "name": "Tijdslimiet",
+          "description": "Bepaalt hoelang AI-aanroepen in deze ronde mogen duren voordat de overige items op de achtergrond worden ingedeeld. Laat dit veld leeg om de optie “AI-indelingstijd per ronde” te gebruiken."
+        },
+        "force": {
+          "name": "Forceren",
+          "description": "Deel ook items met een opgeslagen AI-categorie opnieuw in en negeer de opgeslagen categorie. Dit kost één AI-aanroep per item."
+        }
+      }
+    }
+  }
+}

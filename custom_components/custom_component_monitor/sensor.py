@@ -147,6 +147,10 @@ _LOGGER = logging.getLogger(__name__)
 
 SCAN_INTERVAL = timedelta(seconds=DEFAULT_SCAN_INTERVAL)
 
+# A repository's name, full name, description and topics, as the country check
+# reads them. Used as a key, so changed text is a new key and is checked again.
+CountryEvidence = tuple[str, str, str | None, tuple[str, ...]]
+
 # The category catalogue handed to the model, built once (v1.17.0).
 #
 # Built at import rather than per item for two reasons. It is identical for
@@ -242,6 +246,10 @@ class ComponentScanner:
         # and only for tags still on offer — see
         # :meth:`async_verify_update_requirements`.
         self._target_manifest_cache: dict[tuple[str, str], dict[str, Any]] = {}
+        # Country verdicts from the last scan, and the settings they were made
+        # with — see :meth:`_async_country_verdicts`.
+        self._country_verdicts: dict[CountryEvidence, CountryVerdict] = {}
+        self._country_verdict_settings: tuple[str, tuple[str, ...]] | None = None
 
     # -- storage helpers -----------------------------------------------------
 
@@ -756,7 +764,7 @@ class ComponentScanner:
         #    (e.g. "lovelace-horizon-card" → "horizon-card")
         stripped_extras: list[str] = []
         for n in names:
-            for prefix in ("ll-strategy-", "lovelace-", "ha-"):
+            for prefix in ("ll-strategy-", "lovelace-", "hassio-", "ha-"):
                 if n.startswith(prefix):
                     stripped = n[len(prefix):]
                     if stripped and stripped not in names and stripped not in stripped_extras:
@@ -766,7 +774,7 @@ class ComponentScanner:
         # 4) Fall back to repo short name if nothing found
         if not names:
             stripped = repo_short.lower()
-            for prefix in ("ll-strategy-", "lovelace-", "ha-"):
+            for prefix in ("ll-strategy-", "lovelace-", "hassio-", "ha-"):
                 if stripped.startswith(prefix):
                     stripped = stripped[len(prefix):]
             names.append(stripped)
@@ -785,9 +793,20 @@ class ComponentScanner:
         The aliases must never feed the prefix match: ``button-card`` → ``button``
         would then claim every ``button-*`` card. An alias without a hyphen is
         dropped, since a custom element name must contain one.
+
+        A strategy (a dashboard, view or section that builds itself) is
+        registered as ``ll-strategy-dashboard-<x>`` and used as ``custom:<x>``
+        — SuperNotify Cards is used as ``custom:supernotify`` (GH#74). There
+        ``<x>`` is not an element name, so it needs no hyphen.
         """
         aliases: list[str] = []
         for ct in card_types:
+            strategy = re.fullmatch(r"ll-strategy-(?:dashboard|view|section)-(.+)", ct)
+            if strategy:
+                alias = strategy.group(1)
+                if alias not in card_types and alias not in aliases:
+                    aliases.append(alias)
+                continue
             if not ct.endswith("-card"):
                 continue
             alias = ct[: -len("-card")]
@@ -1739,6 +1758,41 @@ class ComponentScanner:
 
     # -- new in HACS (#95) ----------------------------------------------------
 
+    async def _async_country_verdicts(
+        self,
+        items: Sequence[Mapping[str, Any]],
+        home_country: str,
+        extra_home_terms: Sequence[str],
+    ) -> dict[CountryEvidence, CountryVerdict]:
+        """Return the country verdict for each of *items* (GH#81).
+
+        Checking thousands of repositories on the event loop froze Home
+        Assistant for about 24 seconds an hour. Only repositories whose text
+        is new or changed are checked, and that happens in a worker thread.
+        The verdicts are kept in memory only, so a release that changes the
+        country table can never be answered from an older one.
+        """
+        settings = (home_country, tuple(extra_home_terms))
+        known = (
+            self._country_verdicts
+            if settings == self._country_verdict_settings
+            else {}
+        )
+        wanted = dict.fromkeys(_country_evidence(item) for item in items)
+        missing = [evidence for evidence in wanted if evidence not in known]
+        fresh: dict[CountryEvidence, CountryVerdict] = {}
+        if missing:
+            fresh = await self.hass.async_add_executor_job(
+                _classify_all, missing, *settings
+            )
+        verdicts = {
+            evidence: fresh[evidence] if evidence in fresh else known[evidence]
+            for evidence in wanted
+        }
+        self._country_verdicts = verdicts
+        self._country_verdict_settings = settings
+        return verdicts
+
     async def scan_new_items(
         self,
         registry: NewItemRegistry,
@@ -1858,30 +1912,39 @@ class ComponentScanner:
         hidden: list[dict[str, Any]] = []
         dismissed_count = 0
 
+        # Everything the country check needs is worked out before the loop, in
+        # a worker thread (GH#81). The registry is only touched on the event
+        # loop, and the caller's review lock keeps it still during the wait.
+        def _exempt(full_name: str) -> bool:
+            return (
+                not auto_hide_foreign
+                or registry.is_never_hide(full_name)
+                or registry.is_restored(full_name)
+            )
+
+        verdicts = await self._async_country_verdicts(
+            [
+                item
+                for item in candidates
+                if not registry.is_dismissed(item["full_name"])
+                and not _exempt(item["full_name"])
+            ],
+            home_country,
+            extra_home_terms,
+        )
+
         for item in candidates:
             full_name = item["full_name"]
             if registry.is_dismissed(full_name):
                 dismissed_count += 1
                 continue
 
-            if (
-                not auto_hide_foreign or registry.is_never_hide(full_name)
-                or registry.is_restored(full_name)
-            ):
+            if _exempt(full_name):
                 registry.clear_hidden(full_name)
                 visible.append(item)
                 continue
 
-            verdict = classify(
-                {
-                    "name": item["name"],
-                    "full_name": full_name,
-                    "description": item["description"],
-                    "topics": item["topics"],
-                },
-                home_country=home_country,
-                extra_home_terms=extra_home_terms,
-            )
+            verdict = verdicts[_country_evidence(item)]
             if verdict.hide:
                 match = verdict.foreign_matches[0]
                 registry.record_hidden(
@@ -1946,6 +2009,32 @@ class ComponentScanner:
             "total_new": len(candidates),
             "known_full_names": known_full_names,
         }
+
+
+def _country_evidence(item: Mapping[str, Any]) -> CountryEvidence:
+    """The text the country check reads from *item*, as a dictionary key."""
+    return (
+        item["name"],
+        item["full_name"],
+        item["description"],
+        tuple(str(topic) for topic in item["topics"] if topic),
+    )
+
+
+def _classify_all(
+    evidence: Sequence[CountryEvidence],
+    home_country: str,
+    extra_home_terms: Sequence[str],
+) -> dict[CountryEvidence, CountryVerdict]:
+    """Run the country check over *evidence*. Runs in a worker thread."""
+    return {
+        key: classify(
+            dict(zip(("name", "full_name", "description", "topics"), key)),
+            home_country=home_country,
+            extra_home_terms=extra_home_terms,
+        )
+        for key in evidence
+    }
 
 
 def ai_scope_hides(

@@ -82,11 +82,7 @@ def classify(
     and ``topics`` — any of which may be missing or ``None``. Never raises.
     """
     home_key = str(home_country or "").strip().upper()
-    terms = (
-        _ALL_COUNTRY_TERMS
-        + _HOME_EXTRA_TERMS.get(home_key, ())
-        + _compile_extra_home_terms(tuple(str(t) for t in extra_home_terms), home_key)
-    )
+    terms = _terms_for(home_key, tuple(str(t) for t in extra_home_terms))
 
     matches: list[CountryMatch] = []
     for text, field_name in _field_texts(fields):
@@ -380,12 +376,28 @@ class _Term:
     """One compiled, ready-to-search term."""
 
     pattern: re.Pattern[str]
+    # The exact text ``pattern`` wraps in boundary checks. Text that does not
+    # contain it cannot match, and ``in`` is far cheaper than a regex search.
+    literal: str
     country: str
     kind: str  # "long": case-insensitive on the lowered text; else: original-case
     # A demonym is also a language name, which is the one place a country word
     # routinely appears while saying nothing about who the repository is for.
     # See :func:`_is_language_list`.
     is_demonym: bool = False
+
+
+def _long_term(word: str, country: str, *, is_demonym: bool = False) -> _Term:
+    literal = word.lower()
+    return _Term(_long_pattern(literal), literal, country, "long", is_demonym)
+
+
+def _code_term(code: str, country: str) -> _Term:
+    return _Term(_code_pattern(code), code, country, "code")
+
+
+def _literal_term(word: str, country: str) -> _Term:
+    return _Term(_literal_pattern(word), word, country, "literal")
 
 
 def _long_pattern(term: str) -> re.Pattern[str]:
@@ -451,19 +463,17 @@ def _build_country_terms() -> tuple[_Term, ...]:
         for word in (info.name, *info.alt_names):
             if word.lower() in _AMBIGUOUS_LONG_TERMS:
                 continue
-            terms.append(_Term(_long_pattern(word), info.alpha2, "long"))
+            terms.append(_long_term(word, info.alpha2))
         for word in info.demonyms:
             if word.lower() in _AMBIGUOUS_LONG_TERMS:
                 continue
-            terms.append(
-                _Term(_long_pattern(word), info.alpha2, "long", is_demonym=True)
-            )
+            terms.append(_long_term(word, info.alpha2, is_demonym=True))
         for code in _codes_for(info):
-            terms.append(_Term(_code_pattern(code), info.alpha2, "code"))
+            terms.append(_code_term(code, info.alpha2))
     for brand, country in _BRANDS.items():
         if brand.lower() in _AMBIGUOUS_LONG_TERMS:
             continue
-        terms.append(_Term(_long_pattern(brand), country, "long"))
+        terms.append(_long_term(brand, country))
     return tuple(terms)
 
 
@@ -491,31 +501,31 @@ _SCOPE_PHRASES: tuple[tuple[str, str], ...] = tuple(
 # top of the general Australia/Australian/Aussie/AU/AUS entries above.
 _HOME_EXTRA_TERMS: dict[str, tuple[_Term, ...]] = {
     "AU": (
-        _Term(_literal_pattern("Oz"), "AU", "literal"),
+        _literal_term("Oz", "AU"),
         # "Aus" and "Aust" are written as Title-case nicknames, never as
         # ALL-CAPS codes, so they are literals here rather than codes — and
         # they are listed only for AU because the Title-case form of a
         # 3-letter code is unsafe in general (see _code_pattern).
-        _Term(_literal_pattern("Aus"), "AU", "literal"),
-        _Term(_literal_pattern("Aust"), "AU", "literal"),
-        _Term(_code_pattern("NSW"), "AU", "code"),
-        _Term(_code_pattern("VIC"), "AU", "code"),
-        _Term(_code_pattern("QLD"), "AU", "code"),
-        _Term(_code_pattern("TAS"), "AU", "code"),
-        _Term(_code_pattern("NT"), "AU", "code"),
-        _Term(_code_pattern("WA"), "AU", "code"),
-        _Term(_code_pattern("SA"), "AU", "code"),
+        _literal_term("Aus", "AU"),
+        _literal_term("Aust", "AU"),
+        _code_term("NSW", "AU"),
+        _code_term("VIC", "AU"),
+        _code_term("QLD", "AU"),
+        _code_term("TAS", "AU"),
+        _code_term("NT", "AU"),
+        _code_term("WA", "AU"),
+        _code_term("SA", "AU"),
         # ACT is a literal, not a code: _code_pattern is case-sensitive but
         # _literal_pattern makes that explicit for a term whose lower-case
         # form ("act") and Title-case form ("Act") are both ordinary English.
         # A false *home* match only ever costs one extra row on screen, which
         # is the safe direction — but there is no reason to invite one.
-        _Term(_literal_pattern("ACT"), "AU", "literal"),
-        _Term(_long_pattern("New South Wales"), "AU", "long"),
-        _Term(_long_pattern("Victoria"), "AU", "long"),
-        _Term(_long_pattern("Queensland"), "AU", "long"),
-        _Term(_long_pattern("Tasmania"), "AU", "long"),
-        _Term(_long_pattern("Australian Capital Territory"), "AU", "long"),
+        _literal_term("ACT", "AU"),
+        _long_term("New South Wales", "AU"),
+        _long_term("Victoria", "AU"),
+        _long_term("Queensland", "AU"),
+        _long_term("Tasmania", "AU"),
+        _long_term("Australian Capital Territory", "AU"),
     ),
 }
 
@@ -531,10 +541,20 @@ def _compile_extra_home_terms(extra_terms: tuple[str, ...], home_key: str) -> tu
     terms: list[_Term] = []
     for word in extra_terms:
         if len(word) >= 4:
-            terms.append(_Term(_long_pattern(word), home_key, "long"))
+            terms.append(_long_term(word, home_key))
         elif len(word) in (2, 3):
-            terms.append(_Term(_code_pattern(word.upper()), home_key, "code"))
+            terms.append(_code_term(word.upper(), home_key))
     return tuple(terms)
+
+
+@lru_cache(maxsize=64)
+def _terms_for(home_key: str, extra_terms: tuple[str, ...]) -> tuple[_Term, ...]:
+    """Every term to look for, built once per distinct country settings."""
+    return (
+        _ALL_COUNTRY_TERMS
+        + _HOME_EXTRA_TERMS.get(home_key, ())
+        + _compile_extra_home_terms(extra_terms, home_key)
+    )
 
 
 def _tokenise(text: str) -> list[str]:
@@ -636,6 +656,8 @@ def _scan(text: str, field_name: str, terms: tuple[_Term, ...]) -> list[CountryM
     found: list[CountryMatch] = []
     for term in terms:
         haystack = lowered if term.kind == "long" else text
+        if term.literal not in haystack:
+            continue
         match = term.pattern.search(haystack)
         if match:
             # Long terms are searched against `lowered`, so a demonym's
