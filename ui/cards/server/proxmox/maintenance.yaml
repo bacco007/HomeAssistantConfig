@@ -21,11 +21,8 @@ cards:
       - entity: update.node_pvetbsh_software_update
         name: pveTBSH
 
-      - entity: update.node_pvenuc_software_update
+      - entity: update.node_pvenuc_software_update_2
         name: pveNuc
-
-      - entity: update.node_pvenuc2_software_update
-        name: pveNuc2
 
       - type: section
         label: Backup Activity
@@ -33,11 +30,8 @@ cards:
       - entity: binary_sensor.node_pvetbsh_backup_running
         name: pveTBSH
 
-      - entity: binary_sensor.node_pvenuc_backup_running
+      - entity: binary_sensor.node_pvenuc_backup_running_2
         name: pveNuc
-
-      - entity: binary_sensor.node_pvenuc2_backup_running
-        name: pveNuc2
 
       - type: section
         label: Notifications

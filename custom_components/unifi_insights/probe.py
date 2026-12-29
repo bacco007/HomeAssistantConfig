@@ -11,6 +11,7 @@ console has no Network/Protect", and a camera-free NVR probe into a crash.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from dataclasses import dataclass, field
@@ -33,11 +34,27 @@ if TYPE_CHECKING:
     from contextlib import AbstractAsyncContextManager
 
     from unifi_official_api.access import UniFiAccessClient
+    from unifi_official_api.access.models import AccessDoor
     from unifi_official_api.carrier_fabric import UniFiCarrierFabricClient
-    from unifi_official_api.drive import DriveSystemInfo, UniFiDriveClient
-    from unifi_official_api.innerspace import UniFiInnerSpaceClient
+    from unifi_official_api.drive import (
+        DriveStorageInfo,
+        DriveSystemInfo,
+        UniFiDriveClient,
+    )
+    from unifi_official_api.innerspace import (
+        InnerSpaceAccessPoint,
+        InnerSpaceFloorPlan,
+        InnerSpaceInventoryDevice,
+        InnerSpaceProject,
+        InnerSpaceSwitch,
+        UniFiInnerSpaceClient,
+    )
     from unifi_official_api.network import UniFiNetworkClient
-    from unifi_official_api.protect import UniFiProtectClient
+    from unifi_official_api.protect import (
+        Camera,
+        ProtectListResult,
+        UniFiProtectClient,
+    )
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -61,6 +78,17 @@ class ProbeStatus(StrEnum):
     ERROR = "error"
 
 
+@dataclass(frozen=True, slots=True)
+class InnerSpaceProbePayload:
+    """One-use InnerSpace records captured during startup probing."""
+
+    project: InnerSpaceProject | None = None
+    floor_plans: list[InnerSpaceFloorPlan] | None = None
+    access_points: list[InnerSpaceAccessPoint] | None = None
+    switches: list[InnerSpaceSwitch] | None = None
+    inventory: list[InnerSpaceInventoryDevice] | None = None
+
+
 @dataclass
 class ProbeResult:
     """Result of probing one UniFi application."""
@@ -71,6 +99,10 @@ class ProbeResult:
     org_id: str | None = None
     missing_scope: bool = False
     drive_system_info: DriveSystemInfo | None = None
+    drive_storage: DriveStorageInfo | None = field(default=None, repr=False)
+    protect_cameras: ProtectListResult[Camera] | None = field(default=None, repr=False)
+    innerspace_payload: InnerSpaceProbePayload | None = field(default=None, repr=False)
+    access_doors: list[AccessDoor] | None = field(default=None, repr=False)
     # Sanitised failure detail (see describe_error). Only the InnerSpace
     # probe sets these; they never hold messages, bodies, or URLs.
     endpoint: str | None = None
@@ -265,13 +297,13 @@ async def async_probe_protect(client: UniFiProtectClient) -> ProbeResult:
     """
     try:
         # Likewise for a console without the Protect application (#196).
-        cameras = await client.cameras.get_all(expected_unsupported=True)
+        cameras_result = await client.cameras.get_all_result(expected_unsupported=True)
     except Exception as err:
         status = classify_error(err)
         _LOGGER.debug("Protect API probe (cameras): %s (%r)", status, err)
         return ProbeResult(status, err)
-    if cameras:
-        return ProbeResult(ProbeStatus.AVAILABLE)
+    if cameras_result.records:
+        return ProbeResult(ProbeStatus.AVAILABLE, protect_cameras=cameras_result)
 
     try:
         nvr = await client.nvr.get()
@@ -290,7 +322,7 @@ async def async_probe_protect(client: UniFiProtectClient) -> ProbeResult:
         _LOGGER.debug("Protect API probe: no cameras and no NVR")
         return ProbeResult(ProbeStatus.EMPTY)
     _LOGGER.debug("Protect API probe: NVR found with no cameras")
-    return ProbeResult(ProbeStatus.AVAILABLE)
+    return ProbeResult(ProbeStatus.AVAILABLE, protect_cameras=cameras_result)
 
 
 async def async_probe_innerspace(client: UniFiInnerSpaceClient) -> ProbeResult:
@@ -326,19 +358,48 @@ async def async_probe_innerspace(client: UniFiInnerSpaceClient) -> ProbeResult:
         or bool(project.plans)
         or bool(project.products)
     ):
-        return ProbeResult(ProbeStatus.AVAILABLE)
+        return ProbeResult(
+            ProbeStatus.AVAILABLE,
+            innerspace_payload=InnerSpaceProbePayload(project=project),
+        )
 
-    for label, fetch in (
-        ("floor_plans", client.list_floor_plans),
-        ("access_points", client.list_access_points),
-        ("switches", client.list_switches),
-        ("inventory", client.list_inventory),
-    ):
-        try:
-            records = await fetch()
-        except Exception as err:
-            status = classify_error(err)
-            result = _failed_probe(status, err, label)
+    fallback_tasks: list[asyncio.Task[Any]] = []
+    try:
+        fp_task = asyncio.create_task(client.list_floor_plans())
+        fallback_tasks.append(fp_task)
+        ap_task = asyncio.create_task(client.list_access_points())
+        fallback_tasks.append(ap_task)
+        sw_task = asyncio.create_task(client.list_switches())
+        fallback_tasks.append(sw_task)
+        inv_task = asyncio.create_task(client.list_inventory())
+        fallback_tasks.append(inv_task)
+        fp_res, ap_res, sw_res, inv_res = await asyncio.gather(
+            fp_task,
+            ap_task,
+            sw_task,
+            inv_task,
+            return_exceptions=True,
+        )
+    except BaseException:
+        for task in fallback_tasks:
+            task.cancel()
+        await asyncio.gather(*fallback_tasks, return_exceptions=True)
+        raise
+
+    settled: tuple[tuple[str, list[Any] | BaseException], ...] = (
+        ("floor_plans", fp_res),
+        ("access_points", ap_res),
+        ("switches", sw_res),
+        ("inventory", inv_res),
+    )
+    for _, outcome in settled:
+        if isinstance(outcome, BaseException) and not isinstance(outcome, Exception):
+            raise outcome
+
+    for label, outcome in settled:
+        if isinstance(outcome, Exception):
+            status = classify_error(outcome)
+            result = _failed_probe(status, outcome, label)
             _LOGGER.debug(
                 "InnerSpace API probe (%s): %s (status=%s, type=%s, category=%s)",
                 label,
@@ -348,8 +409,25 @@ async def async_probe_innerspace(client: UniFiInnerSpaceClient) -> ProbeResult:
                 result.error_category,
             )
             return result
-        if records:
-            return ProbeResult(ProbeStatus.AVAILABLE)
+        if outcome:
+            return ProbeResult(
+                ProbeStatus.AVAILABLE,
+                innerspace_payload=InnerSpaceProbePayload(
+                    project=project,
+                    floor_plans=(
+                        None if isinstance(fp_res, BaseException) else list(fp_res)
+                    ),
+                    access_points=(
+                        None if isinstance(ap_res, BaseException) else list(ap_res)
+                    ),
+                    switches=(
+                        None if isinstance(sw_res, BaseException) else list(sw_res)
+                    ),
+                    inventory=(
+                        None if isinstance(inv_res, BaseException) else list(inv_res)
+                    ),
+                ),
+            )
 
     _LOGGER.debug("InnerSpace API probe: no project or device records")
     return ProbeResult(ProbeStatus.EMPTY)
@@ -373,8 +451,8 @@ async def async_probe_access(client: UniFiAccessClient) -> ProbeResult:
         return ProbeResult(status, err)
     if not doors:
         _LOGGER.debug("Access API probe: no doors")
-        return ProbeResult(ProbeStatus.EMPTY)
-    return ProbeResult(ProbeStatus.AVAILABLE)
+        return ProbeResult(ProbeStatus.EMPTY, access_doors=[])
+    return ProbeResult(ProbeStatus.AVAILABLE, access_doors=list(doors))
 
 
 async def async_probe_with_client[ClientT](
@@ -456,7 +534,7 @@ async def async_probe_drive(client: UniFiDriveClient) -> ProbeResult:
     console MAC identity.
     """
     try:
-        await client.get_storage()
+        storage = await client.get_storage()
     except Exception as err:
         status = (
             ProbeStatus.ERROR if is_malformed_response(err) else classify_error(err)
@@ -470,4 +548,8 @@ async def async_probe_drive(client: UniFiDriveClient) -> ProbeResult:
     except Exception as err:
         _LOGGER.debug("Drive API probe (system): %s (%r)", classify_error(err), err)
 
-    return ProbeResult(ProbeStatus.AVAILABLE, drive_system_info=system_info)
+    return ProbeResult(
+        ProbeStatus.AVAILABLE,
+        drive_system_info=system_info,
+        drive_storage=storage,
+    )

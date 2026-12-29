@@ -1,0 +1,78 @@
+---
+title: Sport
+path: sport
+icon: mdi:football-australian
+type: panel
+cards:
+- type: custom:tbsh-display-panel
+  panel: sport
+  base_path: /tbsh-display
+  location: Tamworth
+  allow_rotation: true
+  rotate_seconds: 60
+  display_settings: !include /config/ui/dashboards/display/common/display_settings.yaml
+  notifications: !include /config/ui/dashboards/display/common/notifications.yaml
+  recent_results_days: 30
+  sport_rotation: true
+  sport_rotate_seconds: 5
+  # Only events already supplied by the planner are displayed.
+  # Add/remove calendar IDs here; [] means all except the exclusions below.
+  calendar_include:
+    - calendar.ical_sydney_swans
+    - calendar.ical_sydney_swans_aflw
+    - calendar.ical_newcastle_knights
+    - calendar.ical_manchester_united
+    - calendar.ical_sydney_fc
+    - calendar.ical_socceroos
+    - calendar.ical_matildas
+    - calendar.ical_cricket_australia_mens
+    - calendar.ical_cricket_australia_womens
+    - calendar.ical_sydney_sixers
+    - calendar.ical_nsw_waratahs
+    - calendar.ical_wallabies
+    - calendar.ical_new_england_patriots
+    - calendar.ical_new_york_yankees
+    - calendar.ical_anaheim_ducks
+    - calendar.ical_toronto_maple_leafs
+    - calendar.ical_formula_1
+    - calendar.ical_supercars
+    - calendar.ical_bbl_all_teams
+    - calendar.ical_nascar_cup_series
+    - calendar.ical_sydney_kings
+    - calendar.ical_wec
+  calendar_exclude:
+    - calendar.ical_nextspaceflight
+    - calendar.ical_home_assistant_devs
+    - calendar.ical_igtc
+    - calendar.ical_itgc
+    - calendar.ical_tcr_australia
+    - calendar.ical_extreme_e
+  entities:
+    planner: sensor.upcoming_sport_this_week
+    day: sensor.upcoming_sport_next_24_hours
+    team_0: sensor.sports_radar_afl_swans
+    team_1: sensor.teamtracker_sydneyswans
+    team_2: sensor.sports_radar_soccer_manunited
+    team_4: sensor.sports_radar_nrl_knights
+    team_5: sensor.teamtracker_newcastleknights
+    team_6: sensor.sports_radar_nfl_nepatriots
+    team_7: sensor.teamtracker_newenglandpatriots
+    team_8: sensor.sports_radar_mlb_nyyankees
+    team_9: sensor.teamtracker_newyorkyankees
+    team_10: sensor.sports_radar_rugby_waratahs
+    team_11: sensor.teamtracker_nswwaratahs
+    team_12: sensor.sports_radar_soccer_australia
+    team_14: sensor.sports_radar_afl_swans_women
+    team_15: sensor.sports_radar_cricket_australia
+    team_16: sensor.sports_radar_cricket_nsw
+    team_17: sensor.sports_radar_cricket_sixers
+    team_18: sensor.sports_radar_cricket_sixers_womens
+    team_19: sensor.sports_radar_cricket_women_australia
+    team_20: sensor.sports_radar_nrl_australia
+    team_21: sensor.sports_radar_nrl_nsw
+    team_22: sensor.sports_radar_rugby_australia
+    team_23: sensor.sports_radar_soccer_australia_women
+    team_24: sensor.teamtracker_anaheimducks
+    team_25: sensor.teamtracker_torontomapleleafs
+    team_26: sensor.teamtracker_sydneyfc
+    team_27: sensor.teamtracker_wrexham

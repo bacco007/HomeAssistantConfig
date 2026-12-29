@@ -1,0 +1,47 @@
+---
+title: Solar
+path: solar
+icon: mdi:solar-power-variant
+type: panel
+cards:
+- type: custom:tbsh-display-panel
+  panel: solar
+  base_path: /tbsh-display
+  location: Tamworth
+  allow_rotation: true
+  rotate_seconds: 45
+  history: true
+  display_settings: !include /config/ui/dashboards/display/common/display_settings.yaml
+  notifications: !include /config/ui/dashboards/display/common/notifications.yaml
+  entities:
+    solar: sensor.energy_power_solar
+    house: sensor.energy_power_house
+    grid_import: sensor.energy_power_grid_import
+    grid_export: sensor.energy_power_grid_export
+    charge: sensor.energy_power_battery_charge
+    discharge: sensor.energy_power_battery_discharge
+    balance: sensor.energy_power_balance_residual
+    solar_capacity: input_number.energy_solar_capacity
+    inverter_capacity: input_number.energy_inverter_capacity
+    soc: sensor.goodwe_battery_state_of_charge
+    capacity: sensor.energy_battery_effective_capacity
+    usable: sensor.energy_battery_usable
+    headroom: sensor.energy_battery_headroom
+    runtime: sensor.energy_battery_runtime_at_house_load
+    time_full: sensor.energy_battery_time_to_full
+    battery_temp: sensor.goodwe_battery_temperature
+    tariff: sensor.energy_tariff_current
+    rate: sensor.energy_tariff_import_rate
+    export_rate: sensor.energy_tariff_export_rate
+    free_remaining: sensor.energy_free_allowance_remaining
+    tariff_minutes: sensor.energy_tariff_minutes_remaining
+    super_export: input_boolean.energy_super_export_enabled
+    solar_daily: sensor.energy_solar_daily
+    house_daily: sensor.energy_house_daily
+    import_daily: sensor.energy_grid_import_daily
+    export_daily: sensor.energy_grid_export_daily
+    cost_net: sensor.energy_cost_net_daily
+    cost_before: sensor.energy_cost_net_daily_before_zerohero
+    forecast_today: sensor.energy_production_today
+    forecast_remaining: sensor.energy_production_today_remaining
+    forecast_tomorrow: sensor.energy_production_tomorrow

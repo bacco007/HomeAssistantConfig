@@ -48,6 +48,8 @@ from custom_components.unifi_insights.data_transforms import (
 from .base import UNREACHABLE_UPDATE_ERROR, async_create_entry_issue
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable
+
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
     from unifi_official_api.drive import UniFiDriveClient
@@ -295,6 +297,7 @@ class UnifiInsightsDriveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         client: UniFiDriveClient,
         *,
         initial_system_info: DriveSystemInfo | None = None,
+        initial_storage: DriveStorageInfo | None = None,
     ) -> None:
         """Initialize the UniFi Drive coordinator."""
         super().__init__(
@@ -309,6 +312,10 @@ class UnifiInsightsDriveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             initial_system_info
             if isinstance(initial_system_info, DriveSystemInfo)
             else None
+        )
+        self._initial_system_info: DriveSystemInfo | None = self._system_info
+        self._initial_storage: DriveStorageInfo | None = (
+            initial_storage if isinstance(initial_storage, DriveStorageInfo) else None
         )
         self._unavailable_logged = False
         self._active_repair_issue_ids: set[str] = set()
@@ -422,20 +429,43 @@ class UnifiInsightsDriveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Poll core and isolated optional UniFi Drive endpoints."""
-        (
-            storage_result,
-            device_result,
-            system_info_result,
-            network_io_result,
-            fan_control_result,
-        ) = await asyncio.gather(
-            self.client.get_storage(),
-            self.client.get_device_info(),
-            self.client.get_system_info(),
-            self.client.get_network_io(),
-            self.client.get_fan_control(),
-            return_exceptions=True,
+        seeded_storage, self._initial_storage = self._initial_storage, None
+        seeded_system_info, self._initial_system_info = (
+            self._initial_system_info,
+            None,
         )
+        keys: list[str] = []
+        coros: list[Awaitable[Any]] = []
+        results: dict[str, Any] = {}
+
+        if seeded_storage is not None:
+            results["storage"] = seeded_storage
+        else:
+            keys.append("storage")
+            coros.append(self.client.get_storage())
+
+        keys.append("device_info")
+        coros.append(self.client.get_device_info())
+
+        if seeded_system_info is not None:
+            results["system_info"] = seeded_system_info
+        else:
+            keys.append("system_info")
+            coros.append(self.client.get_system_info())
+
+        keys.append("network_io")
+        coros.append(self.client.get_network_io())
+        keys.append("fan_control")
+        coros.append(self.client.get_fan_control())
+
+        gathered = await asyncio.gather(*coros, return_exceptions=True)
+        results.update(zip(keys, gathered, strict=True))
+
+        storage_result = results["storage"]
+        device_result = results["device_info"]
+        system_info_result = results["system_info"]
+        network_io_result = results["network_io"]
+        fan_control_result = results["fan_control"]
 
         # Never swallow task cancellation or process exit signals.
         for result in (

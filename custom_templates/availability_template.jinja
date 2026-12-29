@@ -30,6 +30,6 @@
     | reject('in', ["undefined", "unknown", "unavailable", "none", "null", ""])
     | list | count == entity_list | count -}}
   {%- else -%}
-    false 
+    false
   {%- endif -%}
 {% endmacro %}

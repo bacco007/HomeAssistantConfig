@@ -1,0 +1,38 @@
+---
+# Defaults for this dashboard. Per-user, per-browser overrides use browser local storage.
+density: comfortable     # comfortable, compact, distance
+edge_clearance: 0        # optional right-edge clearance in CSS px (0–48)
+appearance: auto        # auto (sun.sun), day, night
+sun_entity: sun.sun
+# Used only when the sun entity is unavailable (HA local time).
+night_start: "21:00"
+night_end: "06:00"
+privacy: false          # hides health locally; NOT an access-control setting
+scheduled_rotation: true
+auto_rotate: false
+clock_style: words
+# Profile keys match the Home Assistant user display name (case-insensitive) or user ID.
+# Example kiosk profile; adjust the lists to suit each display.
+user_profiles:
+  display:
+    hidden_views: [health]
+    auto_rotate: true
+    clock_style: words
+    rotate_seconds: 45
+    # Optional: rotation_panels restricts which views schedules may include.
+    # Omit it to allow any visible view named in the schedule.
+# Auto may be enabled by profile or via the footer. Any visible view can
+# be scheduled. Windows use HA local time; one panel stays mounted.
+rotation_schedule:
+  # - from: "06:00"
+  #   to: "09:00"
+  #   panels: [home, weather, solar, local]
+  - from: "06:00"
+    to: "22:00"
+    panels: [home, weather, solar, local, infrastructure, media, sport]
+  # - from: "17:00"
+  #   to: "22:00"
+  #   panels: [home, sport, weather, solar, local]
+  - from: "22:00"
+    to: "06:00"
+    panels: [clock]

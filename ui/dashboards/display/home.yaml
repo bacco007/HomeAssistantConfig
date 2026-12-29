@@ -1,0 +1,57 @@
+---
+title: Home
+path: home
+icon: mdi:home-outline
+type: panel
+cards:
+- type: custom:tbsh-display-panel
+  panel: home
+  base_path: /tbsh-display
+  location: Tamworth
+  allow_rotation: true
+  rotate_seconds: 45
+  display_settings: !include /config/ui/dashboards/display/common/display_settings.yaml
+  notifications: !include /config/ui/dashboards/display/common/notifications.yaml
+  entities:
+    temperature: sensor.st_00056115_temperature
+    soc: sensor.goodwe_battery_state_of_charge
+    solar: sensor.energy_power_solar
+    house: sensor.energy_power_house
+    rain: sensor.brisbane_st_precipitation_today
+    bus: sensor.brisbane_st_at_nurraba_st_to_white_st_at_peel_st_trip_1_due
+    train: sensor.tamworth_station_to_central_station_departure_from_origin
+    issues: sensor.integrations_with_issues
+    traffic: sensor.live_traffic_nsw_regional_incidents
+    fire: sensor.nsw_rfs_alerts_near_me
+    condition: weather.weatherflow_forecast_brisbane_st
+    feels: sensor.st_00056115_feels_like
+    humidity: sensor.st_00056115_humidity
+    wind: sensor.st_00056115_wind_speed
+    sun: sun.sun
+    sunrise: sensor.next_sunrise
+    sunset: sensor.next_sunset
+    daylight: sensor.tbsmarthome_sun_daylight
+    daylight_time: sensor.daylight_remaining_hh_mm
+    daylight_remaining: sensor.daylight_percent_remaining
+    grid_import: sensor.energy_power_grid_import
+    grid_export: sensor.energy_power_grid_export
+    temp_max: sensor.weather_temperature_today_maximum
+    temp_min: sensor.weather_temperature_today_minimum
+    fuel_eg: sensor.home_eg_ampol_tamworth_p95
+    fuel_foodary: sensor.home_ampol_foodary_tamworth_p95
+    fuel_orana: sensor.home_ampol_foodary_tamworth_orana_p95
+    nearest: sensor.adsb_nearest_aircraft
+    nearest_bearing: sensor.adsb_nearest_aircraft_bearing
+    nearest_distance: sensor.adsb_nearest_aircraft_distance
+    nearest_altitude: sensor.adsb_nearest_aircraft_altitude
+    speaker_bedroom: media_player.bedroom_symfonisk
+    speaker_office: media_player.office_sonos
+    live_team_swans: sensor.sports_radar_afl_swans
+    live_team_knights: sensor.sports_radar_nrl_knights
+    live_team_manu: sensor.sports_radar_soccer_manunited
+    live_team_cricket: sensor.sports_radar_cricket_australia
+    live_team_sixers: sensor.sports_radar_cricket_sixers
+    live_team_patriots: sensor.sports_radar_nfl_nepatriots
+    live_team_yankees: sensor.sports_radar_mlb_nyyankees
+    nearest_speed: sensor.adsb_nearest_aircraft_speed
+    plane_detail: sensor.plane_overhead_detail

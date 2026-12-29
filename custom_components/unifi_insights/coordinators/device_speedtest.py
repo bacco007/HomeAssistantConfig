@@ -7,7 +7,7 @@ import asyncio
 import logging
 import math
 import time
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
@@ -34,7 +34,14 @@ from custom_components.unifi_insights.data_transforms import (
 from .base import CommandFailure, async_execute_command
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Collection, Coroutine, Mapping
+    from collections.abc import (
+        Awaitable,
+        Callable,
+        Collection,
+        Coroutine,
+        Mapping,
+        Sequence,
+    )
 
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
@@ -156,6 +163,8 @@ class DeviceSpeedtestHelper:
         network_client: UniFiNetworkClient,
         site_id: str,
         legacy_site_name: str,
+        *,
+        semaphore: asyncio.Semaphore | None = None,
     ) -> list[Any] | None:
         """
         Fetch v2 per-WAN speedtest history for one site.
@@ -166,7 +175,8 @@ class DeviceSpeedtestHelper:
         if self.v2_supported is False:
             return None
         try:
-            records = await network_client.speedtest.get_history(legacy_site_name)
+            async with semaphore or nullcontext():
+                records = await network_client.speedtest.get_history(legacy_site_name)
         except (UniFiNotFoundError, UniFiUnsupportedError) as err:
             self.v2_supported = False
             _LOGGER.info(
@@ -204,31 +214,20 @@ class DeviceSpeedtestHelper:
                 err,
             )
             return None
-        self.v2_supported = True
+        if self.v2_supported is None:
+            self.v2_supported = True
         return records
 
-    async def async_reconcile_site_gateways(
+    def reconcile_site_gateways(
         self,
         *,
-        network_client: UniFiNetworkClient,
         site_id: str,
         legacy_site_name: str | None,
-        devices: list[dict[str, Any]],
+        gateway_devices: Sequence[dict[str, Any]],
         legacy_device_for: Callable[[dict[str, Any]], dict[str, Any] | None],
+        v2_records: list[Any] | None,
     ) -> None:
-        """Fetch v2 history and reconcile gateway-wide and per-WAN speedtests."""
-        gateway_devices = [
-            device
-            for device in devices
-            if is_gateway_for_speedtest(device, legacy_device_for(device))
-        ]
-        if not gateway_devices:
-            return
-        v2_records = (
-            await self.async_fetch_v2_history(network_client, site_id, legacy_site_name)
-            if legacy_site_name is not None
-            else None
-        )
+        """Reconcile gateway-wide and per-WAN speedtests onto gateway dicts."""
         v2_available = self.v2_supported is not False and legacy_site_name is not None
         for device in gateway_devices:
             dev_id = device.get("id")

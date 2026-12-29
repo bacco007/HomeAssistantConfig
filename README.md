@@ -48,10 +48,10 @@ _Stats as at 05:00, unknown_
 | Stat | Qty |
 | ---|--- |
 | HA Version | 2026.12.3 |
-| No. Integrations | 209 |
+| No. Integrations | 214 |
 | No. Custom Integrations | 89 |
-| No. Entities | 6707 |
-| No. Sensors | 4970 |
+| No. Entities | 6662 |
+| No. Sensors | 4902 |
 | No. Automations | 143 |
 
 <details>
@@ -62,16 +62,16 @@ Type | Qty
 Air quality | 0
 Alarm control panels | 0
 Areas | 9
-Binary sensors | 382
-Buttons | 151
+Binary sensors | 372
+Buttons | 127
 Calendars | 103
 Cameras | 0
 Climate | 3
 Covers | 0
 Dates | 0
 Date/times | 0
-Device trackers | 85
-Devices | 587
+Device trackers | 84
+Devices | 589
 Fans | 4
 Humidifiers | 0
 Images | 5
@@ -85,21 +85,21 @@ Lights | 17
 Locks | 0
 Media players | 17
 Numbers | 56
-Persistent notifications | 2
+Persistent notifications | 3
 Persons | 4
 Remotes | 8
 Scenes | 2
 Scripts | 91
 Selects | 43
-Sensors | 4970
+Sensors | 4902
 Sirens | 0
 Speech-to-text | 1
 Suns | 1
-Switches | 146
+Switches | 147
 Texts | 15
 Times | 0
 Text-to-speech | 1
-Update | 239
+Update | 238
 Vacuums | 0
 Water heaters | 0
 Weather | 13
@@ -115,7 +115,7 @@ Zones | 4
 Here is a list of all the integrations I use, including any Custom Components (which are also listed below)
 
 
-<details><summary>671 Integrations</summary>
+<details><summary>691 Integrations</summary>
 
 | Name |
 | --- |
@@ -131,6 +131,12 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [adguard.switch](https://www.home-assistant.io/components/adguard.switch) |
 | [adguard.update](https://www.home-assistant.io/components/adguard.update) |
 | [adsb_station](https://www.home-assistant.io/components/adsb_station) |
+| [adsb_station.binary_sensor](https://www.home-assistant.io/components/adsb_station.binary_sensor) |
+| [adsb_station.button](https://www.home-assistant.io/components/adsb_station.button) |
+| [adsb_station.event](https://www.home-assistant.io/components/adsb_station.event) |
+| [adsb_station.geo_location](https://www.home-assistant.io/components/adsb_station.geo_location) |
+| [adsb_station.sensor](https://www.home-assistant.io/components/adsb_station.sensor) |
+| [adsb_station.text](https://www.home-assistant.io/components/adsb_station.text) |
 | [adsb_tracker](https://www.home-assistant.io/components/adsb_tracker) |
 | [adsb_tracker.binary_sensor](https://www.home-assistant.io/components/adsb_tracker.binary_sensor) |
 | [adsb_tracker.device_tracker](https://www.home-assistant.io/components/adsb_tracker.device_tracker) |
@@ -156,6 +162,10 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [apple_tv.remote](https://www.home-assistant.io/components/apple_tv.remote) |
 | [application_credentials](https://www.home-assistant.io/components/application_credentials) |
 | [armadarr](https://www.home-assistant.io/components/armadarr) |
+| [armadarr.binary_sensor](https://www.home-assistant.io/components/armadarr.binary_sensor) |
+| [armadarr.button](https://www.home-assistant.io/components/armadarr.button) |
+| [armadarr.calendar](https://www.home-assistant.io/components/armadarr.calendar) |
+| [armadarr.sensor](https://www.home-assistant.io/components/armadarr.sensor) |
 | [assist_pipeline](https://www.home-assistant.io/components/assist_pipeline) |
 | [assist_satellite](https://www.home-assistant.io/components/assist_satellite) |
 | [astroweather](https://www.home-assistant.io/components/astroweather) |
@@ -244,6 +254,7 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [dhcp](https://www.home-assistant.io/components/dhcp) |
 | [diagnostics](https://www.home-assistant.io/components/diagnostics) |
 | [doomsday_clock](https://www.home-assistant.io/components/doomsday_clock) |
+| [doomsday_clock.sensor](https://www.home-assistant.io/components/doomsday_clock.sensor) |
 | [door](https://www.home-assistant.io/components/door) |
 | [dyson_local](https://www.home-assistant.io/components/dyson_local) |
 | [dyson_local.binary_sensor](https://www.home-assistant.io/components/dyson_local.binary_sensor) |
@@ -532,6 +543,8 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [pyscript](https://www.home-assistant.io/components/pyscript) |
 | [python_script](https://www.home-assistant.io/components/python_script) |
 | [qbittorrent](https://www.home-assistant.io/components/qbittorrent) |
+| [qbittorrent.sensor](https://www.home-assistant.io/components/qbittorrent.sensor) |
+| [qbittorrent.switch](https://www.home-assistant.io/components/qbittorrent.switch) |
 | [radio_frequency](https://www.home-assistant.io/components/radio_frequency) |
 | [rainfall_ifd](https://www.home-assistant.io/components/rainfall_ifd) |
 | [rainfall_ifd.sensor](https://www.home-assistant.io/components/rainfall_ifd.sensor) |
@@ -544,6 +557,10 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [rest](https://www.home-assistant.io/components/rest) |
 | [rest.sensor](https://www.home-assistant.io/components/rest.sensor) |
 | [sabnzbd](https://www.home-assistant.io/components/sabnzbd) |
+| [sabnzbd.binary_sensor](https://www.home-assistant.io/components/sabnzbd.binary_sensor) |
+| [sabnzbd.button](https://www.home-assistant.io/components/sabnzbd.button) |
+| [sabnzbd.number](https://www.home-assistant.io/components/sabnzbd.number) |
+| [sabnzbd.sensor](https://www.home-assistant.io/components/sabnzbd.sensor) |
 | [satellitetracker](https://www.home-assistant.io/components/satellitetracker) |
 | [satellitetracker.binary_sensor](https://www.home-assistant.io/components/satellitetracker.binary_sensor) |
 | [satellitetracker.device_tracker](https://www.home-assistant.io/components/satellitetracker.device_tracker) |
@@ -712,6 +729,8 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [uptime](https://www.home-assistant.io/components/uptime) |
 | [uptime.sensor](https://www.home-assistant.io/components/uptime.sensor) |
 | [uptime_kuma](https://www.home-assistant.io/components/uptime_kuma) |
+| [uptime_kuma.sensor](https://www.home-assistant.io/components/uptime_kuma.sensor) |
+| [uptime_kuma.update](https://www.home-assistant.io/components/uptime_kuma.update) |
 | [usage_prediction](https://www.home-assistant.io/components/usage_prediction) |
 | [usb](https://www.home-assistant.io/components/usb) |
 | [usgs_earthquakes_feed.geo_location](https://www.home-assistant.io/components/usgs_earthquakes_feed.geo_location) |
@@ -734,6 +753,7 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [waste_collection_schedule.sensor](https://www.home-assistant.io/components/waste_collection_schedule.sensor) |
 | [water_heater](https://www.home-assistant.io/components/water_heater) |
 | [waternsw](https://www.home-assistant.io/components/waternsw) |
+| [waternsw.sensor](https://www.home-assistant.io/components/waternsw.sensor) |
 | [weather](https://www.home-assistant.io/components/weather) |
 | [weatherflow](https://www.home-assistant.io/components/weatherflow) |
 | [weatherflow.event](https://www.home-assistant.io/components/weatherflow.event) |
@@ -821,7 +841,7 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | JupyterLab | 0.18.3 | Create documents containing live code, equations, visualizations, and explanatory text | a0d7b954 |
 | MariaDB | 4.0.0 | A SQL database server | core |
 | Matter Server | 9.4.0 | Matter WebSocket Server for Home Assistant Matter support. | core |
-| Music Assistant | 2.11.2 | The Music Assistant server is a free, opensource Media library manager that connects to your streaming services and a wide range of connected speakers. | d5369777 |
+| Music Assistant | 2.11.3 | The Music Assistant server is a free, opensource Media library manager that connects to your streaming services and a wide range of connected speakers. | d5369777 |
 | Node-RED | 22.2.2 | Flow-based programming for the Internet of Things | a0d7b954 |
 | OpenThread Border Router | 3.5.0 | OpenThread Border Router app | core |
 | OTADeck | 1.0.2 | Watch live TV from your HDHomeRun in any browser, as many channels at once as you have tuners, with a program guide | 3f6e2cf8 |

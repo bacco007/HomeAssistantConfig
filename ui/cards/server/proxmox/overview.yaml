@@ -31,7 +31,7 @@ cards:
       {% set ns = namespace(
         online=0, running_vms=0, running_lxc=0,
         unknown_nodes=0, unknown_vms=0, unknown_lxc=0,
-        memory_used=0, memory_total=0,
+        memory_used=0, memory_total=0, memory_known=0,
         updates=0, failed=0, updates_known=0, failed_known=0
       ) %}
 
@@ -45,12 +45,17 @@ cards:
 
         {% set used = number(node,'memory_used') %}
         {% set total = number(node,'memory_total') %}
+        {% set free = number(node,'memory_free') %}
+        {% if total is none and used is not none and free is not none %}
+          {% set total = used + free %}
+        {% endif %}
         {% set updates = number(node,'total_updates') %}
         {% set failed = number(node,'failed_tasks') %}
 
-        {% if status == 'on' and used is not none and total is not none %}
+        {% if status == 'on' and used is not none and total is not none and total > 0 %}
           {% set ns.memory_used = ns.memory_used + used %}
           {% set ns.memory_total = ns.memory_total + total %}
+          {% set ns.memory_known = ns.memory_known + 1 %}
         {% endif %}
 
         {% if updates is not none %}
@@ -97,7 +102,7 @@ cards:
         ('Memory used', ('%.1f'|format(memory)) ~ '%'
           if memory is not none else 'N/A',
           'mdi:memory', '#fb923c' if memory is not none
-          and memory >= 75 else 'var(--primary-color)', 0),
+          and memory >= 75 else 'var(--primary-color)', ns.online - ns.memory_known),
         ('Pending updates', ns.updates|int if ns.updates_known else 'N/A',
           'mdi:package-up', '#fb923c' if ns.updates > 0 else '#66bb6a',
           nodes|count - ns.updates_known),

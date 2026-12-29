@@ -36,8 +36,10 @@ cards:
             else '#ef5350' if status == 'off'
             else 'var(--secondary-text-color)' %}
 
-          {% set boot = state(node,'sensor','uptime') %}
-          {% set boot = as_datetime(boot,none) %}
+          {% set boot = as_datetime(state(node,'sensor','uptime'),none) %}
+          {% if boot is none %}
+            {% set boot = as_datetime(state(node,'sensor','last_boot'),none) %}
+          {% endif %}
           {% set version = state(node,'sensor','version') %}
           {% set swap_total = number(node,'swap_total') %}
 
@@ -81,7 +83,12 @@ cards:
               {{ metric_bar('Disk',
                 number(node,'disk_used_percentage') if online else none) }}
 
-              {% if swap_total == 0 %}
+              {% if swap_total is none %}
+                <div style="font-size:11px;opacity:.65;">
+                  Swap
+                  <div style="margin-top:6px;">Not reported</div>
+                </div>
+              {% elif swap_total == 0 %}
                 <div style="font-size:11px;opacity:.65;">
                   Swap
                   <div style="margin-top:6px;">Not configured</div>

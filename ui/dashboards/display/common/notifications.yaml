@@ -1,0 +1,57 @@
+---
+# Shared footer notifications for every display panel.
+# Add existing entity IDs here; do not duplicate in each view.
+bin_day: sensor.binday_nextcollectionday
+bom_warnings:
+  Road weather: binary_sensor.bom_east_tamworth_road_weather_alert
+  Bushwalkers: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_bushwalkers_alert
+  Fire weather: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_fire_weather_warning
+  Flood warning: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_flood_warning
+  Flood watch: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_flood_watch
+  Frost: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_frost_warning
+  Hazardous surf: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_hazardous_surf_warning
+  Heatwave: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_heatwave_warning
+  Marine wind: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_marine_wind_warning
+  Severe thunderstorm: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_severe_thunderstorm_warning
+  Severe weather: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_severe_weather_warning
+  Sheep grazier: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_sheep_graziers_warning
+  Tropical cyclone: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_tropical_cyclone_warning
+alerts:
+- entity: binary_sensor.abc_emergency_home_active_alert
+  label: Local emergency alert
+  icon: mdi:alert-octagon-outline
+  severity: critical
+  when: 'on'
+- entity: binary_sensor.nsw_rfs_alert_active
+  label: RFS alert
+  icon: mdi:fire-alert
+  severity: critical
+  when: 'on'
+- entity: binary_sensor.weather_lightning_alert
+  label: Lightning alert
+  icon: mdi:lightning-bolt
+  severity: warning
+  when: 'on'
+- entity: binary_sensor.weather_storm_approaching_alert
+  label: Storm approaching
+  icon: mdi:weather-lightning-rainy
+  severity: warning
+  when: 'on'
+- entity: binary_sensor.waqi_air_quality_alert
+  label: Air quality alert
+  icon: mdi:weather-hazy
+  severity: warning
+  when: 'on'
+- entity: sensor.integrations_with_issues
+  label: Integration issues
+  icon: mdi:connection
+  severity: warning
+  when: positive
+  show_count: true
+  monitor_error: true
+- entity: sensor.persistent_notifications
+  label: HA notifications
+  icon: mdi:bell-outline
+  severity: info
+  when: positive
+  show_count: true

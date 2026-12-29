@@ -62,6 +62,11 @@ def _bundle_digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()[:8]
 
 
+def _bundle_digests(paths: tuple[Path, ...]) -> tuple[str, ...]:
+    """Short content hashes for multiple bundles in a single executor call."""
+    return tuple(_bundle_digest(path) for path in paths)
+
+
 async def async_register_frontend(hass: HomeAssistant) -> None:
     """
     Serve card bundles and register them as Lovelace resources once.
@@ -96,10 +101,10 @@ async def async_register_frontend(hass: HomeAssistant) -> None:
             )
             hass.data[_STATIC_REGISTERED] = True
 
+        card_paths = tuple(FRONTEND_PATH / filename for filename in CARD_FILES)
+        digests = await hass.async_add_executor_job(_bundle_digests, card_paths)
         urls: dict[str, str] = {}
-        for filename in CARD_FILES:
-            path = FRONTEND_PATH / filename
-            digest = await hass.async_add_executor_job(_bundle_digest, path)
+        for filename, digest in zip(CARD_FILES, digests, strict=True):
             url = f"{FRONTEND_URL_BASE}/{filename}"
             urls[url] = f"{url}?v={integration.version}-{digest}"
 

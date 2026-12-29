@@ -10,7 +10,7 @@ cards:
   - type: custom:atomic-calendar-revive
     enableModeChange: true
     entities:
-      - entity: calendar.anniversaries
+      - entity: calendar.anniversary_audrey_s_birthday
         name: Anniversaries
         maxDaysToShow: 365
         icon: mdi:cake-variant

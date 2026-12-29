@@ -30,10 +30,6 @@ cards:
         color: "#ea008a"
       - entity: calendar.ical_sydney_sixers_women
         color: "#ea008a"
-      - entity: calendar.ical_australia_cricket_women
-        color: "#F0AF00"
-      - entity: calendar.ical_australia_cricket
-        color: "#F0AF00"
       - entity: calendar.ical_sydney_swans_aflw
         color: "#E1251B"
       - entity: calendar.ical_toronto_maple_leafs

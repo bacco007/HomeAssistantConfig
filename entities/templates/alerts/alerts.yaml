@@ -75,8 +75,7 @@ binary_sensor:
 
     state: >
       {{ is_state('binary_sensor.node_pvetbsh_status', 'off')
-        or is_state('binary_sensor.node_pvenuc_status', 'off')
-        or is_state('binary_sensor.node_pvenuc2_status', 'off') }}
+        or is_state('binary_sensor.node_pvenuc_status_2', 'off') }}
 
     attributes:
       category: proxmox

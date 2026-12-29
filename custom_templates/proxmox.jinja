@@ -1,15 +1,25 @@
-{% macro get_proxmox_devices(returns) %}
-  {% set entities = integration_entities('proxmoxve_custom') | list %}
-  {% set ns = namespace(ids=[], devices=[]) %}
+{# Proxmox device helpers | revised 28 December 2026.
+   Interface compatible with existing Proxmox dashboard cards.
+   Discover only registered proxmoxve_custom entities, including unavailable
+   devices so they remain visible to health monitoring. #}
 
+{% macro get_proxmox_devices(returns) %}
+  {% set entities = integration_entities('proxmoxve_custom') | unique | sort | list %}
+  {% set ns = namespace(by_device={}, devices=[]) %}
+
+  {# Group entities once by their device registry ID. Do not assume host names
+     or search all Home Assistant states. #}
   {% for entity in entities %}
     {% set id = device_id(entity) %}
-    {% if id and id not in ns.ids %}
-      {% set ns.ids = ns.ids + [id] %}
+    {% if id %}
+      {% set ns.by_device = dict(
+        ns.by_device,
+        **{id: ns.by_device.get(id, []) + [entity]}
+      ) %}
     {% endif %}
   {% endfor %}
 
-  {% for id in ns.ids %}
+  {% for id, members in ns.by_device | dictsort %}
     {% set name = device_attr(id, 'name') or id %}
     {% set label = device_attr(id, 'name_by_user') or name %}
     {% set category = name.split(' ')[0] | lower %}
@@ -19,24 +29,47 @@
       'name': name,
       'label': label,
       'category': category,
-      'entities': device_entities(id)
-        | select('in', entities) | list
+      'entities': members
     }] %}
   {% endfor %}
 
-  {% do returns(ns.devices) %}
+  {% do returns(ns.devices | sort(attribute='name') | list) %}
 {% endmacro %}
 
 
 {% macro get_proxmox_entity(device, domain, suffix, returns) %}
-  {% set ns = namespace(entity=none) %}
+  {% set ns = namespace(entity=none, rank=none) %}
+  {% set ending = '_' ~ suffix %}
 
   {% for entity in device.entities %}
     {% if entity.startswith(domain ~ '.') %}
-      {% set object_id = entity.split('.')[1] %}
-      {% if object_id.endswith('_' ~ suffix)
-        or object_id | regex_search('_' ~ suffix ~ '_[0-9]+$') %}
-        {% set ns.entity = entity %}
+      {% set object_id = entity.split('.', 1)[1] %}
+      {% set parts = object_id.rsplit('_', 1) %}
+      {% set version = none %}
+
+      {# Match both ordinary IDs and HA-generated numeric suffixes, such as
+         node_pvenuc_cpu_used_2. Match the complete requested metric ending. #}
+      {% if object_id.endswith(ending) %}
+        {% set version = 0 %}
+      {% elif parts | length == 2
+           and parts[1].isdigit()
+           and parts[0].endswith(ending) %}
+        {% set version = parts[1] | int %}
+      {% endif %}
+
+      {% if version is not none %}
+        {# Prefer a usable state, then the original/lowest numeric ID.
+           Lexical ordering resolves any remaining ties. If all matches are
+           unavailable retain the best ID so callers can report its state. #}
+        {% set rank = [
+          0 if has_value(entity) else 1,
+          version,
+          entity
+        ] %}
+        {% if ns.rank is none or rank < ns.rank %}
+          {% set ns.entity = entity %}
+          {% set ns.rank = rank %}
+        {% endif %}
       {% endif %}
     {% endif %}
   {% endfor %}
@@ -55,7 +88,10 @@
 
 {% macro get_proxmox_number(device, suffix, returns) %}
   {% set value = get_proxmox_state | as_function %}
-  {% do returns(value(device, 'sensor', suffix) | float(none)) %}
+  {% set raw = value(device, 'sensor', suffix) %}
+
+  {# Reject non-numeric and non-finite readings; never substitute zero. #}
+  {% do returns(raw | float(none) if is_number(raw) else none) %}
 {% endmacro %}
 
 
@@ -63,14 +99,17 @@
   {% set value = get_proxmox_state | as_function %}
 
   {% if device.category == 'node' %}
-    {% do returns(device.name[5:] | lower) %}
+    {% set host = device.name[5:] | trim | lower %}
   {% else %}
-    {% do returns(value(device, 'sensor', 'node') | lower) %}
+    {% set host = value(device, 'sensor', 'node') | trim | lower %}
   {% endif %}
+
+  {% do returns(host if host not in ['', 'none', 'unknown', 'unavailable'] else 'unknown') %}
 {% endmacro %}
 
 
 {% macro metric_bar(label, value, unit='%') %}
+  {% set value = value | float(none) if is_number(value) else none %}
   {% set colour = 'var(--secondary-text-color)' if value is none
     else '#ef5350' if value >= 90
     else '#fb923c' if value >= 75
@@ -79,9 +118,9 @@
   <div style="min-width:0;">
     <div style="display:flex;justify-content:space-between;
                 align-items:center;gap:4px;font-size:11px;">
-      <span style="opacity:.7;">{{ label }}</span>
+      <span style="opacity:.7;">{{ label | e }}</span>
       <strong style="color:{{ colour }};">
-        {{ ('%.1f' | format(value)) ~ unit if value is not none else 'N/A' }}
+        {{ ('%.1f' | format(value)) ~ (unit | e) if value is not none else 'N/A' }}
       </strong>
     </div>
 

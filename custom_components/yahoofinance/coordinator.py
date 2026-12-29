@@ -12,6 +12,7 @@ from typing import Any, Final
 
 import aiohttp
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import event
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -72,9 +73,26 @@ class CrumbCoordinator:
         hass: HomeAssistant, websession: aiohttp.ClientSession
     ) -> CrumbCoordinator:
         """Get the singleton static CrumbCoordinator instance."""
-        if CrumbCoordinator._instance is None:
+        if (
+            CrumbCoordinator._instance is None
+            or CrumbCoordinator._instance._hass is not hass
+        ):
             CrumbCoordinator._instance = CrumbCoordinator(hass, websession)
+        else:
+            CrumbCoordinator._instance._websession = websession
         return CrumbCoordinator._instance
+
+    @staticmethod
+    def get_static_websession(hass: HomeAssistant) -> aiohttp.ClientSession | None:
+        """Get the open web session of the static instance for this hass, if any."""
+        instance = CrumbCoordinator._instance
+        if (
+            instance is not None
+            and instance._hass is hass
+            and not instance._websession.closed
+        ):
+            return instance._websession
+        return None
 
     def reset(self) -> None:
         """Reset crumb and cookies."""
@@ -154,10 +172,13 @@ class CrumbCoordinator:
 
         except TimeoutError as ex:
             LOGGER.error("Timed out accessing initial url. %s", ex)
+            return None
         except aiohttp.ClientError as ex:
             LOGGER.error("Error accessing initial url. %s", ex)
+            return None
         except Exception as ex:  # noqa: BLE001
             LOGGER.error("Unexpected error accessing initial url. %s", ex)
+            return None
 
         return ConsentData()
 
@@ -324,7 +345,7 @@ class YahooSymbolUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Yahoo finance data update coordinator."""
 
     @staticmethod
-    def parse_symbol_data(symbol_data: dict) -> dict[str, any]:
+    def parse_symbol_data(symbol_data: dict) -> dict[str, Any]:
         """Return data pieces which we care about, use 0 for missing numeric values."""
         data = {}
 
@@ -344,7 +365,7 @@ class YahooSymbolUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return data
 
     @staticmethod
-    def fix_conversion_symbol(symbol: str, symbol_data: any) -> str:
+    def fix_conversion_symbol(symbol: str, symbol_data: Any) -> str:
         """Fix the conversion symbol from data."""
 
         if symbol is None or symbol == "" or not symbol.endswith("=X"):
@@ -378,6 +399,7 @@ class YahooSymbolUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         cc: CrumbCoordinator,
         webSession: aiohttp.ClientSession,
         include_overnight_values: bool = False,
+        config_entry: ConfigEntry | None = None,
     ) -> None:
         """Initialize."""
         self._symbols = symbols
@@ -396,6 +418,7 @@ class YahooSymbolUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             LOGGER,
             name="YahooSymbolUpdateCoordinator",
             update_interval=update_interval,
+            config_entry=config_entry,
         )
 
     def get_symbols(self) -> list[str]:

@@ -1,0 +1,55 @@
+---
+title: Tamworth & Aviation
+path: local
+icon: mdi:airplane
+type: panel
+cards:
+- type: custom:tbsh-display-panel
+  panel: local
+  base_path: /tbsh-display
+  location: Tamworth
+  allow_rotation: true
+  rotate_seconds: 45
+  display_settings: !include /config/ui/dashboards/display/common/display_settings.yaml
+  notifications: !include /config/ui/dashboards/display/common/notifications.yaml
+  entities:
+    traffic: sensor.live_traffic_nsw_regional_incidents
+    fire: sensor.nsw_rfs_alerts_near_me
+    danger: sensor.fire_danger_northern_slopes_danger_level_today
+    hospital: sensor.tamhospital_waitingtime
+    aqi: sensor.waqi_tamworth_north_west_slopes
+    chaffey: sensor.waternsw_site_419069_waternsw_chaffey_dam_storage
+    keepit: sensor.waternsw_site_419041_waternsw_keepit_dam_storage
+    splitrock: sensor.waternsw_site_419080_waternsw_split_rock_dam_storage
+    fids: sensor.tamworth_airport_daily_flights
+    arrivals: sensor.flightradar24_airport_arrivals
+    departures: sensor.flightradar24_airport_departures
+    next_arrival: sensor.tamworth_airport_next_arrival
+    next_departure: sensor.tamworth_airport_next_departure
+    aircraft: sensor.adsb_aircraft_count
+    nearby: sensor.adsb_aircraft_nearby
+    overhead: sensor.adsb_aircraft_overhead_count
+    nearest: sensor.adsb_nearest_aircraft
+    airport_temp: sensor.tamworth_airport_temp
+    airport_wind: sensor.tamworth_airport_wind_speed_knot
+    airport_dir: sensor.tamworth_airport_wind_direction
+    metar: sensor.ystw_metar_feed
+    taf: sensor.ystw_taf_feed
+    airport_feels: sensor.tamworth_airport_temp_feels_like
+    airport_humidity: sensor.tamworth_airport_humidity
+    airport_dew: sensor.tamworth_airport_dew_point
+    airport_wind_kmh: sensor.tamworth_airport_wind_speed_kilometre
+    airport_gust: sensor.tamworth_airport_gust_speed_kilometre
+    airport_rain: sensor.tamworth_airport_rain_since_9am
+    airport_max: sensor.tamworth_airport_max_temp
+    airport_min: sensor.tamworth_airport_min_temp
+    airport_qnh: sensor.bom_east_tamworth_pressure_qnh
+    nearest_bearing: sensor.adsb_nearest_aircraft_bearing
+    nearest_distance: sensor.adsb_nearest_aircraft_distance
+    nearest_altitude: sensor.adsb_nearest_aircraft_altitude
+    fuel_eg: sensor.home_eg_ampol_tamworth_p95
+    fuel_foodary: sensor.home_ampol_foodary_tamworth_p95
+    fuel_orana: sensor.home_ampol_foodary_tamworth_orana_p95
+    chaffey_archive: sensor.archive_waternsw_chaffeydam_30day
+    keepit_archive: sensor.archive_waternsw_keepitdam_30day
+    splitrock_archive: sensor.archive_waternsw_splitrockdam_30day

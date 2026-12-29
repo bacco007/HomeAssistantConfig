@@ -8,13 +8,12 @@ dashboards:
     icon: mdi:google-downasaur
     show_in_sidebar: true
     require_admin: false
-  # tbsh-kiosk:
-  #   mode: yaml
-  #   filename: /config/ui/dashboards/kiosk/ui-config.yaml
-  #   title: "tbSH-Kiosk"
-  #   icon: mdi:tablet
-  #   show_in_sidebar: true
-  #   require_admin: false
+  tbsh-display:
+    mode: yaml
+    title: Display Panels
+    icon: mdi:monitor-dashboard
+    show_in_sidebar: true
+    filename: ui/dashboards/display/display.yaml
   # tbsh-mobile:
   #   mode: yaml
   #   filename: /config/ui/dashboards/mobile/ui-config.yaml

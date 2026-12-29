@@ -1,0 +1,98 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "data": {
+          "symbols": "Symbols"
+        },
+        "description": "Enter comma-separated Yahoo Finance symbols."
+      }
+    },
+    "abort": {
+      "already_configured": "Yahoo Finance is already configured.",
+      "missing_symbols": "The YAML configuration does not contain any symbols to import."
+    },
+    "error": {
+      "required": "Enter at least one symbol.",
+      "invalid_symbol": "Symbols cannot contain commas, spaces or any of & ? # / % + ;"
+    }
+  },
+  "config_subentries": {
+    "symbol": {
+      "entry_type": "Symbol",
+      "initiate_flow": {
+        "user": "Add symbol",
+        "reconfigure": "Reconfigure symbol"
+      },
+      "step": {
+        "user": {
+          "data": {
+            "symbol": "Symbol",
+            "target_currency": "Target currency",
+            "no_unit": "Hide the unit of measurement",
+            "symbol_scan_interval_mode": "Update schedule",
+            "scan_interval": "Scan interval"
+          }
+        },
+        "reconfigure": {
+          "description": "Settings for {symbol}. The symbol cannot be changed; delete this symbol and add a new one instead.",
+          "data": {
+            "target_currency": "Target currency",
+            "no_unit": "Hide the unit of measurement",
+            "symbol_scan_interval_mode": "Update schedule",
+            "scan_interval": "Scan interval"
+          }
+        }
+      },
+      "abort": {
+        "already_configured": "This symbol is already configured."
+      },
+      "error": {
+        "required": "Enter a symbol.",
+        "already_configured": "This symbol is already configured.",
+        "invalid_scan_interval": "Scan interval must be at least 30 seconds.",
+        "invalid_symbol": "Symbols cannot contain commas, spaces or any of & ? # / % + ;",
+        "invalid_currency": "Enter a three letter currency code such as USD."
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Yahoo Finance options",
+        "description": "Settings that apply to all symbols. Symbols are added, changed and removed from the integration page.",
+        "data": {
+          "scan_interval_mode": "Update schedule",
+          "scan_interval": "Scan interval",
+          "decimal_places": "Decimal places",
+          "include_dividend_values": "Include dividend values",
+          "include_fifty_day_values": "Include 50-day values",
+          "include_fifty_two_week_values": "Include 52-week values",
+          "include_overnight_values": "Include overnight values",
+          "include_post_values": "Include post-market values",
+          "include_pre_values": "Include pre-market values",
+          "include_two_hundred_day_values": "Include 200-day values",
+          "show_trending_icon": "Show trending icon",
+          "show_currency_symbol_as_unit": "Show currency symbol as unit",
+          "show_off_market_values": "Show off-market values"
+        },
+        "data_description": {
+          "decimal_places": "0 shows whole numbers and -1 turns rounding off."
+        }
+      }
+    },
+    "error": {
+      "invalid_scan_interval": "Scan interval must be at least 30 seconds."
+    }
+  },
+  "issues": {
+    "deprecated_yaml": {
+      "title": "The Yahoo Finance YAML configuration is no longer used",
+      "description": "Yahoo Finance is configured from the UI. The `yahoofinance:` section in `configuration.yaml` is only used for a one-time import when the integration is not set up yet, so it no longer has any effect.\n\nRemove the `yahoofinance:` section from `configuration.yaml` and restart Home Assistant. Symbols and settings are managed from the integration page under **Settings > Devices & services**."
+    },
+    "invalid_yaml": {
+      "title": "The Yahoo Finance YAML configuration could not be imported",
+      "description": "The `yahoofinance:` section in `configuration.yaml` is invalid, so it was not imported: {error}\n\nSet up Yahoo Finance from the UI under **Settings > Devices & services** and remove the `yahoofinance:` section, or fix the section and restart Home Assistant to import it."
+    }
+  }
+}

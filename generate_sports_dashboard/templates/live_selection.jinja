@@ -1,0 +1,25 @@
+{% set tracked = __TRACKED__ %}
+{% set recent_days = __RECENT_DAYS__ %}
+{% set now_ts = as_timestamp(now()) %}
+{% set ns = namespace(items=[], seen=[]) %}
+{% for item in tracked %}
+  {# Prefer live, then upcoming, then recent; preserve provider priority when tied. #}
+  {% set match = namespace(entity=none, rank=99, ts=0) %}
+  {% for entity in item.sources %}
+    {% set status = states(entity) %}
+    {% set ts = as_timestamp(state_attr(entity, 'date'), none) %}
+    {% if status in ['IN','PRE','POST'] %}
+      {% set rank = 0 if status == 'IN' else 1 if status == 'PRE' else 2 %}
+      {% set eligible = status == 'IN' or (status == 'PRE' and (ts is none or ts >= now_ts - 6 * 3600)) or (status == 'POST' and ts is not none and ts >= now_ts - recent_days * 86400 and ts <= now_ts) %}
+      {% if eligible and rank < match.rank %}
+        {% set match.entity = entity %}
+        {% set match.rank = rank %}
+        {% set match.ts = (-ts if status == 'POST' else ts) if ts is not none else 0 %}
+      {% endif %}
+    {% endif %}
+  {% endfor %}
+  {% if match.entity is not none and match.entity not in ns.seen %}
+    {% set ns.seen = ns.seen + [match.entity] %}
+    {% set ns.items = ns.items + [dict(entity=match.entity, rank=match.rank, ts=match.ts, league=item.get('league'))] %}
+  {% endif %}
+{% endfor %}

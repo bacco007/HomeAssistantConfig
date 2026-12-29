@@ -1,0 +1,39 @@
+---
+title: Health
+path: health
+icon: mdi:heart-pulse
+type: panel
+cards:
+- type: custom:tbsh-display-panel
+  panel: health
+  base_path: /tbsh-display
+  location: Tamworth
+  allow_rotation: true
+  rotate_seconds: 45
+  display_settings: !include /config/ui/dashboards/display/common/display_settings.yaml
+  notifications: !include /config/ui/dashboards/display/common/notifications.yaml
+  # Uses daily long-term Recorder means (30 days, 90 for weight), not raw history.
+  history: true
+  entities:
+    withings: sensor.withings_sleep_score
+    recovery: sensor.whoop_thomas_recovery_score
+    sleep_performance: sensor.whoop_thomas_sleep_performance
+    strain: sensor.whoop_thomas_day_strain
+    hrv: sensor.whoop_thomas_hrv
+    rhr: sensor.whoop_thomas_resting_heart_rate
+    steps: sensor.steps_thomas
+    exercise: sensor.exercise_time_thomas
+    stand: sensor.stand_time_thomas
+    distance: sensor.distance_thomas
+    flights: sensor.flights_climbed_thomas
+    sleep_duration: sensor.sleep_duration_thomas
+    deep: sensor.withings_deep_sleep
+    rem: sensor.withings_rem_sleep
+    light: sensor.withings_light_sleep
+    respiratory: sensor.whoop_thomas_sleep_respiratory_rate
+    whoop_deep: sensor.whoop_thomas_sleep_sws_time
+    whoop_light: sensor.whoop_thomas_sleep_light_sleep_time
+    whoop_rem: sensor.whoop_thomas_sleep_rem_sleep_time
+    whoop_awake: sensor.whoop_thomas_sleep_time_awake
+    withings_awake: sensor.withings_wakeup_time
+    weight: sensor.body_mass_thomas

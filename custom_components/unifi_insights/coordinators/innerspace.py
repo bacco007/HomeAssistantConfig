@@ -27,11 +27,15 @@ from custom_components.unifi_insights.probe import describe_error
 from .base import UnifiInsightsBaseCoordinator
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
     from unifi_official_api.innerspace import UniFiInnerSpaceClient
     from unifi_official_api.network import UniFiNetworkClient
     from unifi_official_api.protect import UniFiProtectClient
+
+    from custom_components.unifi_insights.probe import InnerSpaceProbePayload
 
     from .device import UnifiInsightsDeviceCoordinator
     from .protect import UnifiInsightsProtectCoordinator
@@ -63,6 +67,7 @@ class UnifiInsightsInnerSpaceCoordinator(UnifiInsightsBaseCoordinator):
         *,
         device_coordinator: UnifiInsightsDeviceCoordinator | None = None,
         protect_coordinator: UnifiInsightsProtectCoordinator | None = None,
+        initial_payload: InnerSpaceProbePayload | None = None,
     ) -> None:
         """Initialize the InnerSpace coordinator."""
         super().__init__(
@@ -77,6 +82,7 @@ class UnifiInsightsInnerSpaceCoordinator(UnifiInsightsBaseCoordinator):
         self.innerspace_client = innerspace_client
         self._device_coordinator = device_coordinator
         self._protect_coordinator = protect_coordinator
+        self._initial_payload: InnerSpaceProbePayload | None = initial_payload
         # Floor plans that currently have a device (those with an image_url),
         # for stale device cleanup.
         self._previous_floor_plan_ids: set[str] = set()
@@ -119,21 +125,62 @@ class UnifiInsightsInnerSpaceCoordinator(UnifiInsightsBaseCoordinator):
         """Fetch InnerSpace floor plans, placed devices, and inventory."""
         try:
             _LOGGER.debug("InnerSpace coordinator: Fetching InnerSpace data")
-            results = await asyncio.gather(
-                self.innerspace_client.get_project(),
-                self.innerspace_client.list_floor_plans(),
-                self.innerspace_client.list_access_points(),
-                self.innerspace_client.list_switches(),
-                self.innerspace_client.list_inventory(),
-                return_exceptions=True,
+            seed, self._initial_payload = self._initial_payload, None
+            endpoints: tuple[tuple[str, Any, Callable[[], Awaitable[Any]]], ...] = (
+                (
+                    "project",
+                    seed.project if seed is not None else None,
+                    self.innerspace_client.get_project,
+                ),
+                (
+                    "floor_plans",
+                    seed.floor_plans if seed is not None else None,
+                    self.innerspace_client.list_floor_plans,
+                ),
+                (
+                    "access_points",
+                    seed.access_points if seed is not None else None,
+                    self.innerspace_client.list_access_points,
+                ),
+                (
+                    "switches",
+                    seed.switches if seed is not None else None,
+                    self.innerspace_client.list_switches,
+                ),
+                (
+                    "inventory",
+                    seed.inventory if seed is not None else None,
+                    self.innerspace_client.list_inventory,
+                ),
             )
+            pending_names: list[str] = []
+            pending_coros: list[Awaitable[Any]] = []
+            resolved: dict[str, Any] = {}
+            for endpoint_name, seeded, fetcher in endpoints:
+                if seeded is not None:
+                    resolved[endpoint_name] = seeded
+                else:
+                    pending_names.append(endpoint_name)
+                    pending_coros.append(fetcher())
+
+            if pending_coros:
+                fetched = await asyncio.gather(*pending_coros, return_exceptions=True)
+                for outcome in fetched:
+                    if isinstance(outcome, BaseException) and not isinstance(
+                        outcome, Exception
+                    ):
+                        raise outcome
+                resolved.update(zip(pending_names, fetched, strict=True))
+
             # Settle all requests before recording a failure so a late sibling
             # cannot overwrite the evidence from a later refresh.
-            project = self._checked_result("project", results[0])
-            floor_plans = self._checked_result("floor_plans", results[1])
-            access_points = self._checked_result("access_points", results[2])
-            switches = self._checked_result("switches", results[3])
-            inventory = self._checked_result("inventory", results[4])
+            project = self._checked_result("project", resolved["project"])
+            floor_plans = self._checked_result("floor_plans", resolved["floor_plans"])
+            access_points = self._checked_result(
+                "access_points", resolved["access_points"]
+            )
+            switches = self._checked_result("switches", resolved["switches"])
+            inventory = self._checked_result("inventory", resolved["inventory"])
 
             network_devices = (
                 self._device_coordinator.data.get("devices", {})

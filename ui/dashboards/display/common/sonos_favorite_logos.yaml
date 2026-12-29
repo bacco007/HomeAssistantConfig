@@ -1,0 +1,43 @@
+---
+# Station labels are matched to sensor.sonos_favorites.items (case insensitive).
+# Images are existing local assets, not bundled.
+ABC New England North West: /local/radioicons/abc_new_england_north_west.png
+ABC News: /local/radioicons/abc_news.png
+ABC Radio National (Sydney, NSW): /local/radioicons/abc_radio_national_sydney_nsw.png
+ABC Radio Sydney: /local/radioicons/abc_radio_sydney.png
+ABC Sport: /local/radioicons/abc_sport.png
+Double J Sydney: /local/radioicons/double_j_sydney_nsw.png
+GOLD 104.3: /local/radioicons/gold_104_3.png
+MSNBC: /local/radioicons/msnbc.png
+Nova 90s: /local/radioicons/nova_90s.png
+Nova 96.9: /local/radioicons/nova_96_9.png
+Nova Nation: /local/radioicons/nova_nation.png
+Nova Throwbacks: /local/radioicons/nova_throwbacks.png
+Playlists: /local/radioicons/playlists.png
+Radio Hauraki 99.0 (Rock Music): /local/radioicons/radio_hauraki_99_0_rock_music.png
+Radio X: /local/radioicons/radio_x.png
+Radio X 00s: /local/radioicons/radio_x_00s.png
+Radio X 90s: /local/radioicons/radio_x_90s.png
+Radio X Chilled: /local/radioicons/radio_x_chilled.png
+Radio X Classic Rock: /local/radioicons/radio_x_classic_rock.png
+Sky News Radio: /local/radioicons/sky_news_radio.png
+Sky Sports Radio: /local/radioicons/sky_sports_radio.png
+Tamworth's 88.9FM: /local/radioicons/tamworth_s_88_9fm.png
+triple j (New South Wales): /local/radioicons/triple_j_new_south_wales.png
+Triple J Hottest: /local/radioicons/triple_j_hottest.png
+Triple M 104.9 Sydney: /local/radioicons/triple_m_104_9_sydney.png
+Triple M 105.1 Melbourne: /local/radioicons/triple_m_105_1_melbourne.png
+Triple M 80s (Sydney): /local/radioicons/triple_m_80s_sydney.png
+Triple M 90s (Sydney): /local/radioicons/triple_m_90s_sydney.png
+Triple M Classic Rock Digital (Sydney): /local/radioicons/triple_m_classic_rock_digital_sydney.png
+Triple M Hard n Heavy (Sydney): /local/radioicons/triple_m_hard_n_heavy_sydney.png
+TripleM 2000s: /local/radioicons/triplem_2000s.png
+TripleM Greatest Hits Digital: /local/radioicons/triplem_greatest_hits_digital.png
+TripleM Soft Rock Digital: /local/radioicons/triplem_soft_rock_digital.png
+Virgin Radio Anthems UK: /local/radioicons/virgin_radio_anthems_uk.png
+Virgin Radio Britpop UK: /local/radioicons/virgin_radio_britpop_uk.png
+Virgin Radio Chilled UK: /local/radioicons/virgin_radio_chilled_uk.png
+Virgin Radio Groove UK: /local/radioicons/virgin_radio_groove_uk.png
+Virgin Radio UK: /local/radioicons/virgin_radio_uk.png
+"92.9": /local/radioicons/929.png
+TMFM 95.5: /local/radioicons/tmfm955.png

@@ -3,12 +3,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import logging
 import math
 import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass
 from functools import partial
 from http import HTTPStatus
@@ -50,6 +52,7 @@ __all__ = [
     "async_fetch_site_vpns",
     "async_fetch_site_wan_configs",
     "async_fetch_site_wifi_and_links",
+    "async_gather_reads",
     "async_update_site_internet_activity",
     "client_links",
     "enrich_wifi",
@@ -63,6 +66,18 @@ __all__ = [
     "verified_legacy_site_name",
     "wifi_qr_payload",
 ]
+
+
+async def async_gather_reads(*reads: Awaitable[Any]) -> list[Any]:
+    """Drain every sibling and propagate one error, preferring reauthentication."""
+    results = await asyncio.gather(*reads, return_exceptions=True)
+    for result in results:
+        if isinstance(result, UniFiAuthenticationError):
+            raise result
+    for result in results:
+        if isinstance(result, BaseException):
+            raise result
+    return results
 
 
 def map_legacy_site_names(
@@ -236,8 +251,31 @@ async def async_fetch_site_wifi_and_links(
     failed_sections: set[tuple[str, str]],
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Fetch WiFi networks, client links, and legacy WiFi enrichment for one site."""
-    wifi_models = await coordinator._fetch_optional_section(
-        "wifi", site_id, partial(coordinator.network_client.wifi.get_all, site_id)
+
+    async def legacy_read(
+        fetch: Callable[[str], Awaitable[list[Any]]], description: str
+    ) -> list[Any] | None:
+        if not legacy_name:
+            return None
+        try:
+            async with coordinator.network_read_semaphore:
+                return await fetch(legacy_name)
+        except Exception as err:
+            _LOGGER.debug(
+                "Config coordinator: Unable to fetch %s for site %s: %s",
+                description,
+                site_id,
+                err,
+            )
+            return None
+
+    client = coordinator.network_client
+    wifi_models, active_clients, legacy_configs = await async_gather_reads(
+        coordinator._fetch_optional_section(
+            "wifi", site_id, partial(client.wifi.get_all, site_id)
+        ),
+        legacy_read(client.clients.get_active_legacy, "active clients"),
+        legacy_read(client.wifi.get_legacy_configs, "legacy WiFi configs"),
     )
     wifi_dict: dict[str, Any] = {}
     for wifi_model in wifi_models or []:
@@ -246,28 +284,17 @@ async def async_fetch_site_wifi_and_links(
         if wifi_id:
             wifi_dict[wifi_id] = wifi
 
-    active_clients: list[Any] | None = None
-    if legacy_name:
-        try:
-            active_clients = await coordinator.network_client.clients.get_active_legacy(
-                legacy_name
-            )
-        except Exception as err:
-            _LOGGER.debug(
-                "Config coordinator: Unable to fetch active clients for site %s: %s",
-                site_id,
-                err,
-            )
     site_links = (
         coordinator._client_links(active_clients)
         if active_clients is not None
         else coordinator.data["client_links"].get(site_id, {})
     )
-    if wifi_models is not None and legacy_name and active_clients is not None:
+    if (
+        wifi_models is not None
+        and active_clients is not None
+        and legacy_configs is not None
+    ):
         try:
-            legacy_configs = await coordinator.network_client.wifi.get_legacy_configs(
-                legacy_name
-            )
             coordinator._enrich_wifi(wifi_dict, legacy_configs, active_clients)
         except Exception as err:
             _LOGGER.debug(
@@ -311,12 +338,15 @@ async def async_fetch_site_vouchers(
     coordinator: Any,
     site_id: str,
     failed_sections: set[tuple[str, str]],
+    *,
+    voucher_seq: int,
 ) -> dict[str, Any]:
     """Fetch the voucher inventory of one site, keyed by voucher id."""
     models = await coordinator._fetch_optional_section(
         "vouchers",
         site_id,
         partial(coordinator.network_client.vouchers.get_all_pages, site_id),
+        voucher_seq=voucher_seq,
     )
     if models is None:
         failed_sections.add(("vouchers", site_id))
@@ -419,6 +449,7 @@ async def async_fetch_site_routes(
     legacy_name: str | None,
     *,
     outcomes: dict[tuple[str, str], str] | None = None,
+    semaphore: asyncio.Semaphore | None = None,
 ) -> dict[str, Any]:
     """
     Fetch policy-based routes (traffic routes) for a site.
@@ -434,7 +465,8 @@ async def async_fetch_site_routes(
             site_id,
             legacy_name,
         )
-        route_models = await network_client.routes.list_routes(legacy_name)
+        async with semaphore or nullcontext():
+            route_models = await network_client.routes.list_routes(legacy_name)
         routes_dict: dict[str, Any] = {}
         for route_model in route_models:
             route = model_to_dict(route_model)
@@ -468,6 +500,8 @@ async def async_fetch_site_vpn_clients(
     model_to_dict: Callable[[Any], dict[str, Any]],
     site_id: str,
     legacy_name: str | None,
+    *,
+    semaphore: asyncio.Semaphore | None = None,
 ) -> dict[str, Any]:
     """Fetch VPN clients via the classic networkconf endpoint for a site."""
     if not legacy_name:
@@ -478,9 +512,10 @@ async def async_fetch_site_vpn_clients(
             site_id,
             legacy_name,
         )
-        vpn_client_models = await network_client.vpn_clients.list_vpn_clients(
-            legacy_name
-        )
+        async with semaphore or nullcontext():
+            vpn_client_models = await network_client.vpn_clients.list_vpn_clients(
+                legacy_name
+            )
         vpn_clients_dict: dict[str, Any] = {}
         for vpn_client_model in vpn_client_models:
             vpn_client = model_to_dict(vpn_client_model)
@@ -511,12 +546,14 @@ async def async_fetch_site_vpns(
     *,
     legacy_mapping_failed: bool,
     prior_site_vpns: dict[str, Any],
+    semaphore: asyncio.Semaphore | None = None,
 ) -> dict[str, Any]:
     """Fetch site-to-site VPN tunnels for a site."""
     if legacy_name:
         try:
             vpn_endpoint = network_client.vpn_clients
-            tunnels = await vpn_endpoint.list_site_to_site_vpns(legacy_name)
+            async with semaphore or nullcontext():
+                tunnels = await vpn_endpoint.list_site_to_site_vpns(legacy_name)
         except UniFiAuthenticationError:
             raise
         except Exception as err:
@@ -540,6 +577,7 @@ async def async_fetch_site_wan_configs(
     *,
     prior: dict[str, Any],
     legacy_mapping_failed: bool = False,
+    semaphore: asyncio.Semaphore | None = None,
 ) -> dict[str, Any]:
     """
     Fetch a site's allowlisted WAN load-balancing configs by config ID (#607).
@@ -553,7 +591,8 @@ async def async_fetch_site_wan_configs(
     if not legacy_name:
         return prior if legacy_mapping_failed else {}
     try:
-        configs = await network_client.networks.get_legacy_wan_configs(legacy_name)
+        async with semaphore or nullcontext():
+            configs = await network_client.networks.get_legacy_wan_configs(legacy_name)
     except UniFiAuthenticationError as err:
         if err.status_code != HTTPStatus.FORBIDDEN:
             raise
@@ -735,7 +774,9 @@ async def async_fetch_site_internet_activity(
     unsupported_count = 0
     unrecognised_shape = False
 
-    for interval_name, start_ms in intervals:
+    async def fetch_interval(
+        interval_name: str, start_ms: int
+    ) -> tuple[Any, str | None]:
         outcomes: dict[tuple[str, str], str] = {}
         # ``fetch_optional_section`` classifies every failure except a 401,
         # which it re-raises so the coordinator can trigger reauth.
@@ -752,10 +793,13 @@ async def async_fetch_site_internet_activity(
             outcomes=outcomes,
         )
 
-        if (
-            outcomes.get(("internet_activity", site_id)) == SECTION_OUTCOME_FAILED
-            or res is None
-        ):
+        return res, outcomes.get(("internet_activity", site_id))
+
+    reports = await async_gather_reads(
+        *(fetch_interval(name, start) for name, start in intervals)
+    )
+    for (interval_name, _), (res, outcome) in zip(intervals, reports, strict=True):
+        if outcome == SECTION_OUTCOME_FAILED or res is None:
             counts[interval_name] = {"received": 0, "usable": 0, "skipped": 0}
             return InternetActivityFetchResult(
                 data=None,
@@ -773,7 +817,7 @@ async def async_fetch_site_internet_activity(
                 },
             )
 
-        if outcomes.get(("internet_activity", site_id)) == SECTION_OUTCOME_UNSUPPORTED:
+        if outcome == SECTION_OUTCOME_UNSUPPORTED:
             unsupported_count += 1
             counts[interval_name] = {"received": 0, "usable": 0, "skipped": 0}
             raw_buckets[interval_name] = []
@@ -1019,19 +1063,19 @@ async def async_fetch_site_modern_internet_activity(
 
     stats_ep = network_client.stats
 
-    for period in periods:
+    async def fetch_period(
+        period: Literal["DAY", "WEEK", "MONTH"],
+    ) -> tuple[Any, str | None, bool]:
         outcomes: dict[tuple[str, str], str] = {}
         is_403 = False
 
-        async def _call_series(
-            p: Literal["DAY", "WEEK", "MONTH"] = period,
-        ) -> list[StatsSeries]:
+        async def _call_series() -> list[StatsSeries]:
             nonlocal is_403
             try:
                 return await stats_ep.get_recent_series(
                     schema="wanBySite",
                     site_id=stats_site_id,
-                    period=p,
+                    period=period,
                     end_ms=now_ms,
                     values=("rxBytes", "txBytes"),
                 )
@@ -1055,6 +1099,10 @@ async def async_fetch_site_modern_internet_activity(
             outcomes=outcomes,
         )
 
+        return res, outcomes.get(("internet_activity", site_id)), is_403
+
+    reports = await async_gather_reads(*(fetch_period(period) for period in periods))
+    for period, (res, outcome, is_403) in zip(periods, reports, strict=True):
         if is_403:
             counts[period] = {"received": 0, "usable": 0, "skipped": 0}
             return InternetActivityFetchResult(
@@ -1066,17 +1114,14 @@ async def async_fetch_site_modern_internet_activity(
                 },
             )
 
-        if (
-            outcomes.get(("internet_activity", site_id)) == SECTION_OUTCOME_FAILED
-            or res is None
-        ):
+        if outcome == SECTION_OUTCOME_FAILED or res is None:
             counts[period] = {"received": 0, "usable": 0, "skipped": 0}
             return InternetActivityFetchResult(
                 data=None,
                 status={"source": "modern", "reason": "failed", "counts": counts},
             )
 
-        if outcomes.get(("internet_activity", site_id)) == SECTION_OUTCOME_UNSUPPORTED:
+        if outcome == SECTION_OUTCOME_UNSUPPORTED:
             unsupported_count += 1
             counts[period] = {"received": 0, "usable": 0, "skipped": 0}
             series_by_period[period] = []

@@ -1,1 +1,1 @@
-import"./chunks/internet-activity-card-B6lTGzX5.js";
+import"./chunks/internet-activity-card-CBH_3aIT.js";

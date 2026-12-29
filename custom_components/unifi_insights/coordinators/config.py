@@ -9,9 +9,11 @@ import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, replace
+from copy import deepcopy
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from http import HTTPStatus
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Final
 
 from homeassistant.exceptions import HomeAssistantError
@@ -67,6 +69,7 @@ from .config_sections import (
     async_fetch_site_vpns,
     async_fetch_site_wan_configs,
     async_fetch_site_wifi_and_links,
+    async_gather_reads,
     async_update_site_internet_activity,
     client_links,
     enrich_wifi,
@@ -79,10 +82,12 @@ from .config_sections import (
 from .rule_audit import RuleAuditTracker
 
 __all__ = [
+    "DEFAULT_NETWORK_READ_CONCURRENCY",
     "WINDOW_1D_MS",
     "WINDOW_1H_MS",
     "WINDOW_1M_MS",
     "WINDOW_1W_MS",
+    "StartupSiteView",
     "UnifiInsightsConfigCoordinator",
     "aggregate_internet_activity_windows",
 ]
@@ -98,6 +103,9 @@ if TYPE_CHECKING:
     from unifi_official_api.protect import UniFiProtectClient
 
 _LOGGER = logging.getLogger(__name__)
+
+# Shared by the Network readers for one config entry, never by nested gathers.
+DEFAULT_NETWORK_READ_CONCURRENCY: Final = 16
 
 # Rule sections fetched through async_fetch_site_rule_section, in fetch order.
 _RULE_SECTIONS: tuple[str, ...] = (
@@ -131,6 +139,31 @@ CONFIG_SECTION_STALE_ISSUE_PREFIX: Final = "config_section_stale_"
 _FORCE_SECTION_RETRY: ContextVar[bool] = ContextVar(
     "unifi_insights_force_section_retry", default=False
 )
+
+
+@dataclass(frozen=True, slots=True)
+class StartupSiteView:
+    """Selected sites and last-good names for startup only, detached from data."""
+
+    sites: Mapping[str, Mapping[str, Any]]
+    legacy_site_names: Mapping[str, str]
+
+
+@dataclass(slots=True)
+class _SectionState:
+    """Failure and audit results owned by a single section task."""
+
+    failed: set[tuple[str, str]] = field(default_factory=set)
+    outcomes: dict[tuple[str, str], str] = field(default_factory=dict)
+
+
+@dataclass(slots=True)
+class _SiteRefresh:
+    """One site's collected sections, ready to merge in selected-site order."""
+
+    sections: dict[str, dict[str, Any]]
+    voucher_seq: int
+    state: _SectionState
 
 
 @dataclass(slots=True)
@@ -202,6 +235,7 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
         network_available: bool = True,
         innerspace_available: bool = False,
         initial_sites: list[Site] | None = None,
+        network_semaphore: asyncio.Semaphore | None = None,
     ) -> None:
         """Initialize the config coordinator."""
         super().__init__(
@@ -214,6 +248,10 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
         )
         self._network_available = network_available
         self._initial_sites = initial_sites
+        self._network_read_semaphore = network_semaphore or asyncio.Semaphore(
+            DEFAULT_NETWORK_READ_CONCURRENCY
+        )
+        self._startup_site_handoff: asyncio.Future[StartupSiteView] | None = None
         self._network_confirmed = initial_sites is not None
         self._sites_unauthorized_seen = False
         self._innerspace_available = innerspace_available
@@ -265,6 +303,37 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
         # One on-demand legacy site lookup at a time, at most once a cooldown.
         self._legacy_remap_lock = asyncio.Lock()
         self._legacy_remap_at: float | None = None
+
+    @property
+    def network_read_semaphore(self) -> asyncio.Semaphore:
+        """Return this entry's shared budget for individual Network reads."""
+        return self._network_read_semaphore
+
+    def arm_startup_site_handoff(self) -> asyncio.Future[StartupSiteView]:
+        """Request the next refresh's private view, cancelled on early failure."""
+        if self._startup_site_handoff is None or self._startup_site_handoff.done():
+            self._startup_site_handoff = asyncio.get_running_loop().create_future()
+        return self._startup_site_handoff
+
+    @staticmethod
+    def _resolve_startup_sites(
+        handoff: asyncio.Future[StartupSiteView] | None,
+        sites: dict[str, dict[str, Any]],
+        names: dict[str, str],
+    ) -> None:
+        """Expose detached copies without publishing an incomplete snapshot."""
+        if handoff is not None and not handoff.done():
+            handoff.set_result(
+                StartupSiteView(
+                    MappingProxyType(
+                        {
+                            key: MappingProxyType(deepcopy(site))
+                            for key, site in sites.items()
+                        }
+                    ),
+                    MappingProxyType(dict(names)),
+                )
+            )
 
     def _section_available(self, section: str, site_id: str) -> bool:
         """Return True if the last refresh fetched the given section for a site."""
@@ -373,6 +442,7 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
         fetch: Callable[[], Awaitable[list[Any]]],
         *,
         outcomes: dict[tuple[str, str], str] | None = None,
+        voucher_seq: int | None = None,
     ) -> list[Any] | None:
         """
         Fetch an optional per-site section (WiFi, firewall, or site reports).
@@ -381,6 +451,15 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
         ``unsupported`` or ``failed``) under ``(section, site_id)``. The return
         value alone cannot tell an empty list from an unsupported endpoint.
         """
+
+        def track_failure() -> bool:
+            # After the await an overlapping targeted refresh may already have
+            # committed a newer inventory. Its retry state belongs to it too.
+            return section != "internet_activity" and (
+                voucher_seq is None
+                or voucher_seq >= self._voucher_site_committed_seq.get(site_id, 0)
+            )
+
         if outcomes is None:
             outcomes = {}
         key = (section, site_id)
@@ -405,14 +484,15 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
             outcomes[key] = SECTION_OUTCOME_FAILED
             return None
         try:
-            result = await fetch()
+            async with self.network_read_semaphore:
+                result = await fetch()
         except UniFiAuthenticationError as err:
             if not self._is_unsupported_response(err):
                 raise
             unsupported: Exception = err
         except Exception as err:
             if not self._is_unsupported_response(err):
-                if section != "internet_activity":
+                if track_failure():
                     prev = self._section_failures.get(key)
                     consecutive = (
                         (prev.consecutive_failures + 1) if prev is not None else 1
@@ -474,11 +554,11 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
                 return None
             unsupported = err
         else:
-            if section != "internet_activity":
+            if track_failure():
                 self._section_failures.pop(key, None)
             outcomes[key] = SECTION_OUTCOME_OK
             return result
-        if section != "internet_activity":
+        if track_failure():
             self._section_failures.pop(key, None)
         _LOGGER.debug(
             "Config coordinator: %s not available for site %s: %s",
@@ -515,7 +595,8 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
             return self._stats_source, None
 
         try:
-            source_obj = await self.network_client.stats.get_source()
+            async with self.network_read_semaphore:
+                source_obj = await self.network_client.stats.get_source()
             source = source_obj.root
             self._stats_source = source
             self._stats_source_expires_at = now + STATS_SOURCE_TTL
@@ -606,7 +687,8 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
         previous_unauthorized = self._sites_unauthorized_seen
         self._sites_unauthorized_seen = False
         try:
-            sites = await self.network_client.sites.get_all()
+            async with self.network_read_semaphore:
+                sites = await self.network_client.sites.get_all()
         except (UniFiAuthenticationError, UniFiResponseError) as err:
             if (
                 other_app_available
@@ -639,11 +721,195 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
         self._network_confirmed = True
         return sites
 
+    async def _async_prepare_legacy_sites(
+        self,
+        sites: dict[str, dict[str, Any]],
+        all_sites: dict[str, dict[str, Any]],
+    ) -> tuple[dict[str, str], dict[str, str], bool]:
+        """Resolve current classic names and retain only usable stats identities."""
+        try:
+            async with self.network_read_semaphore:
+                legacy_sites = await self.network_client.sites.get_legacy_all()
+            legacy_site_names = self._map_legacy_site_names(sites, legacy_sites)
+            stats_site_ids = map_legacy_stats_site_ids(all_sites, legacy_sites)
+        except Exception as err:
+            # Keep last-good stats IDs only for sites the console still has.
+            stats_site_ids = {
+                site_id: sid
+                for site_id, sid in self._stats_site_ids.items()
+                if site_id in all_sites
+            }
+            _LOGGER.debug(
+                "Config coordinator: Unable to fetch legacy site mapping: %s", err
+            )
+            return {}, stats_site_ids, True
+        return legacy_site_names, stats_site_ids, False
+
+    def _next_voucher_request_seq(self, site_id: str) -> int:
+        """Order full and targeted inventory reads before dispatch."""
+        seq = self._voucher_site_request_seq.get(site_id, 0) + 1
+        self._voucher_site_request_seq[site_id] = seq
+        return seq
+
+    async def _async_collect_site(
+        self,
+        site_id: str,
+        site: dict[str, Any],
+        *,
+        legacy_name: str | None,
+        legacy_mapping_failed: bool,
+        stats_source: str | None,
+        stats_site_id: str | None,
+        detection_error: str | None,
+        now_ms: int,
+    ) -> _SiteRefresh:
+        """Gather independent sections without sharing mutable outcome maps."""
+        states = {
+            key: _SectionState()
+            for key in (
+                "wifi",
+                "firewall_rules",
+                "vouchers",
+                "internet_activity",
+                "policy_based_routes",
+                *_RULE_SECTIONS,
+            )
+        }
+        activity: dict[str, dict[str, dict[str, int]]] = {}
+        statuses: dict[str, dict[str, Any]] = {}
+
+        async def collect_activity() -> None:
+            prior = self.data.get("internet_activity", {}).get(site_id)
+            failed = states["internet_activity"].failed
+            if detection_error is not None:
+                statuses[site_id] = {
+                    "source": stats_source.lower() if stats_source else "unknown",
+                    "reason": detection_error,
+                    "counts": {},
+                }
+                failed.add(("internet_activity", site_id))
+                if isinstance(prior, dict) and prior:
+                    activity[site_id] = prior
+                return
+            await async_update_site_internet_activity(
+                self._fetch_site_internet_activity,
+                site_id=site_id,
+                site_data=site,
+                legacy_name=legacy_name,
+                now_ms=now_ms,
+                prior_activity=prior,
+                internet_activity_by_site=activity,
+                failed_sections=failed,
+                internet_activity_status=statuses,
+                stats_site_id=stats_site_id,
+                source=stats_source.lower() if stats_source else "legacy",
+            )
+
+        client = self.network_client
+        sem = self.network_read_semaphore
+        rule_site_name = verified_legacy_site_name(site)
+        rule_fetchers: tuple[Callable[[str], Awaitable[list[Any]]], ...] = (
+            client.port_forwards.list_port_forwards,
+            client.traffic_rules.list_traffic_rules,
+            client.nat_rules.list_nat_rules,
+            client.static_routes.list_static_routes,
+        )
+        voucher_seq = self._next_voucher_request_seq(site_id)
+        (
+            (wifi, links),
+            firewall,
+            vouchers,
+            _,
+            routes,
+            vpn_clients,
+            vpns,
+            wan,
+            *rules,
+        ) = await async_gather_reads(
+            async_fetch_site_wifi_and_links(
+                self, site_id, legacy_name, states["wifi"].failed
+            ),
+            async_fetch_site_firewall(
+                self,
+                site_id,
+                states["firewall_rules"].failed,
+                outcomes=states["firewall_rules"].outcomes,
+            ),
+            async_fetch_site_vouchers(
+                self, site_id, states["vouchers"].failed, voucher_seq=voucher_seq
+            ),
+            collect_activity(),
+            async_fetch_site_routes(
+                client,
+                self._model_to_dict,
+                site_id,
+                legacy_name,
+                outcomes=states["policy_based_routes"].outcomes,
+                semaphore=sem,
+            ),
+            async_fetch_site_vpn_clients(
+                client,
+                self._model_to_dict,
+                site_id,
+                legacy_name,
+                semaphore=sem,
+            ),
+            async_fetch_site_vpns(
+                client,
+                site_id,
+                legacy_name,
+                legacy_mapping_failed=legacy_mapping_failed,
+                prior_site_vpns=self.data.get("site_vpns", {}).get(site_id, {}),
+                semaphore=sem,
+            ),
+            async_fetch_site_wan_configs(
+                client,
+                self._model_to_dict,
+                site_id,
+                legacy_name,
+                prior=self.data.get("wan_configs", {}).get(site_id, {}),
+                legacy_mapping_failed=legacy_mapping_failed,
+                semaphore=sem,
+            ),
+            *(
+                async_fetch_site_rule_section(
+                    self,
+                    section,
+                    site_id,
+                    rule_site_name,
+                    fetch,
+                    failed_sections=states[section].failed,
+                    outcomes=states[section].outcomes,
+                )
+                for section, fetch in zip(_RULE_SECTIONS, rule_fetchers, strict=True)
+            ),
+        )
+        merged = _SectionState()
+        for state in states.values():
+            merged.failed.update(state.failed)
+            merged.outcomes.update(state.outcomes)
+        sections = {
+            "wifi": wifi,
+            "client_links": links,
+            "firewall_rules": firewall,
+            "vouchers": vouchers,
+            "internet_activity_status": statuses[site_id],
+            "policy_based_routes": routes,
+            "vpn_clients": vpn_clients,
+            "site_vpns": vpns,
+            "wan_configs": wan,
+            **dict(zip(_RULE_SECTIONS, rules, strict=True)),
+        }
+        if site_id in activity:
+            sections["internet_activity"] = activity[site_id]
+        return _SiteRefresh(sections, voucher_seq, merged)
+
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch configuration data from API."""
         force_retry = _FORCE_SECTION_RETRY.get() or self._pending_forced_retry
         self._pending_forced_retry = False
         token = _FORCE_SECTION_RETRY.set(force_retry)
+        handoff, self._startup_site_handoff = self._startup_site_handoff, None
         try:
             sites_models = await self._async_fetch_sites()
             site_list = [self._model_to_dict(s) for s in sites_models]
@@ -659,6 +925,7 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
             sites = self._filter_selected_sites(all_sites)
 
             if not sites:
+                self._resolve_startup_sites(handoff, sites, {})
                 self._internet_activity_no_data_sites.clear()
                 self._stats_site_ids = {}
                 self._failed_sections.clear()
@@ -698,34 +965,12 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
             # published sections on by reference, so a rebuild during this
             # refresh keeps seeing the previous, consistent set.
             (
-                stats_source,
-                detection_error,
-            ) = await self._async_detect_internet_activity_source()
-
-            legacy_site_names: dict[str, str] = {}
-            stats_site_ids: dict[str, str] = {}
-            legacy_mapping_failed = False
-            try:
-                legacy_sites = await self.network_client.sites.get_legacy_all()
-                legacy_site_names = self._map_legacy_site_names(sites, legacy_sites)
-                stats_site_ids = map_legacy_stats_site_ids(all_sites, legacy_sites)
-                self._stats_site_ids = stats_site_ids
-            except Exception as err:
-                legacy_mapping_failed = True
-                # Keep last-good stats IDs only for sites the console still has.
-                self._stats_site_ids = {
-                    site_id: sid
-                    for site_id, sid in self._stats_site_ids.items()
-                    if site_id in all_sites
-                }
-                stats_site_ids = {
-                    site_id: sid
-                    for site_id, sid in self._stats_site_ids.items()
-                    if site_id in sites
-                }
-                _LOGGER.debug(
-                    "Config coordinator: Unable to fetch legacy site mapping: %s", err
-                )
+                (stats_source, detection_error),
+                (legacy_site_names, stats_site_ids, legacy_mapping_failed),
+            ) = await async_gather_reads(
+                self._async_detect_internet_activity_source(),
+                self._async_prepare_legacy_sites(sites, all_sites),
+            )
             # The section fetches below use only this cycle's mapping (empty
             # after a failed lookup); the published mapping keeps the last
             # good names of the still-selected sites for command owners and
@@ -740,137 +985,49 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
                 else dict(legacy_site_names)
             )
 
-            wifi_by_site: dict[str, dict[str, Any]] = {}
-            firewall_by_site: dict[str, dict[str, Any]] = {}
-            vouchers_by_site: dict[str, tuple[int, dict[str, Any]]] = {}
-            internet_activity_by_site: dict[str, dict[str, dict[str, int]]] = {}
-            internet_activity_status: dict[str, dict[str, Any]] = {}
+            self._resolve_startup_sites(
+                handoff,
+                sites,
+                published_legacy_site_names,
+            )
+
+            now_ms = int(datetime.now(tz=UTC).timestamp() * 1000)
+            results: list[_SiteRefresh] = await async_gather_reads(
+                *(
+                    self._async_collect_site(
+                        site_id,
+                        site,
+                        legacy_name=legacy_site_names.get(site_id),
+                        legacy_mapping_failed=legacy_mapping_failed,
+                        stats_source=stats_source,
+                        stats_site_id=stats_site_ids.get(site_id),
+                        detection_error=detection_error,
+                        now_ms=now_ms,
+                    )
+                    for site_id, site in sites.items()
+                )
+            )
+            sections: dict[str, dict[str, Any]] = {"internet_activity": {}}
             failed_sections: set[tuple[str, str]] = set()
             section_outcomes: dict[tuple[str, str], str] = {}
-            routes_by_site: dict[str, dict[str, Any]] = {}
-            vpn_clients_by_site: dict[str, dict[str, Any]] = {}
-            rule_sections_by_site: dict[str, dict[str, dict[str, Any]]] = {
-                section: {} for section in _RULE_SECTIONS
-            }
-            site_vpns_by_site: dict[str, dict[str, Any]] = {}
-            wan_configs_by_site: dict[str, dict[str, Any]] = {}
-            client_links_by_site: dict[str, dict[str, Any]] = {}
-            now_ms = int(datetime.now(tz=UTC).timestamp() * 1000)
-
-            for site_id in sites:
-                legacy_name = legacy_site_names.get(site_id)
-                (
-                    wifi_by_site[site_id],
-                    client_links_by_site[site_id],
-                ) = await async_fetch_site_wifi_and_links(
-                    self, site_id, legacy_name, failed_sections
-                )
-                firewall_by_site[site_id] = await async_fetch_site_firewall(
-                    self, site_id, failed_sections, outcomes=section_outcomes
-                )
-                v_seq = self._voucher_site_request_seq.get(site_id, 0) + 1
-                self._voucher_site_request_seq[site_id] = v_seq
-                vouchers_by_site[site_id] = (
-                    v_seq,
-                    await async_fetch_site_vouchers(self, site_id, failed_sections),
-                )
-                if detection_error is not None:
-                    internet_activity_status[site_id] = {
-                        "source": (stats_source.lower() if stats_source else "unknown"),
-                        "reason": detection_error,
-                        "counts": {},
-                    }
-                    failed_sections.add(("internet_activity", site_id))
-                    prior = self.data.get("internet_activity", {}).get(site_id)
-                    if isinstance(prior, dict) and prior:
-                        internet_activity_by_site[site_id] = prior
-                else:
-                    await async_update_site_internet_activity(
-                        self._fetch_site_internet_activity,
-                        site_id=site_id,
-                        site_data=sites.get(site_id),
-                        legacy_name=legacy_name,
-                        now_ms=now_ms,
-                        prior_activity=self.data.get("internet_activity", {}).get(
-                            site_id
-                        ),
-                        internet_activity_by_site=internet_activity_by_site,
-                        failed_sections=failed_sections,
-                        internet_activity_status=internet_activity_status,
-                        stats_site_id=stats_site_ids.get(site_id),
-                        source=stats_source.lower() if stats_source else "legacy",
-                    )
-                routes_by_site[site_id] = await async_fetch_site_routes(
-                    self.network_client,
-                    self._model_to_dict,
-                    site_id,
-                    legacy_name,
-                    outcomes=section_outcomes,
-                )
-                vpn_clients_by_site[site_id] = await async_fetch_site_vpn_clients(
-                    self.network_client, self._model_to_dict, site_id, legacy_name
-                )
-                site_vpns_by_site[site_id] = await async_fetch_site_vpns(
-                    self.network_client,
-                    site_id,
-                    legacy_name,
-                    legacy_mapping_failed=legacy_mapping_failed,
-                    prior_site_vpns=self.data.get("site_vpns", {}).get(site_id, {}),
-                )
-                wan_configs_by_site[site_id] = await async_fetch_site_wan_configs(
-                    self.network_client,
-                    self._model_to_dict,
-                    site_id,
-                    legacy_name,
-                    prior=self.data.get("wan_configs", {}).get(site_id, {}),
-                    legacy_mapping_failed=legacy_mapping_failed,
-                )
-                rule_site_name = verified_legacy_site_name(sites.get(site_id))
-                rule_fetchers: tuple[Callable[[str], Awaitable[list[Any]]], ...] = (
-                    self.network_client.port_forwards.list_port_forwards,
-                    self.network_client.traffic_rules.list_traffic_rules,
-                    self.network_client.nat_rules.list_nat_rules,
-                    self.network_client.static_routes.list_static_routes,
-                )
-                rule_results: list[
-                    dict[str, Any] | BaseException
-                ] = await asyncio.gather(
-                    *(
-                        async_fetch_site_rule_section(
-                            self,
-                            section,
-                            site_id,
-                            rule_site_name,
-                            fetch,
-                            failed_sections=failed_sections,
-                            outcomes=section_outcomes,
-                        )
-                        for section, fetch in zip(
-                            _RULE_SECTIONS, rule_fetchers, strict=True
-                        )
-                    ),
-                    return_exceptions=True,
-                )
-                for section, rule_result in zip(
-                    _RULE_SECTIONS, rule_results, strict=True
-                ):
-                    if isinstance(rule_result, BaseException):
-                        raise rule_result
-                    rule_sections_by_site[section][site_id] = rule_result
+            for site_id, result in zip(sites, results, strict=True):
+                for key, records in result.sections.items():
+                    sections.setdefault(key, {})[site_id] = records
+                failed_sections.update(result.state.failed)
+                section_outcomes.update(result.state.outcomes)
 
             # Read after the last await, so an inventory a targeted voucher
             # refresh published meanwhile is kept for its site; deselected
             # sites are dropped.
-            committed_vouchers = {
-                site_id: inventory
-                for site_id, inventory in self.data.get("vouchers", {}).items()
-                if site_id in sites
-            }
-            for site_id, (v_seq, inv) in vouchers_by_site.items():
-                if v_seq >= self._voucher_site_committed_seq.get(site_id, 0):
-                    self._voucher_site_committed_seq[site_id] = v_seq
-                    committed_vouchers[site_id] = inv
-                elif ("vouchers", site_id) in self._failed_sections:
+            committed_vouchers = sections["vouchers"]
+            for site_id, result in zip(sites, results, strict=True):
+                if result.voucher_seq >= self._voucher_site_committed_seq.get(
+                    site_id, 0
+                ):
+                    self._voucher_site_committed_seq[site_id] = result.voucher_seq
+                    continue
+                committed_vouchers[site_id] = self.data["vouchers"].get(site_id, {})
+                if ("vouchers", site_id) in self._failed_sections:
                     failed_sections.add(("vouchers", site_id))
                 else:
                     failed_sections.discard(("vouchers", site_id))
@@ -878,30 +1035,20 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
             committed: dict[str, Any] = {
                 **self.data,
                 "sites": sites,
-                "wifi": wifi_by_site,
-                "firewall_rules": firewall_by_site,
-                "vouchers": committed_vouchers,
+                **sections,
                 "latest_vouchers": refreshed_latest_vouchers(
                     self.data.get("latest_vouchers", {}),
                     committed_vouchers,
                     committed_vouchers,
                 ),
-                "internet_activity": internet_activity_by_site,
                 "internet_activity_unavailable": {
                     s for sec, s in failed_sections if sec == "internet_activity"
                 },
-                "internet_activity_status": internet_activity_status,
-                "policy_based_routes": routes_by_site,
-                "vpn_clients": vpn_clients_by_site,
-                **rule_sections_by_site,
-                "site_vpns": site_vpns_by_site,
-                "wan_configs": wan_configs_by_site,
-                "client_links": client_links_by_site,
                 "legacy_site_names": published_legacy_site_names,
                 "legacy_mapping_failed": legacy_mapping_failed,
             }
             for site_id in sites:
-                status = internet_activity_status.get(site_id, {})
+                status = sections["internet_activity_status"].get(site_id, {})
                 reason = status.get("reason")
                 if reason != "ok":
                     if site_id not in self._internet_activity_no_data_sites:
@@ -943,6 +1090,7 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
                     section,
                     site_id,
                 )
+            self._stats_site_ids = stats_site_ids
             self._failed_sections = failed_sections
             self._section_failures = {
                 key: state
@@ -969,6 +1117,10 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
         except Exception as err:
             self._handle_generic_error(err)
         finally:
+            if handoff is not None and not handoff.done():
+                # The refresh owns the error. Cancellation also works when
+                # startup abandoned the view without awaiting it.
+                handoff.cancel()
             _FORCE_SECTION_RETRY.reset(token)
 
         return self.data  # pragma: no cover
@@ -996,11 +1148,12 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
         """Re-fetch one site's voucher inventory without full config refresh."""
         if site_id not in self.data.get("sites", {}):
             return
-        v_seq = self._voucher_site_request_seq.get(site_id, 0) + 1
-        self._voucher_site_request_seq[site_id] = v_seq
+        v_seq = self._next_voucher_request_seq(site_id)
         failed: set[tuple[str, str]] = set()
         with self.section_retry_bypass():
-            inventory = await async_fetch_site_vouchers(self, site_id, failed)
+            inventory = await async_fetch_site_vouchers(
+                self, site_id, failed, voucher_seq=v_seq
+            )
         if v_seq >= self._voucher_site_committed_seq.get(site_id, 0):
             self._voucher_site_committed_seq[site_id] = v_seq
             vouchers = {**self.data.get("vouchers", {}), site_id: inventory}
@@ -1219,7 +1372,8 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
                 return
             self._legacy_remap_at = now
             try:
-                legacy_sites = await self.network_client.sites.get_legacy_all()
+                async with self.network_read_semaphore:
+                    legacy_sites = await self.network_client.sites.get_legacy_all()
             except UniFiError as err:
                 _LOGGER.debug(
                     "Config coordinator: On-demand legacy site lookup failed: %s",

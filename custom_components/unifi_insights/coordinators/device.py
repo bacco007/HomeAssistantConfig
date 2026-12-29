@@ -6,7 +6,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from contextlib import suppress
 from datetime import UTC, datetime
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple
@@ -24,7 +23,6 @@ from unifi_official_api import (
     UniFiTimeoutError,
 )
 from unifi_official_api.network.models import (
-    device_id_is_mac,
     parse_outlet_metrics,
 )
 
@@ -40,25 +38,17 @@ from custom_components.unifi_insights.const import (
     DEVICE_DETAILS_CONCURRENCY,
     DOMAIN,
     SCAN_INTERVAL_DEVICE,
-    SCAN_INTERVAL_DEVICE_DETAILS,
     SCAN_INTERVAL_DEVICE_REMOTE,
     UPLINK_SOURCE_CURRENT,
     UPLINK_SOURCE_LAST,
 )
 from custom_components.unifi_insights.data_transforms import (
-    CPU_STAT_KEYS,
-    MEMORY_STAT_KEYS,
     NETWORK_FACTS_KEY,
-    UPTIME_STAT_KEYS,
-    _has_feature,
     build_site_network_facts,
     device_facts,
     is_legacy_led_device_id,
     is_network_led_override,
     normalize_legacy_storage,
-    normalize_legacy_wan_interfaces,
-    normalize_official_ports,
-    radio_band_map,
     valid_network_led_brightness,
 )
 from custom_components.unifi_insights.data_transforms import (
@@ -70,9 +60,18 @@ from custom_components.unifi_insights.topology import (
 )
 
 from .base import CommandFailure, UnifiInsightsBaseCoordinator, async_execute_command
+from .config_sections import verified_legacy_site_name
+from .device_fetch import (
+    MAX_STATS_REUSE_POLLS,
+    LegacySiteEnricher,
+    SiteProcessResult,
+    async_fetch_device_details,
+    async_fetch_vpn_connections,
+    async_gather_settled,
+    async_process_device,
+    async_process_site,
+)
 from .device_inventory import (
-    LEGACY_UNVERIFIED,
-    LegacyMacs,
     NetworkInventoryEvidence,
     NetworkInventoryState,
     reconcile_inventory,
@@ -81,7 +80,6 @@ from .device_speedtest import DeviceSpeedtestHelper, gateway_log_label
 from .gateway_wan_poll import (
     GatewayWanFastPoller,
     merge_legacy_wan_fields,
-    record_legacy_wan_seqs,
 )
 from .polling import base_poll_interval
 
@@ -99,7 +97,7 @@ if TYPE_CHECKING:
         OfficialPortDetails,
     )
 
-    from .config import UnifiInsightsConfigCoordinator
+    from .config import StartupSiteView, UnifiInsightsConfigCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -111,25 +109,6 @@ SPEEDTEST_TIMEOUT_SECONDS: Final = 300.0
 async def _async_sleep(seconds: float) -> None:
     """Sleep for ``seconds`` (indirected for isolated speedtest watcher tests)."""
     await asyncio.sleep(seconds)
-
-
-class SiteProcessResult(NamedTuple):
-    """Result of processing a single site's devices and clients."""
-
-    devices: dict[str, dict[str, Any]]
-    stats: dict[str, dict[str, Any]]
-    clients: dict[str, dict[str, Any]]
-    source: Literal["v1", "legacy"]
-    device_macs: dict[str, str]
-    # Raw controller outlet arrays by device ID, captured before the display
-    # normalizer runs. Private poll data: never added to a device record.
-    raw_outlet_arrays: dict[str, dict[str, Any]]
-    # Access point radio settings by device ID, as published to the facade.
-    radio_details: dict[str, dict[str, Any]]
-    port_details: dict[str, OfficialPortDetails]
-    # Canonical WAN ID -> interface name (e.g. {"WAN1": "eth8"}) by device ID.
-    wan_interfaces: dict[str, dict[str, str]]
-    legacy_macs: LegacyMacs = None
 
 
 def get_device_port(
@@ -228,61 +207,6 @@ def require_power_cyclable_port(
             },
         )
     return port
-
-
-def _fill_missing_stat(
-    stats: dict[str, Any],
-    target_key: str,
-    existing_keys: tuple[str, ...],
-    value: Any,
-    caster: Callable[[Any], Any],
-) -> None:
-    """Set ``target_key`` from a legacy reading when v1 reported none."""
-    if value is None or any(stats.get(key) is not None for key in existing_keys):
-        return
-    with suppress(TypeError, ValueError):
-        stats[target_key] = caster(value)
-
-
-def _legacy_system_stats(legacy_device: dict[str, Any]) -> tuple[Any, Any, Any]:
-    """
-    Return ``(cpu, memory, uptime)`` from a legacy controller device dict.
-
-    Gateways keyed by MAC rather than a v1 UUID report CPU and memory
-    percentages under ``system-stats``. The similarly named ``sys_stats``
-    object holds raw counters (``loadavg_*``, ``mem_total``, ``mem_used``) and
-    carries no ``cpu``/``mem`` keys, yet real consoles report both objects.
-    Each key is therefore resolved across ``system-stats``, ``sys_stats`` and
-    the device root in turn, rather than picking a single object up front.
-    """
-    sources = [
-        source
-        for source in (
-            legacy_device.get("system-stats"),
-            legacy_device.get("sys_stats"),
-            legacy_device,
-        )
-        if isinstance(source, dict)
-    ]
-
-    def _pick(key: str) -> Any:
-        for source in sources:
-            value = source.get(key)
-            if value is not None:
-                return value
-        return None
-
-    return _pick("cpu"), _pick("mem"), _pick("uptime")
-
-
-def _merge_legacy_system_stats(
-    stats: dict[str, Any], legacy_device: dict[str, Any]
-) -> None:
-    """Fill CPU, memory and uptime in ``stats`` from a legacy device dict."""
-    cpu, mem, uptime = _legacy_system_stats(legacy_device)
-    _fill_missing_stat(stats, "cpuUtilizationPct", CPU_STAT_KEYS, cpu, float)
-    _fill_missing_stat(stats, "memoryUtilizationPct", MEMORY_STAT_KEYS, mem, float)
-    _fill_missing_stat(stats, "uptimeSec", UPTIME_STAT_KEYS, uptime, int)
 
 
 def _seed_outlet_overrides(device: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -866,10 +790,11 @@ def outlet_payload_is_safe(
     return True
 
 
-# How many consecutive polls a device's last good statistics are reused for
-# when its statistics call keeps failing, before its stats are dropped. Site
-# VPN connection state is bounded the same way.
-MAX_STATS_REUSE_POLLS = 3
+class StartupOverlap(NamedTuple):
+    """What one Device refresh needs to run while Config is still refreshing."""
+
+    site_handoff: asyncio.Future[StartupSiteView]
+    commit_gate: asyncio.Future[None]
 
 
 class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
@@ -906,6 +831,9 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
             adaptive_backoff=True,
         )
         self.config_coordinator = config_coordinator
+        # Armed for the first refresh only; the view lives for that refresh.
+        self._startup_overlap: StartupOverlap | None = None
+        self._startup_view: StartupSiteView | None = None
         # Track sites operating on legacy fallback to avoid spamming the log
         self._legacy_fallback_sites: set[str] = set()
         # Inventory evidence is committed together with the published snapshot.
@@ -966,6 +894,48 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
         }
 
     @property
+    def network_read_semaphore(self) -> asyncio.Semaphore:
+        """Return the entry's shared budget for individual Network reads."""
+        return self.config_coordinator.network_read_semaphore
+
+    def arm_startup_overlap(
+        self,
+        site_handoff: asyncio.Future[StartupSiteView],
+        commit_gate: asyncio.Future[None],
+    ) -> None:
+        """
+        Let the next refresh, and only that one, overlap Config's first refresh.
+
+        It reads its sites from ``site_handoff`` instead of the config
+        coordinator, which has published nothing yet, and publishes nothing
+        before ``commit_gate`` resolves. The caller resolves the gate once
+        Config has succeeded, or cancels the refresh.
+        """
+        self._startup_overlap = StartupOverlap(site_handoff, commit_gate)
+
+    async def _async_take_startup_view(
+        self, overlap: StartupOverlap
+    ) -> StartupSiteView | None:
+        """Return Config's private site view, or None to read its published data."""
+        # Unlike a plain await, this does not cancel the future with this task,
+        # and does not take a cancelled future for a cancelled refresh.
+        await asyncio.wait([overlap.site_handoff])
+        if not overlap.site_handoff.cancelled():
+            return overlap.site_handoff.result()
+        # Config ended without a view. If it failed, the startup owner cancels
+        # this refresh here; otherwise its published sites are complete.
+        await overlap.commit_gate
+        return None
+
+    def _get_site(self, site_id: str) -> dict[str, Any] | None:
+        """Return a site from the startup view while one is in use, else Config."""
+        if self._startup_view is None:
+            return self.config_coordinator.get_site(site_id)
+        # The site readers accept only a real dict, not the view's read-only map.
+        site = self._startup_view.sites.get(site_id)
+        return None if site is None else dict(site)
+
+    @property
     def v2_speedtest_supported(self) -> bool | None:
         """Return whether v2 per-WAN speedtest history is supported, or None."""
         return self._speedtest.v2_supported
@@ -1005,6 +975,12 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
 
     def _resolve_gateway_legacy_site_name(self, site_id: str) -> str | None:
         """Resolve a classic site name via ConfigCoordinator's ADR-010 rule."""
+        if self._startup_view is not None:
+            # The same order as resolve_legacy_site_name: verified name first.
+            name = verified_legacy_site_name(
+                self._get_site(site_id)
+            ) or self._startup_view.legacy_site_names.get(site_id)
+            return name if name and name.strip() else None
         try:
             return self.config_coordinator.resolve_legacy_site_name(
                 site_id, verified_only=False
@@ -1014,6 +990,7 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
 
     async def async_shutdown(self) -> None:
         """Cancel active watchers/fast-pollers and clear state before shutdown."""
+        self._startup_overlap = None
         await self._gateway_wan_poller.async_shutdown()
         await self._speedtest.async_shutdown(self._publish_speedtest_in_progress)
         await super().async_shutdown()
@@ -1528,32 +1505,40 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
             if isinstance(speedtest_by_wan := previous.get("speedtest_by_wan"), dict):
                 device["speedtest_by_wan"] = speedtest_by_wan
 
+    @classmethod
+    def _merge_legacy_device_fields(
+        cls,
+        device_dict: dict[str, Any],
+        legacy_devices_by_mac: dict[str, dict[str, Any]],
+        *,
+        legacy_as_primary: bool,
+    ) -> None:
+        """Merge classic controller device enrichment fields in canonical order."""
+        if not legacy_as_primary:
+            cls._merge_legacy_temperature_data(device_dict, legacy_devices_by_mac)
+            cls._merge_legacy_port_data(device_dict, legacy_devices_by_mac)
+            cls._merge_legacy_outlet_data(device_dict, legacy_devices_by_mac)
+            # When legacy is primary, _legacy_device_to_v1_dict()
+            # already embeds the topology block directly.
+            cls._merge_legacy_uplink_data(device_dict, legacy_devices_by_mac)
+            # A legacy-primary record already carries the target under
+            # its own ``upgrade_to_firmware`` key.
+            cls._merge_legacy_firmware_data(device_dict, legacy_devices_by_mac)
+        # The legacy-to-v1 mapping does not carry WAN links and storage, so they
+        # are merged whichever source is primary.
+        cls._merge_legacy_wan_data(device_dict, legacy_devices_by_mac)
+        cls._merge_legacy_storage_data(device_dict, legacy_devices_by_mac)
+
     async def _fetch_vpn_connections(
         self, site_id: str, legacy_site_name: str | None
     ) -> dict[str, dict[str, Any]] | None:
-        """
-        Return the site's live VPN connections keyed by network_id.
-
-        Returns None when the state cannot be read (call failed, or no classic
-        site name to ask with), so the caller can tell that apart from a site
-        with no connected VPNs ({}). This only feeds optional entities, so a
-        failure must never fail the device refresh - auth problems surface
-        through _process_site.
-        """
-        if legacy_site_name is None:
-            return None
-        try:
-            connections = await self.network_client.vpn_clients.list_vpn_connections(
-                legacy_site_name
-            )
-        except Exception as err:
-            _LOGGER.debug(
-                "Device coordinator: VPN connections unavailable for site %s: %s",
-                site_id,
-                err,
-            )
-            return None
-        return {connection["network_id"]: connection for connection in connections}
+        """Return the site's live VPN connections keyed by network_id."""
+        return await async_fetch_vpn_connections(
+            network_client=self.network_client,
+            site_id=site_id,
+            legacy_site_name=legacy_site_name,
+            semaphore=self.network_read_semaphore,
+        )
 
     async def _process_device(
         self,
@@ -1571,280 +1556,43 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
         If clients_by_uplink is provided, clients for this device are looked up
         directly; otherwise falls back to scanning the clients list.
         """
-        device_id: str = device_dict.get("id", "")
-        device_name = device_dict.get("name", device_id)
-
-        try:
-            # Get device statistics. A device keyed on its MAC (the API sent
-            # no id) cannot be looked up by id, so only legacy metrics apply.
-            stats: dict[str, Any] = {}
-            if not device_id_is_mac(device_dict):
-                stats_model = await self.network_client.devices.get_statistics(
-                    site_id, device_id=device_id
-                )
-                stats = self._model_to_dict(stats_model) if stats_model else {}
-
-            # Use the library client for legacy per-port PoE/byte metrics & system stats
-            try:
-                device_mac = (
-                    device_dict.get("mac")
-                    or device_dict.get("macAddress")
-                    or device_dict.get("mac_address")
-                )
-
-                site_name = legacy_site_name or site_id
-                if not legacy_site_name:
-                    try:
-                        site_obj = self.config_coordinator.get_site(site_id)
-                        if isinstance(site_obj, dict):
-                            site_name = (
-                                site_obj.get("internalReference")
-                                or site_obj.get("internal_reference")
-                                or site_name
-                            )
-                    except Exception as err:
-                        _LOGGER.debug(
-                            "Device coordinator: Unable to resolve internal "
-                            "site reference for %s: %s",
-                            site_id,
-                            err,
-                        )
-
-                if device_mac and site_name:
-                    metrics = await self.network_client.devices.get_port_metrics(
-                        site_name, device_mac
-                    )
-
-                    if metrics.port_bytes:
-                        stats["port_bytes"] = {
-                            idx: {"rx_bytes": pb.rx_bytes, "tx_bytes": pb.tx_bytes}
-                            for idx, pb in metrics.port_bytes.items()
-                        }
-
-                    if metrics.poe_ports:
-                        stats["poe_ports"] = dict(metrics.poe_ports)
-
-                    if metrics.poe_total_w is not None:
-                        stats["poe_total_w"] = metrics.poe_total_w
-
-                    _fill_missing_stat(
-                        stats,
-                        "cpu_utilization_pct",
-                        CPU_STAT_KEYS,
-                        metrics.cpu_utilization_pct,
-                        float,
-                    )
-                    _fill_missing_stat(
-                        stats,
-                        "memory_utilization_pct",
-                        MEMORY_STAT_KEYS,
-                        metrics.memory_utilization_pct,
-                        float,
-                    )
-                    _fill_missing_stat(
-                        stats,
-                        "uptime_sec",
-                        UPTIME_STAT_KEYS,
-                        metrics.uptime_sec,
-                        int,
-                    )
-            except Exception as err:
-                _LOGGER.debug(
-                    "Legacy PoE/metrics fetch failed: %s",
-                    err,
-                )
-
-            if isinstance(legacy_device, dict):
-                _merge_legacy_system_stats(stats, legacy_device)
-
-            # Add client data to stats
-            if stats:
-                if clients_by_uplink is not None:
-                    stats["clients"] = clients_by_uplink.get(device_id, [])
-                else:
-                    # Use camelCase uplinkDeviceId as returned with aliases
-                    stats["clients"] = [
-                        c
-                        for c in clients
-                        if (c.get("uplinkDeviceId") or c.get("uplink_device_id"))
-                        == device_id
-                    ]
-                stats["id"] = device_id
-
-            self._stats_failures.pop(device_id, None)
-            return device_id, device_dict, stats
-
-        except Exception as err:
-            if self._is_unsupported_response(err):
-                self._stats_failures.pop(device_id, None)
-                _LOGGER.debug(
-                    "Statistics not available for device %s (%s): %s",
-                    device_name,
-                    device_id,
-                    err,
-                )
-                return device_id, device_dict, {}
-            if isinstance(err, UniFiAuthenticationError):
-                # Revoked credentials: fail the refresh so reauth starts.
-                raise
-            # One device's statistics timing out, erroring or being rate
-            # limited should not fail every entity on every site, and blanking
-            # them would make its sensors drop to unknown. Reuse its last good
-            # statistics for a few polls; a persistent failure then drops them
-            # so frozen values don't stay "available" indefinitely.
-            failures = self._stats_failures.get(device_id, 0) + 1
-            self._stats_failures[device_id] = failures
-            previous = self.data["stats"].get(site_id, {}).get(device_id)
-            if failures <= MAX_STATS_REUSE_POLLS and isinstance(previous, dict):
-                _LOGGER.debug(
-                    "Error getting stats for device %s (%s), keeping last known "
-                    "stats: %s",
-                    device_name,
-                    device_id,
-                    err,
-                )
-                self._reused_stats.add(device_id)
-                return device_id, device_dict, previous
-            log = (
-                _LOGGER.warning
-                if failures == MAX_STATS_REUSE_POLLS + 1
-                else _LOGGER.debug
-            )
-            log(
-                "Statistics for device %s (%s) failed %d times in a row: %s",
-                device_name,
-                device_id,
-                failures,
-                err,
-            )
-            return device_id, device_dict, {}
-
-    def _radio_details_due(
-        self, site_id: str, device: dict[str, Any], device_id: str
-    ) -> bool:
-        """
-        Return whether a device's radio settings are due for a fetch.
-
-        Only access points are asked: the details endpoint is per device, so a
-        console's switches and gateways would cost a request each for radios
-        they do not have. A device keyed on its MAC (the API sent no id) cannot
-        be looked up by id, as with statistics.
-        """
-        if (
-            not device_id
-            or device_id_is_mac(device)
-            or not _has_feature(device.get("features"), "accessPoint")
-        ):
-            return False
-        return self._details_due(site_id, device_id)
-
-    def _details_due(self, site_id: str, device_id: str) -> bool:
-        """Use one rate limit per official device details endpoint."""
-        last_attempt = self._radio_details_last_attempt.get((site_id, device_id))
-        if last_attempt is None:
-            return True
-        return (
-            time.monotonic() - last_attempt
-            >= SCAN_INTERVAL_DEVICE_DETAILS.total_seconds()
-        )
-
-    def _has_official_details_id(
-        self,
-        site_id: str,
-        device: dict[str, Any],
-        device_id: str,
-        source: Literal["v1", "legacy"],
-    ) -> bool:
-        """Verify the ID belongs to the official API for the current site."""
-        if device_id_is_mac(device):
-            return False
-        if source == "v1":
-            return True
-        mac = self._normalize_mac(device.get("macAddress") or device.get("mac"))
-        return bool(
-            mac and self._inventory_state.aliases.get(site_id, {}).get(mac) == device_id
+        return await async_process_device(
+            network_client=self.network_client,
+            get_site=self._get_site,
+            site_id=site_id,
+            device_dict=device_dict,
+            clients=clients,
+            legacy_site_name=legacy_site_name,
+            legacy_device=legacy_device,
+            clients_by_uplink=clients_by_uplink,
+            previous_stats_by_site=self.data["stats"],
+            stats_failures=self._stats_failures,
+            reused_stats=self._reused_stats,
+            model_to_dict=self._model_to_dict,
+            is_unsupported_response=self._is_unsupported_response,
+            semaphore=self.network_read_semaphore,
         )
 
     async def _fetch_device_details(
         self, site_id: str, device: dict[str, Any], source: Literal["v1", "legacy"]
     ) -> tuple[str, dict[str, Any] | None, OfficialPortDetails | None]:
         """Poll one official response for both radio settings and port inventory."""
-        device_id: str = device["id"]
-        radio = self._published_radio_details(site_id, device_id)
-        ports: OfficialPortDetails | None = None
-        official_id = self._has_official_details_id(site_id, device, device_id, source)
-        switching = _has_feature(device.get("features"), "switching")
-        if official_id:
-            previous = self.data.get("port_details", {}).get(site_id, {}).get(device_id)
-            if switching:
-                ports = previous
-            elif source == "legacy" and previous is not None:
-                # Classic inventory can omit the feature list for known switches.
-                ports = self._unavailable_port_details(previous)
-        radio_due = self._radio_details_due(site_id, device, device_id)
-        ports_due = official_id and switching and self._details_due(site_id, device_id)
-        if not (radio_due or ports_due):
-            return device_id, radio, ports
-
-        try:
-            # Bound optional I/O and semaphore wait to one device poll interval.
-            async with (
-                asyncio.timeout(SCAN_INTERVAL_DEVICE.total_seconds()),
-                self._details_semaphore,
-            ):
-                self._radio_details_last_attempt[(site_id, device_id)] = (
-                    time.monotonic()
-                )
-                model = await self.network_client.devices.get(site_id, device_id)
-        except Exception as err:
-            if isinstance(err, UniFiAuthenticationError) and not (
-                self._is_unsupported_response(err)
-            ):
-                raise
-            _LOGGER.debug("Network device details unavailable (%s)", type(err).__name__)
-            if radio_due and radio is not None:
-                radio = {**radio, "available": False}
-            if ports_due:
-                ports = self._unavailable_port_details(ports)
-            return device_id, radio, ports
-
-        if radio_due:
-            details = self._model_to_dict(model) if model else {}
-            interfaces = details.get("interfaces")
-            raw_radios = (
-                interfaces.get("radios") if isinstance(interfaces, dict) else None
-            )
-            radios = raw_radios if isinstance(raw_radios, list) else []
-            radio = {
-                "radios": radios,
-                "radios_by_band": radio_band_map(radios),
-                "available": True,
-            }
-        if ports_due:
-            try:
-                ports = normalize_official_ports(
-                    model.model_dump(by_alias=True, exclude_unset=True) if model else {}
-                )
-            except Exception as err:
-                _LOGGER.debug("Invalid Network port details (%s)", type(err).__name__)
-                ports = self._unavailable_port_details(ports)
-        return device_id, radio, ports
-
-    @staticmethod
-    def _unavailable_port_details(
-        previous: OfficialPortDetails | None,
-    ) -> OfficialPortDetails:
-        """Mark an optional read failure without discarding known ports."""
-        if previous is None:
-            return {"reported": False, "available": False}
-        return {**previous, "available": False}
-
-    def _published_radio_details(
-        self, site_id: str, device_id: str
-    ) -> dict[str, Any] | None:
-        """Return a device's published radio record, or None."""
-        record = self.data["radio_details"].get(site_id, {}).get(device_id)
-        return record if isinstance(record, dict) else None
+        return await async_fetch_device_details(
+            network_client=self.network_client,
+            site_id=site_id,
+            device=device,
+            source=source,
+            radio_details_by_site=self.data["radio_details"],
+            port_details_by_site=self.data.get("port_details", {}),
+            aliases=self._inventory_state.aliases,
+            last_attempts=self._radio_details_last_attempt,
+            details_semaphore=self._details_semaphore,
+            normalize_mac=self._normalize_mac,
+            model_to_dict=self._model_to_dict,
+            is_unsupported_response=self._is_unsupported_response,
+            monotonic=time.monotonic,
+            semaphore=self.network_read_semaphore,
+        )
 
     async def _process_site(
         self,
@@ -1854,323 +1602,44 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
         device_legacy_seqs: dict[tuple[str, str], int] | None = None,
     ) -> SiteProcessResult:
         """Process a single site's devices and clients (v1 with legacy fallback)."""
-        # Get devices and clients in parallel using new API. Results are
-        # inspected individually so a clients.get_all() failure cannot trigger
-        # the device fallback when devices.get_all() succeeded.
-        devices_task = self.network_client.devices.get_all(site_id)
-        clients_task = self.network_client.clients.get_all(site_id)
-
-        devices_result, clients_result = await asyncio.gather(
-            devices_task, clients_task, return_exceptions=True
-        )
-
-        v1_devices_error: UniFiResponseError | None = None
-        devices_models: list[Any] = []
-        clients_models: list[Any] = []
-
-        if isinstance(devices_result, BaseException):
-            if (
-                isinstance(devices_result, UniFiResponseError)
-                and devices_result.status_code == HTTPStatus.INTERNAL_SERVER_ERROR
-                and legacy_site_name is not None
-            ):
-                _LOGGER.debug(
-                    "Device coordinator: v1 devices endpoint returned %s for "
-                    "site %s; falling back to legacy /stat/device",
-                    devices_result.status_code,
-                    site_id,
-                )
-                v1_devices_error = devices_result
-            else:
-                raise devices_result
-        else:
-            devices_models = devices_result
-
-        if isinstance(clients_result, BaseException):
-            if v1_devices_error is None:
-                raise clients_result
-            # The clients endpoint is independent of the devices endpoint, so
-            # its 5xx is likely transient: retry once. A failed retry
-            # propagates and fails the whole refresh, keeping the previous
-            # site data instead of writing empty client data.
-            _LOGGER.debug(
-                "Device coordinator: Clients fetch also failed for site %s "
-                "after v1 devices failure; retrying clients",
-                site_id,
-            )
-            clients_models = await self.network_client.clients.get_all(site_id)
-        else:
-            clients_models = clients_result
-
-        legacy_devices: list[dict[str, Any]] = []
-        legacy_as_primary = False
-        legacy_failed = False
-        legacy_seq = 0
-        if legacy_site_name is not None:
-            legacy_seq = self._gateway_wan_poller.next_wan_seq()
-            try:
-                legacy_devices = (
-                    await self.network_client.devices.get_legacy_site_devices(
-                        legacy_site_name
-                    )
-                )
-            except Exception as err:
-                _LOGGER.debug(
-                    "Device coordinator: Failed to fetch legacy device data "
-                    "for site %s (%s): %s",
-                    site_id,
-                    legacy_site_name,
-                    err,
-                )
-                if v1_devices_error is not None:
-                    # Both v1 and legacy failed. Re-raise the v1 error so the
-                    # refresh fails and the previous device state is kept,
-                    # rather than wiping the device registry with empty data.
-                    raise v1_devices_error from err
-                legacy_failed = True
-
-        # When v1 devices failed with HTTP 500, use legacy devices as the
-        # primary device list, mapped to v1-shaped dicts.
-        if v1_devices_error is not None:
-            if not legacy_devices:
-                # The legacy endpoint served nothing useful. It cannot be
-                # distinguished from an empty site, so fail the refresh and
-                # keep the previous device state rather than wiping it.
-                raise v1_devices_error
-            devices = [
-                self._legacy_device_to_v1_dict(legacy_device)
-                for legacy_device in legacy_devices
-                if isinstance(legacy_device, dict)
-            ]
-            site_aliases = self._inventory_state.aliases.get(site_id, {})
-            for device in devices:
-                mac = self._normalize_mac(device.get("macAddress") or device.get("mac"))
-                if mac and mac in site_aliases:
-                    device["id"] = site_aliases[mac]
-
-            legacy_as_primary = True
-            source: Literal["v1", "legacy"] = "legacy"
-            log = (
-                _LOGGER.debug
-                if site_id in self._legacy_fallback_sites
-                else _LOGGER.info
-            )
-            self._legacy_fallback_sites.add(site_id)
-            log(
-                "Device coordinator: Using %d legacy devices as primary "
-                "source for site %s (v1 endpoint unavailable)",
-                len(devices),
-                site_id,
-            )
-        else:
-            # Enrich poll-owned copies, including dictionary-shaped API records.
-            devices = [
-                dict(d) if isinstance(d, dict) else self._model_to_dict(d)
-                for d in devices_models
-            ]
-            source = "v1"
-            if site_id in self._legacy_fallback_sites:
-                self._legacy_fallback_sites.remove(site_id)
-                _LOGGER.info(
-                    "Device coordinator: v1 devices endpoint recovered for site %s",
-                    site_id,
-                )
-
-        clients = [self._model_to_dict(c) for c in clients_models]
-
-        device_macs: dict[str, str] = {}
-        for device in devices:
-            dev_id = device.get("id")
-            mac = self._normalize_mac(device.get("macAddress") or device.get("mac"))
-            if dev_id and mac:
-                device_macs[str(dev_id)] = mac
-
-        legacy_devices_by_mac = {
-            normalized_mac: legacy_device
-            for legacy_device in legacy_devices
-            if isinstance(legacy_device, dict)
-            and (
-                normalized_mac := self._normalize_mac(
-                    legacy_device.get("mac") or legacy_device.get("macAddress")
-                )
-            )
-            is not None
-        }
-
-        # Capture the controller's untouched outlet arrays before
-        # ``_merge_legacy_outlet_data`` replaces ``outlet_table`` with the
-        # normalizer's model dump. The display record keeps that model; the
-        # payload rule judges only these raw values.
-        raw_outlet_arrays: dict[str, dict[str, Any]] = {}
-        for device in devices:
-            raw_device_id = device.get("id")
-            if raw_device_id is None:
-                continue
-            if not legacy_as_primary:
-                led_mac = self._normalize_mac(
-                    device.get("macAddress", device.get("mac"))
-                )
-                led_source = (
-                    legacy_devices_by_mac.get(led_mac) if led_mac is not None else None
-                )
-                self._merge_legacy_led_data(device, led_source)
-            raw_source = self._legacy_device_for(device, legacy_devices_by_mac)
-            raw_outlet_arrays[str(raw_device_id)] = _raw_outlet_arrays(
-                raw_source if raw_source is not None else device
-            )
-
-        if legacy_devices_by_mac:
-            for device in devices:
-                if not legacy_as_primary:
-                    self._merge_legacy_temperature_data(device, legacy_devices_by_mac)
-                    self._merge_legacy_port_data(device, legacy_devices_by_mac)
-                    self._merge_legacy_outlet_data(device, legacy_devices_by_mac)
-                    # When legacy is primary, _legacy_device_to_v1_dict()
-                    # already embeds the topology block directly.
-                    self._merge_legacy_uplink_data(device, legacy_devices_by_mac)
-                    # A legacy-primary record already carries the target under
-                    # its own ``upgrade_to_firmware`` key.
-                    self._merge_legacy_firmware_data(device, legacy_devices_by_mac)
-                # The legacy-to-v1 mapping does not carry WAN links and storage, so they
-                # are merged whichever source is primary.
-                self._merge_legacy_wan_data(device, legacy_devices_by_mac)
-                self._merge_legacy_storage_data(device, legacy_devices_by_mac)
-            record_legacy_wan_seqs(
-                site_id,
-                devices,
-                lambda dev: self._legacy_device_for(dev, legacy_devices_by_mac),
-                legacy_seq,
-                device_legacy_seqs,
-            )
-
-        wan_interfaces: dict[str, dict[str, str]] = {}
-        if legacy_devices_by_mac:
-            for device in devices:
-                dev_id = device.get("id")
-                if not dev_id:
-                    continue
-                legacy_dev = self._legacy_device_for(device, legacy_devices_by_mac)
-                if legacy_dev is not None and (
-                    ifaces := normalize_legacy_wan_interfaces(legacy_dev)
-                ):
-                    wan_interfaces[str(dev_id)] = ifaces
-
-        if legacy_failed:
-            self._reuse_previous_wans(site_id, devices)
-        else:
-            self._legacy_wan_failures.pop(site_id, None)
-            await self._speedtest.async_reconcile_site_gateways(
-                network_client=self.network_client,
-                site_id=site_id,
-                legacy_site_name=legacy_site_name,
-                devices=devices,
-                legacy_device_for=lambda dev: self._legacy_device_for(
-                    dev, legacy_devices_by_mac
-                ),
-            )
-
-        legacy_macs: LegacyMacs = None
-        if legacy_site_name is not None:
-            # An empty legacy answer next to a non-empty v1 one is not
-            # evidence that a device is gone, just as it is not a usable
-            # fallback list above.
-            legacy_macs = (
-                frozenset(legacy_devices_by_mac)
-                if legacy_devices_by_mac
-                else LEGACY_UNVERIFIED
-            )
-
-        _LOGGER.debug(
-            "Device coordinator: Site %s - Found %d devices and %d clients",
-            site_id,
-            len(devices),
-            len(clients),
-        )
-
-        # Log sample device keys for debugging data format issues
-        if devices:
-            sample_device = devices[0]
-            _LOGGER.debug(
-                "Device coordinator: Sample device keys for site %s: %s",
-                site_id,
-                list(sample_device.keys()),
-            )
-
-        # Group clients by uplink device in a single pass
-        clients_by_uplink: dict[str, list[dict[str, Any]]] = {}
-        for client in clients:
-            uplink_id = client.get("uplinkDeviceId") or client.get("uplink_device_id")
-            if isinstance(uplink_id, str) and uplink_id:
-                clients_by_uplink.setdefault(uplink_id, []).append(client)
-
-        # Process devices in parallel (get stats)
-        tasks = [
-            self._process_device(
-                site_id,
-                device,
-                clients,
-                legacy_site_name=legacy_site_name,
-                legacy_device=self._legacy_device_for(device, legacy_devices_by_mac),
-                clients_by_uplink=clients_by_uplink,
-            )
-            for device in devices
-        ]
-        # One details request per device serves both optional projections.
-        detail_devices = {
-            device["id"]: device
-            for device in devices
-            if isinstance(device.get("id"), str) and device["id"]
-        }
-        results, detail_results = await asyncio.gather(
-            asyncio.gather(*tasks),
-            asyncio.gather(
-                *(
-                    self._fetch_device_details(site_id, device, source)
-                    for device in detail_devices.values()
-                )
+        return await async_process_site(
+            network_client=self.network_client,
+            site_id=site_id,
+            legacy_site_name=legacy_site_name,
+            device_legacy_seqs=device_legacy_seqs,
+            next_wan_seq=self._gateway_wan_poller.next_wan_seq,
+            aliases=self._inventory_state.aliases,
+            legacy_fallback_sites=self._legacy_fallback_sites,
+            legacy_wan_failures=self._legacy_wan_failures,
+            reuse_previous_wans=self._reuse_previous_wans,
+            speedtest=self._speedtest,
+            legacy_enricher=LegacySiteEnricher(
+                normalize_mac=self._normalize_mac,
+                legacy_device_for=self._legacy_device_for,
+                legacy_device_to_v1_dict=self._legacy_device_to_v1_dict,
+                merge_legacy_led_data=self._merge_legacy_led_data,
+                raw_outlet_arrays=_raw_outlet_arrays,
+                merge_device_fields=self._merge_legacy_device_fields,
             ),
-        )
-
-        # Organize results
-        devices_dict = {}
-        stats_dict = {}
-        for device_id, device, stats in results:
-            if device_id:
-                devices_dict[device_id] = device
-                stats_dict[device_id] = stats
-
-        clients_dict: dict[str, dict[str, Any]] = {
-            str(client.get("id")): client for client in clients if client.get("id")
-        }
-
-        radio_details: dict[str, dict[str, Any]] = {
-            radio_device_id: radio_record
-            for radio_device_id, radio_record, _ in detail_results
-            if radio_device_id and isinstance(radio_record, dict)
-        }
-
-        return SiteProcessResult(
-            devices=devices_dict,
-            stats=stats_dict,
-            clients=clients_dict,
-            source=source,
-            device_macs=device_macs,
-            raw_outlet_arrays=raw_outlet_arrays,
-            radio_details=radio_details,
-            port_details={
-                device_id: ports
-                for device_id, _, ports in detail_results
-                if ports is not None
-            },
-            wan_interfaces=wan_interfaces,
-            legacy_macs=legacy_macs,
+            process_device=self._process_device,
+            fetch_device_details=self._fetch_device_details,
+            model_to_dict=self._model_to_dict,
+            semaphore=self.network_read_semaphore,
         )
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch device data from API."""
+        overlap, self._startup_overlap = self._startup_overlap, None
         try:
+            if overlap is not None:
+                self._startup_view = await self._async_take_startup_view(overlap)
+            view = self._startup_view
             # Get site IDs from config coordinator
-            site_ids = self.config_coordinator.get_site_ids()
+            site_ids = (
+                self.config_coordinator.get_site_ids()
+                if view is None
+                else list(view.sites)
+            )
 
             # Drop data for sites no longer polled so their entities stop
             # reporting last-known values. Site-level fetch failures below
@@ -2215,6 +1684,8 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
                 _LOGGER.debug(
                     "Device coordinator: No sites available from config coordinator"
                 )
+                if overlap is not None:
+                    await overlap.commit_gate
                 self._available = True
                 self._pending_outlet_writes = {}
                 self._pending_led_writes = {}
@@ -2244,12 +1715,17 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
             # The config coordinator's published mapping (ADR-010), not a
             # classic site lookup of our own: last-good during a lookup
             # outage, pruned to the selected sites.
-            legacy_site_names = self.config_coordinator.legacy_site_names
+            legacy_site_names = (
+                self.config_coordinator.legacy_site_names
+                if view is None
+                else view.legacy_site_names
+            )
 
-            # Process all sites in parallel
+            # Process all sites and optional VPN connections in parallel,
+            # draining every inner task if the refresh is cancelled.
             fallback_published_seqs = self._gateway_wan_poller.published_seqs_snapshot()
             device_legacy_seqs: dict[tuple[str, str], int] = {}
-            tasks = [
+            site_coros = [
                 self._process_site(
                     site_id,
                     legacy_site_names.get(site_id),
@@ -2257,14 +1733,17 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
                 )
                 for site_id in site_ids
             ]
-            vpn_tasks = [
+            vpn_coros = [
                 self._fetch_vpn_connections(site_id, legacy_site_names.get(site_id))
                 for site_id in site_ids
             ]
-            results, vpn_results = await asyncio.gather(
-                asyncio.gather(*tasks, return_exceptions=True),
-                asyncio.gather(*vpn_tasks),
+            combined = await async_gather_settled(
+                [*site_coros, *vpn_coros],
+                return_exceptions=True,
             )
+            site_count = len(site_ids)
+            results: list[SiteProcessResult | BaseException] = combined[:site_count]
+            vpn_results: list[dict[str, dict[str, Any]] | None] = combined[site_count:]
 
             # A site that could not be refreshed fails the whole update, and
             # nothing is written until every site has succeeded. Reporting
@@ -2440,6 +1919,11 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
             }
             self._speedtest.prune_devices(polled_device_keys)
 
+            if overlap is not None:
+                # Hold everything visible outside this refresh (the snapshot,
+                # registry cleanup, the WAN timer) until Config has succeeded.
+                await overlap.commit_gate
+
             self._available = True
             self._pending_outlet_writes = pending_outlet_writes
             self._pending_led_writes = pending_led_writes
@@ -2485,6 +1969,8 @@ class UnifiInsightsDeviceCoordinator(UnifiInsightsBaseCoordinator):
             raise
         except Exception as err:
             self._handle_generic_error(err)
+        finally:
+            self._startup_view = None
 
         # Should never reach here due to raises above
         return self.data  # pragma: no cover

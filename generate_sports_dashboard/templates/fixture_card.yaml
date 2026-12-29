@@ -1,0 +1,28 @@
+type: custom:tailwindcss-template-card
+ignore_line_breaks: true
+content: __FIXTURE_CONTENT__
+card_mod:
+  style: |
+    :host {
+      display: block;
+      width: 100%;
+      --ha-card-background: transparent !important;
+      --ha-card-border-width: 0px !important;
+      --ha-card-box-shadow: none !important;
+      background: transparent !important;
+    }
+    ha-card {
+      background: none !important;
+      background-color: transparent !important;
+      border: 0 !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      overflow: visible !important;
+    }
+    ha-card::before, ha-card::after {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+    }

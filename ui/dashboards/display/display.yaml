@@ -1,0 +1,20 @@
+---
+title: Display Panels
+# Existing Kiosk Mode installation; your ordinary account retains the HA chrome.
+kiosk_mode:
+  user_settings:
+    - users:
+        - display
+      hide_header: true
+      hide_sidebar: true
+views:
+  - !include /config/ui/dashboards/display/home.yaml
+  - !include /config/ui/dashboards/display/clock.yaml
+  - !include /config/ui/dashboards/display/weather.yaml
+  - !include /config/ui/dashboards/display/solar.yaml
+  - !include /config/ui/dashboards/display/local.yaml
+  - !include /config/ui/dashboards/display/infrastructure.yaml
+  - !include /config/ui/dashboards/display/media.yaml
+  - !include /config/ui/dashboards/display/sport.yaml
+  - !include /config/ui/dashboards/display/sonos.yaml
+  - !include /config/ui/dashboards/display/health.yaml

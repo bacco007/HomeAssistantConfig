@@ -171,6 +171,8 @@ class UnifiInsightsAccessCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         hass: HomeAssistant,
         entry: ConfigEntry,
         client: UniFiAccessClient,
+        *,
+        initial_doors: list[AccessDoor] | None = None,
     ) -> None:
         """Initialize the coordinator for one config entry's Access client."""
         super().__init__(
@@ -181,6 +183,9 @@ class UnifiInsightsAccessCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             update_interval=SCAN_INTERVAL_ACCESS,
         )
         self.client = client
+        self._initial_doors: list[AccessDoor] | None = (
+            list(initial_doors) if initial_doors is not None else None
+        )
         self.namespace = resolve_access_namespace(entry)
         self.auth_failed = False
         self.webhook_active = False
@@ -224,16 +229,73 @@ class UnifiInsightsAccessCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.hass,
             self._async_fetch(),
             name=f"{DOMAIN}_access_read",
+            eager_start=True,
         )
         self._read_tasks.add(read)
         read.add_done_callback(self._read_tasks.discard)
         return await read
 
     async def _async_fetch(self) -> dict[str, Any]:
-        """Read each feature; a 403 or 404 on one feature only disables that feature."""
-        doors = await self._async_feature("doors", self.client.doors.get_all)
-        devices = await self._async_feature("devices", self.client.devices.get_all)
-        emergency = await self._async_feature("emergency", self.client.emergency.get)
+        """Read each feature concurrently; a 403 or 404 only disables that feature."""
+        seeded_doors, self._initial_doors = self._initial_doors, None
+        results: dict[str, Any] = {}
+        feature_order: list[Feature] = []
+        tasks: list[asyncio.Task[Any]] = []
+
+        if seeded_doors is not None:
+            results["doors"] = None if "doors" in self._denied else seeded_doors
+        else:
+            feature_order.append("doors")
+            tasks.append(
+                asyncio.create_task(
+                    self._async_feature("doors", self.client.doors.get_all),
+                    eager_start=True,
+                )
+            )
+
+        feature_order.append("devices")
+        tasks.append(
+            asyncio.create_task(
+                self._async_feature("devices", self.client.devices.get_all),
+                eager_start=True,
+            )
+        )
+        feature_order.append("emergency")
+        tasks.append(
+            asyncio.create_task(
+                self._async_feature("emergency", self.client.emergency.get),
+                eager_start=True,
+            )
+        )
+
+        try:
+            outcomes = await asyncio.gather(*tasks, return_exceptions=True)
+        except BaseException:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
+
+        # Re-raise cancellations and other non-Exception BaseExceptions first.
+        for outcome in outcomes:
+            if isinstance(outcome, BaseException) and not isinstance(
+                outcome, Exception
+            ):
+                raise outcome
+
+        # A 401 expires Access and takes precedence over other sibling errors.
+        for outcome in outcomes:
+            if isinstance(outcome, UniFiAuthenticationError):
+                raise outcome
+
+        for feature, outcome in zip(feature_order, outcomes, strict=True):
+            if isinstance(outcome, BaseException):
+                raise outcome
+            results[feature] = outcome
+
+        doors = results["doors"]
+        devices = results["devices"]
+        emergency = results["emergency"]
         snapshot = self._empty_snapshot()
         if doors is not None:
             snapshot["doors"] = {

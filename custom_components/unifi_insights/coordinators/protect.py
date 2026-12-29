@@ -52,7 +52,6 @@ from .polling import (
     PollCycleTracker,
     PollOutcome,
     base_poll_interval,
-    is_backoff_eligible_error,
     unsupported_resource_reason,
 )
 from .protect_events import (
@@ -72,8 +71,6 @@ from .protect_events import (
     Log,
     NoAnswer,
     NotFound,
-    PollCompleted,
-    PollStarted,
     PublishUpdate,
     RemoveDevice,
     RestBatch,
@@ -87,6 +84,15 @@ from .protect_events import (
     reconcile,
 )
 from .protect_lcd import async_list_protect_lcd_images, async_set_protect_lcd_message
+from .protect_poll import (
+    MAX_SENSOR_REFRESH_LOOP_ITERATIONS,
+    async_reconcile_external_arm_profiles,
+    async_reconcile_nvr_arm_mode,
+    async_reconcile_sirens,
+    async_run_protect_poll,
+    async_run_reconcile_refresh,
+)
+from .protect_poll import async_refresh_sensors as async_run_sensor_refresh
 from .protect_ws import ProtectStreams, RateLimited, WebSocketConnectionStateCallback
 
 if TYPE_CHECKING:
@@ -95,7 +101,11 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
     from unifi_official_api.network import UniFiNetworkClient
-    from unifi_official_api.protect import UniFiProtectClient
+    from unifi_official_api.protect import (
+        Camera,
+        ProtectListResult,
+        UniFiProtectClient,
+    )
 
     from .protect_events import (
         ReconcilerInput,
@@ -138,14 +148,6 @@ __all__ = [
 # a short cooldown collapses that into one immediate refresh plus at most
 # one trailing follow-up, instead of one REST /sensors call per flap.
 SENSOR_RECONNECT_DEBOUNCE_SECONDS: Final = 5.0
-
-# Hard cap on how many times `async_refresh_sensors`'s owner loop may
-# re-fetch for a request that keeps arriving while the previous fetch is
-# still in flight. Coalescing is intentionally "at most 2" per burst (see
-# that method's docstring), not true single-flight; this cap prevents an
-# unbroken stream of overlapping callers from turning that into an
-# unbounded back-to-back REST call loop.
-MAX_SENSOR_REFRESH_LOOP_ITERATIONS: Final = 2
 
 # How long a Protect device family whose list endpoint answered 404 before it
 # ever answered successfully (a Protect version that predates it) is left
@@ -230,6 +232,8 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
         protect_client: UniFiProtectClient | None,
         entry: ConfigEntry,
         site_id: str = "default",
+        *,
+        initial_cameras: ProtectListResult[Camera] | None = None,
     ) -> None:
         """Initialize the Protect coordinator."""
         base_interval = base_poll_interval(
@@ -250,6 +254,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
         # WebSocket generations and per-family counters, owned by the pure
         # reconciler (`protect_events`). Only `_apply` writes it.
         self._events: ReconcilerState = initial_state()
+        self._initial_cameras: ProtectListResult[Camera] | None = initial_cameras
         # Families whose list endpoint has answered successfully at least
         # once. A 404 from one of these is a transient/removed-device signal
         # for the reconciler, not "this Protect is too old".
@@ -386,6 +391,19 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
             )
         )
 
+    def _cached_nvr_host_id(self) -> str | None:
+        """Return the cached NVR ``id`` from coordinator data, if available."""
+        nvrs = self.data.get("nvrs")
+        if isinstance(nvrs, dict):
+            for nvr in nvrs.values():
+                if (
+                    isinstance(nvr, dict)
+                    and isinstance(nvr_id := nvr.get("id"), str)
+                    and nvr_id
+                ):
+                    return nvr_id
+        return None
+
     async def async_start_websocket(self) -> None:
         """
         Start the real-time Protect WebSocket subscription.
@@ -402,16 +420,18 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
             _LOGGER.debug("Protect coordinator: WebSocket already running")
             return
 
-        try:
-            host_id = await self.protect_client.get_host_id()
-        except Exception as err:
-            _LOGGER.warning(
-                "Protect coordinator: Unable to resolve host_id for WebSocket "
-                "subscription, falling back to %s polling only: %s",
-                SCAN_INTERVAL_PROTECT,
-                err,
-            )
-            return
+        host_id = self._cached_nvr_host_id()
+        if host_id is None:
+            try:
+                host_id = await self.protect_client.get_host_id()
+            except Exception as err:
+                _LOGGER.warning(
+                    "Protect coordinator: Unable to resolve host_id for WebSocket "
+                    "subscription, falling back to %s polling only: %s",
+                    SCAN_INTERVAL_PROTECT,
+                    err,
+                )
+                return
 
         self.websocket_task = self.hass.async_create_background_task(
             self._protect_websocket.subscribe_with_callback(
@@ -562,14 +582,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
 
     async def _reconcile_nvr_arm_mode(self) -> None:
         """Re-read the NVR arm mode and global alarm manager on the reconcile timer."""
-        before_nvr = self.data["nvrs"]
-        before_global_manager = self.data["global_alarm_manager"]
-        published = await self._fetch_nvr()
-        await self._probe_global_alarm_manager()
-        if self.data["global_alarm_manager"] != before_global_manager or (
-            not published and self.data["nvrs"] != before_nvr
-        ):
-            self.async_update_listeners()
+        await async_reconcile_nvr_arm_mode(self)
 
     async def _probe_global_alarm_manager(self) -> None:
         """
@@ -687,32 +700,11 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
 
     async def _reconcile_sensor_refresh(self) -> None:
         """Run periodic reconcile-timer refresh, routing auth failures to reauth."""
-        outcome, token = self._poll_cycles.begin_cycle()
-        auth_failed = False
-        try:
-            await self._reconcile_nvr_arm_mode()
-            try:
-                await self.async_refresh_sensors()
-            except ConfigEntryAuthFailed:
-                auth_failed = True
-                self.config_entry.async_start_reauth(self.hass)
-            await self._reconcile_sirens()
-            await self._reconcile_external_arm_profiles()
-        finally:
-            self._poll_cycles.finish_cycle(
-                outcome,
-                token,
-                auth_failed=auth_failed,
-                record_failure=self._record_poll_failure,
-                record_success=self._record_poll_success,
-            )
+        await async_run_reconcile_refresh(self)
 
     async def _reconcile_sirens(self) -> None:
         """Re-read sirens on the reconcile timer, notifying listeners on change."""
-        before = self.data["sirens"]
-        await self._fetch_sirens()
-        if self.data["sirens"] != before:
-            self.async_update_listeners()
+        await async_reconcile_sirens(self)
 
     async def _debounced_sensor_reconnect_refresh(self) -> None:
         """
@@ -732,101 +724,10 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
     async def async_refresh_sensors(
         self, *, notify: bool = True, raise_on_error: bool = False
     ) -> None:
-        """
-        Refresh sensor data independently with request coalescing.
-
-        Coalescing is "at most 2 REST calls per overlapping burst", not
-        true single-flight: a caller that arrives while a fetch is already
-        in flight (a "waiter") awaits that in-flight fetch AND marks a
-        follow-up as pending, so the owner runs exactly one more fetch
-        after the first completes. The waiter's own `await` returns as
-        soon as the *original* in-flight fetch finishes - it does not wait
-        for that follow-up fetch. This is a deliberate, bounded trade-off
-        (see `MAX_SENSOR_REFRESH_LOOP_ITERATIONS`): the 30s reconcile timer
-        and the 30s main poll share `SCAN_INTERVAL_PROTECT`, so this
-        collision is routine, not a rare edge case.
-
-        `raise_on_error`: when True, an error from the underlying fetch
-        (after `_fetch_sensors`'s own bounded absorption has already given
-        up) is re-raised to the caller instead of only being logged at
-        debug. `_async_update_data` passes this so a sustained /sensors
-        outage still fails the scheduled poll; background/timer-driven
-        callers leave this False so a blip doesn't crash a fire-and-forget
-        task. `ConfigEntryAuthFailed` always propagates regardless of this
-        flag - it is a distinct concern (see `_reconcile_sensor_refresh`).
-        """
-        if not self.protect_client:
-            return
-
-        if (
-            self._sensor_refresh_task is not None
-            and not self._sensor_refresh_task.done()
-        ):
-            self._sensor_refresh_pending = True
-            awaited_task = self._sensor_refresh_task
-            task_outcome = self._sensor_task_outcomes.get(awaited_task)
-            error: Exception | None = None
-            try:
-                await awaited_task
-            except ConfigEntryAuthFailed:
-                raise
-            except Exception as err:
-                error = err
-                _LOGGER.debug(
-                    "Protect coordinator: Awaited sensor refresh failed: %s",
-                    err,
-                )
-            self._poll_cycles.merge_task_outcome(task_outcome, error)
-            if notify:
-                self.async_update_listeners()
-            if raise_on_error and error is not None:
-                raise error
-            return
-
-        error = None
-        iterations = 0
-        while True:
-            iterations += 1
-            self._sensor_refresh_pending = False
-            task_outcome = PollOutcome()
-            task = self.config_entry.async_create_background_task(
-                self.hass,
-                self._run_sensor_fetch(task_outcome),
-                name=f"{DOMAIN}_protect_fetch_sensors",
-            )
-            self._sensor_refresh_task = task
-            self._sensor_task_outcomes[task] = task_outcome
-            try:
-                await task
-                error = None
-            except ConfigEntryAuthFailed:
-                raise
-            except Exception as err:
-                error = err
-                _LOGGER.debug("Protect coordinator: Sensor refresh failed: %s", err)
-            finally:
-                self._sensor_task_outcomes.pop(task, None)
-                if self._sensor_refresh_task is task:
-                    self._sensor_refresh_task = None
-            self._poll_cycles.merge_task_outcome(task_outcome, error)
-
-            if notify:
-                self.async_update_listeners()
-
-            if not self._sensor_refresh_pending:
-                break
-            if iterations >= MAX_SENSOR_REFRESH_LOOP_ITERATIONS:
-                _LOGGER.debug(
-                    "Protect coordinator: sensor refresh loop hit the %d-"
-                    "iteration cap with a refresh still pending; deferring "
-                    "to the next reconcile tick instead of looping "
-                    "indefinitely",
-                    MAX_SENSOR_REFRESH_LOOP_ITERATIONS,
-                )
-                break
-
-        if raise_on_error and error is not None:
-            raise error
+        """Refresh sensor data independently with bounded request coalescing."""
+        await async_run_sensor_refresh(
+            self, notify=notify, raise_on_error=raise_on_error
+        )
 
     @callback
     def _on_websocket_message(self, message: Any) -> None:
@@ -985,99 +886,15 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
                 parsed.event_type,
             )
 
+    @callback
+    def _mark_poll_complete(self) -> None:
+        """Mark the coordinator available and stamp ``last_update``."""
+        self._available = True
+        self.data = {**self.data, "last_update": datetime.now(tz=UTC)}
+
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch Protect data from API."""
-        if not self.protect_client:
-            _LOGGER.debug("Protect coordinator: No Protect client available")
-            return self.data
-
-        outcome, token = self._poll_cycles.begin_cycle()
-        try:
-            _LOGGER.debug("Protect coordinator: Fetching Protect data")
-
-            # Expire stale event latches against the pre-poll data, before
-            # `_fetch_cameras` rebuilds the cameras from REST.
-            self._apply(PollStarted())
-
-            await self._fetch_cameras()
-            await self._fetch_lights()
-            # Fetch sensors (coordinated through async_refresh_sensors).
-            # raise_on_error=True ensures sustained /sensors outages fail the poll.
-            await self.async_refresh_sensors(notify=False, raise_on_error=True)
-            await self._fetch_nvr()
-            await self._probe_global_alarm_manager()
-            await self._fetch_chimes()
-            await self._fetch_viewers()
-            await self._fetch_liveviews()
-
-            # Fetch Protect 7.3.70 security devices
-            await self._fetch_fobs()
-            await self._fetch_link_stations()
-            await self._fetch_alarm_hubs()
-            await self._fetch_sirens()
-            await self._fetch_speakers()
-            if self._any_nvr_uses_external_alarm_manager():
-                await self._fetch_external_arm_profiles()
-            else:
-                self._disable_external_arm_profiles()
-
-            self._available = True
-            self.data = {**self.data, "last_update": datetime.now(tz=UTC)}
-
-            # Count missing devices and remove stale ones (Gold requirement).
-            self._apply(PollCompleted())
-
-            _LOGGER.debug(
-                "Protect coordinator: Update complete - "
-                "%d cameras, %d lights, %d sensors, %d NVRs, "
-                "%d chimes, %d viewers, %d liveviews, "
-                "%d fobs, %d link stations, %d alarm hubs, %d sirens, %d speakers",
-                len(self.data["cameras"]),
-                len(self.data["lights"]),
-                len(self.data["sensors"]),
-                len(self.data["nvrs"]),
-                len(self.data["chimes"]),
-                len(self.data["viewers"]),
-                len(self.data["liveviews"]),
-                len(self.data["fobs"]),
-                len(self.data["link_stations"]),
-                len(self.data["alarm_hubs"]),
-                len(self.data["sirens"]),
-                len(self.data["speakers"]),
-            )
-
-            return self.data
-
-        except ConfigEntryAuthFailed as err:
-            self._poll_cycles.record_cycle_exception(err, auth_failed=True)
-            raise
-        except UniFiAuthenticationError as err:
-            self._poll_cycles.record_cycle_exception(err, auth_failed=True)
-            self._handle_auth_error(err)
-        except UniFiConnectionError as err:
-            self._poll_cycles.record_cycle_exception(err)
-            self._handle_connection_error(err)
-        except UniFiTimeoutError as err:
-            self._poll_cycles.record_cycle_exception(err, recorded_backoff=True)
-            self._handle_timeout_error(err)
-        except UniFiResponseError as err:
-            self._poll_cycles.record_cycle_exception(
-                err, recorded_backoff=is_backoff_eligible_error(err)
-            )
-            self._handle_response_error(err)
-        except Exception as err:
-            self._poll_cycles.record_cycle_exception(err)
-            self._handle_generic_error(err)
-        finally:
-            self._poll_cycles.finish_cycle(
-                outcome,
-                token,
-                record_failure=self._record_poll_failure,
-                record_success=self._record_poll_success,
-            )
-
-        # Should never reach here due to raises above
-        return self.data  # pragma: no cover
+        return await async_run_protect_poll(self)
 
     async def _fetch_cameras(self) -> None:
         """Fetch camera data."""
@@ -1086,9 +903,14 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
 
         _LOGGER.debug("Protect coordinator: Fetching cameras")
         stamp = begin_request(self._events, "cameras", self._now())
+        seed, self._initial_cameras = self._initial_cameras, None
         outcome: RestOutcome
         try:
-            result = await self.protect_client.cameras.get_all_result()
+            result = (
+                seed
+                if seed is not None
+                else await self.protect_client.cameras.get_all_result()
+            )
             # Rebuild the dict from the API response so cameras removed from
             # Protect disappear from coordinator data (enables stale cleanup).
             cameras: dict[str, Any] = {}
@@ -1349,14 +1171,7 @@ class UnifiInsightsProtectCoordinator(UnifiInsightsBaseCoordinator):
 
     async def _reconcile_external_arm_profiles(self) -> None:
         """Reconcile external arm profiles on the 30s timer when enabled on an NVR."""
-        if not self._any_nvr_uses_external_alarm_manager():
-            self._disable_external_arm_profiles()
-            return
-
-        before = self.data.get("external_arm_profiles", {})
-        await self._fetch_external_arm_profiles()
-        if self.data.get("external_arm_profiles") != before:
-            self.async_update_listeners()
+        await async_reconcile_external_arm_profiles(self)
 
     @callback
     def _disable_external_arm_profiles(self) -> None:

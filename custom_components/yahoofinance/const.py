@@ -2,7 +2,9 @@
 
 from datetime import timedelta
 import logging
-from typing import Final
+from typing import Any, Final
+
+from homeassistant.const import CONF_SCAN_INTERVAL
 
 # Additional attributes exposed by the sensor
 ATTR_CURRENCY_SYMBOL: Final = "currencySymbol"
@@ -209,15 +211,33 @@ XHR_REQUEST_HEADERS: Final = {
 }
 """ Headers for all XHR requests. """
 
+YAHOO_QUOTE_URL: Final = "https://finance.yahoo.com/quote/"
+
 CONF_SYMBOLS: Final = "symbols"
 DEFAULT_CURRENCY: Final = "USD"
 DEFAULT_CURRENCY_SYMBOL: Final = "$"
 DOMAIN: Final = "yahoofinance"
+SUBENTRY_TYPE_SYMBOL: Final = "symbol"
+CONFIG_ENTRY_VERSION: Final = 1
+"""Config entry version.
+
+Symbols are stored only in symbol subentries. Entries have never existed in another
+layout, so there is no migration; add `async_migrate_entry` and bump this when the
+stored data changes.
+"""
 SERVICE_REFRESH: Final = "refresh_symbols"
+YAML_IMPORT_UNIQUE_ID: Final = "legacy_yaml"
+YAML_DEPRECATED_ISSUE_ID: Final = "deprecated_yaml"
+"""Repair issue shown while a `yahoofinance:` YAML section is present."""
+YAML_INVALID_ISSUE_ID: Final = "invalid_yaml"
+"""Repair issue shown when the `yahoofinance:` YAML section cannot be imported."""
 
 DEFAULT_SCAN_INTERVAL: Final = timedelta(hours=6)
 MANUAL_SCAN_INTERVAL: Final = "manual"
 MINIMUM_SCAN_INTERVAL: Final = timedelta(seconds=30)
+
+RELOAD_DEBOUNCE_DELAY: Final = 1.0
+"""Seconds to wait for further configuration changes before reloading an entry."""
 
 CRUMB_RETRY_DELAY: Final = 15
 """Default duration for crumb re-try request."""
@@ -265,5 +285,21 @@ CURRENCY_CODES: Final = {
     "xpf": "CFPF",
     "xxx": "¤",
 }
+
+SETTING_DEFAULTS: Final[dict[str, Any]] = {
+    CONF_SCAN_INTERVAL: DEFAULT_SCAN_INTERVAL,
+    CONF_DECIMAL_PLACES: DEFAULT_CONF_DECIMAL_PLACES,
+    CONF_INCLUDE_DIVIDEND_VALUES: DEFAULT_CONF_INCLUDE_DIVIDEND_VALUES,
+    CONF_INCLUDE_FIFTY_DAY_VALUES: DEFAULT_CONF_INCLUDE_FIFTY_DAY_VALUES,
+    CONF_INCLUDE_FIFTY_TWO_WEEK_VALUES: DEFAULT_CONF_INCLUDE_FIFTY_TWO_WEEK_VALUES,
+    CONF_INCLUDE_OVERNIGHT_VALUES: DEFAULT_CONF_INCLUDE_OVERNIGHT_VALUES,
+    CONF_INCLUDE_POST_VALUES: DEFAULT_CONF_INCLUDE_POST_VALUES,
+    CONF_INCLUDE_PRE_VALUES: DEFAULT_CONF_INCLUDE_PRE_VALUES,
+    CONF_INCLUDE_TWO_HUNDRED_DAY_VALUES: DEFAULT_CONF_INCLUDE_TWO_HUNDRED_DAY_VALUES,
+    CONF_SHOW_TRENDING_ICON: DEFAULT_CONF_SHOW_TRENDING_ICON,
+    CONF_SHOW_CURRENCY_SYMBOL_AS_UNIT: DEFAULT_CONF_SHOW_CURRENCY_SYMBOL_AS_UNIT,
+    CONF_SHOW_OFF_MARKET_VALUES: DEFAULT_CONF_SHOW_OFF_MARKET_VALUES,
+}
+"""Integration-wide settings and their defaults."""
 
 LOGGER = logging.getLogger(__package__)
