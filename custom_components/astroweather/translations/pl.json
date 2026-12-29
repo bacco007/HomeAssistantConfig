@@ -74,17 +74,201 @@
     }
   },
   "entity": {
-    "binary_sensor": {
-      "gfs_supplementary_data": {
-        "name": "Dane uzupełniające GFS",
-        "state": {
-          "on": "Aktywne",
-          "off": "Szacowane"
-        }
-      }
-    },
     "sensor": {
+      "forecast_length": {
+        "name": "Długość prognozy"
+      },
+      "location_name": {
+        "name": "Nazwa lokalizacji"
+      },
+      "latitude": {
+        "name": "Szerokość geograficzna"
+      },
+      "longitude": {
+        "name": "Długość geograficzna"
+      },
+      "elevation": {
+        "name": "Wysokość"
+      },
+      "time_shift": {
+        "name": "Przesunięcie czasu"
+      },
+      "forecast_time": {
+        "name": "Znacznik czasu"
+      },
+      "cloudcover_percentage": {
+        "name": "Zachmurzenie"
+      },
+      "cloudless_percentage": {
+        "name": "Bezchmurnie"
+      },
+      "cloud_area_fraction_percentage": {
+        "name": "Powierzchnia chmur"
+      },
+      "cloud_area_fraction_high_percentage": {
+        "name": "Powierzchnia chmur wysokich"
+      },
+      "cloud_area_fraction_medium_percentage": {
+        "name": "Powierzchnia chmur średnich"
+      },
+      "cloud_area_fraction_low_percentage": {
+        "name": "Powierzchnia chmur niskich"
+      },
+      "fog_area_fraction_percentage": {
+        "name": "Powierzchnia mgły"
+      },
+      "fog2m_area_fraction_percentage": {
+        "name": "Powierzchnia mgły na 2 m"
+      },
+      "seeing_percentage": {
+        "name": "Procent seeingu"
+      },
+      "seeing": {
+        "name": "Seeing"
+      },
+      "transparency_percentage": {
+        "name": "Przejrzystość"
+      },
+      "transparency_plain": {
+        "name": "Przejrzystość (tekst)"
+      },
+      "lifted_index": {
+        "name": "Lifted index"
+      },
+      "lifted_index_plain": {
+        "name": "Lifted index (tekst)"
+      },
+      "rh2m": {
+        "name": "Wilgotność względna na 2 m"
+      },
+      "calm_percentage": {
+        "name": "Cisza wiatrowa"
+      },
+      "wind10m_direction": {
+        "name": "Kierunek wiatru na 10 m"
+      },
+      "wind10m_speed": {
+        "name": "Prędkość wiatru na 10 m"
+      },
+      "temp2m": {
+        "name": "Temperatura na 2 m"
+      },
+      "dewpoint2m": {
+        "name": "Punkt rosy na 2 m"
+      },
+      "precipitation_amount": {
+        "name": "Suma opadów"
+      },
+      "condition_percentage": {
+        "name": "Warunki"
+      },
+      "sun_altitude": {
+        "name": "Wysokość Słońca"
+      },
+      "sun_azimuth": {
+        "name": "Azymut Słońca"
+      },
+      "sun_next_setting": {
+        "name": "Następny zachód Słońca"
+      },
+      "sun_next_setting_nautical": {
+        "name": "Następny zachód Słońca żeglarski"
+      },
+      "sun_next_setting_astro": {
+        "name": "Następny zachód Słońca astronomiczny"
+      },
+      "sun_next_rising": {
+        "name": "Następny wschód Słońca"
+      },
+      "sun_next_rising_nautical": {
+        "name": "Następny wschód Słońca żeglarski"
+      },
+      "sun_next_rising_astro": {
+        "name": "Następny wschód Słońca astronomiczny"
+      },
+      "sun_constellation": {
+        "name": "Gwiazdozbiór Słońca"
+      },
+      "moon_next_rising": {
+        "name": "Następny wschód Księżyca"
+      },
+      "moon_next_setting": {
+        "name": "Następny zachód Księżyca"
+      },
+      "moon_next_transit": {
+        "name": "Następne górowanie Księżyca"
+      },
+      "moon_transit_altitude": {
+        "name": "Wysokość górowania Księżyca"
+      },
+      "moon_phase": {
+        "name": "Faza Księżyca"
+      },
+      "moon_icon": {
+        "name": "Ikona Księżyca"
+      },
+      "moon_next_new_moon": {
+        "name": "Następny nów"
+      },
+      "moon_next_full_moon": {
+        "name": "Następna pełnia"
+      },
+      "moon_altitude": {
+        "name": "Wysokość Księżyca"
+      },
+      "moon_azimuth": {
+        "name": "Azymut Księżyca"
+      },
+      "moon_distance_km": {
+        "name": "Odległość Księżyca"
+      },
+      "moon_relative_distance": {
+        "name": "Względna odległość Księżyca"
+      },
+      "moon_angular_size": {
+        "name": "Rozmiar kątowy Księżyca"
+      },
+      "moon_relative_size": {
+        "name": "Względny rozmiar Księżyca"
+      },
+      "moon_constellation": {
+        "name": "Gwiazdozbiór Księżyca"
+      },
+      "moon_next_dark_night": {
+        "name": "Następna ciemna noc"
+      },
+      "imaging_window_start": {
+        "name": "Początek okna obserwacyjnego"
+      },
+      "imaging_window_end": {
+        "name": "Koniec okna obserwacyjnego"
+      },
+      "imaging_window_duration": {
+        "name": "Czas trwania okna obserwacyjnego"
+      },
+      "imaging_window_condition": {
+        "name": "Warunki w oknie obserwacyjnym"
+      },
+      "dew_spread": {
+        "name": "Różnica temperatury i punktu rosy"
+      },
+      "dew_risk_from": {
+        "name": "Ryzyko rosy od"
+      },
+      "night_duration_astronomical": {
+        "name": "Długość nocy astronomicznej"
+      },
+      "deep_sky_darkness": {
+        "name": "Ciemność dla głębokiego nieba"
+      },
+      "deepsky_forecast_today": {
+        "name": "Prognoza głębokiego nieba na dziś"
+      },
+      "deepsky_forecast_today_plain": {
+        "name": "Prognoza głębokiego nieba na dziś (tekst)"
+      },
       "deepsky_forecast_today_desc": {
+        "name": "Opis prognozy głębokiego nieba na dziś",
         "state": {
           "clearsky": "Bezchmurnie",
           "fair": "Pogodnie",
@@ -129,7 +313,14 @@
           "heavysnowandthunder": "Silny śnieg z burzą"
         }
       },
+      "deepsky_forecast_tomorrow": {
+        "name": "Prognoza głębokiego nieba na jutro"
+      },
+      "deepsky_forecast_tomorrow_plain": {
+        "name": "Prognoza głębokiego nieba na jutro (tekst)"
+      },
       "deepsky_forecast_tomorrow_desc": {
+        "name": "Opis prognozy głębokiego nieba na jutro",
         "state": {
           "clearsky": "Bezchmurnie",
           "fair": "Pogodnie",
@@ -173,7 +364,46 @@
           "snowandthunder": "Śnieg z burzą",
           "heavysnowandthunder": "Silny śnieg z burzą"
         }
+      },
+      "uptonight": {
+        "name": "Uptonight"
       }
+    },
+    "binary_sensor": {
+      "deep_sky_view": {
+        "name": "Widok głębokiego nieba"
+      },
+      "deep_sky_darkness_moon_rises": {
+        "name": "Księżyc wschodzi w czasie ciemności"
+      },
+      "deep_sky_darkness_moon_sets": {
+        "name": "Księżyc zachodzi w czasie ciemności"
+      },
+      "deep_sky_darkness_moon_always_up": {
+        "name": "Księżyc zawsze nad horyzontem w czasie ciemności"
+      },
+      "deep_sky_darkness_moon_always_down": {
+        "name": "Księżyc zawsze pod horyzontem w czasie ciemności"
+      },
+      "imaging_window_active": {
+        "name": "Okno obserwacyjne aktywne"
+      },
+      "dew_risk": {
+        "name": "Ryzyko rosy"
+      },
+      "gfs_supplementary_data": {
+        "name": "Dane uzupełniające GFS",
+        "state": {
+          "on": "Aktywne",
+          "off": "Szacowane"
+        }
+      }
+    }
+  },
+  "services": {
+    "refresh": {
+      "name": "Odśwież",
+      "description": "Pobiera od razu nowe dane dla wybranych instancji AstroWeather lub dla wszystkich, jeśli nie wskazano celu. Cele są odświeżane jeden po drugim."
     }
   }
 }

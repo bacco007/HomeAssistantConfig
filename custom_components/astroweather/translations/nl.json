@@ -1,0 +1,409 @@
+{
+  "config": {
+    "step": {
+      "location": {
+        "description": "Instellingen voor de geografische locatie en tijdzone.",
+        "data": {
+          "location_name": "Naam voor de locatie van je telescoop",
+          "latitude": "Breedtegraad (-89° tot 89°)",
+          "longitude": "Lengtegraad (-180° tot 180°)",
+          "elevation": "Hoogte (-50 m tot 9000 m)",
+          "timezone_info": "Tijdzone (TZ-database)"
+        }
+      },
+      "calculation": {
+        "description": "Instellingen voor de berekening van de omstandigheden, het interval van de voorspellingsupdates, het pad naar je /config/www en de schakelaar voor de experimentele functies van AstroWeather.",
+        "data": {
+          "cloudcover_weight": "Weging bewolking",
+          "fog_weight": "Weging mistdichtheid",
+          "seeing_weight": "Weging seeing",
+          "transparency_weight": "Weging transparantie",
+          "calm_weight": "Weging van de mate van windstilte",
+          "imaging_window_threshold": "Minimale omstandigheid voor het opnamevenster (%)",
+          "forecast_interval": "Interval tussen voorspellingsupdates (min, 0 = alleen handmatig)",
+          "uptonight_path": "Pad naar /conf/www",
+          "experimental_features": "Experimentele functies",
+          "open_meteo_service": "Te gebruiken Open-Meteo-dienst"
+        }
+      },
+      "cloudweakening": {
+        "description": "Instellingen voor de invloed van bewolking op verschillende hoogtes op de berekening.",
+        "data": {
+          "cloudcover_high_weakening": "Invloed hoge bewolking (%)",
+          "cloudcover_medium_weakening": "Invloed middelhoge bewolking (%)",
+          "cloudcover_low_weakening": "Invloed lage bewolking (%)"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "location": {
+        "description": "Instellingen voor de geografische locatie en tijdzone.",
+        "data": {
+          "location_name": "Naam voor de locatie van je telescoop",
+          "latitude": "Breedtegraad (-89° tot 89°)",
+          "longitude": "Lengtegraad (-180° tot 180°)",
+          "elevation": "Hoogte (-50 m tot 9000 m)",
+          "timezone_info": "Tijdzone (TZ-database)"
+        }
+      },
+      "calculation": {
+        "description": "Instellingen voor de berekening van de omstandigheden, het interval van de voorspellingsupdates, het pad naar je /config/www en de schakelaar voor de experimentele functies van AstroWeather.",
+        "data": {
+          "cloudcover_weight": "Weging bewolking",
+          "fog_weight": "Weging mistdichtheid",
+          "seeing_weight": "Weging seeing",
+          "transparency_weight": "Weging transparantie",
+          "calm_weight": "Weging windstilte",
+          "imaging_window_threshold": "Minimale omstandigheid voor het opnamevenster (%)",
+          "forecast_interval": "Interval tussen voorspellingsupdates (min, 0 = alleen handmatig)",
+          "uptonight_path": "Pad naar conf/www",
+          "experimental_features": "Experimentele functies",
+          "open_meteo_service": "Te gebruiken Open-Meteo-dienst"
+        }
+      },
+      "cloudweakening": {
+        "description": "Instellingen voor de invloed van bewolking op verschillende hoogtes op de berekening.",
+        "data": {
+          "cloudcover_high_weakening": "Invloed hoge bewolking (%)",
+          "cloudcover_medium_weakening": "Invloed middelhoge bewolking (%)",
+          "cloudcover_low_weakening": "Invloed lage bewolking (%)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "deep_sky_view": {
+        "name": "Deep-sky-zicht"
+      },
+      "deep_sky_darkness_moon_rises": {
+        "name": "Maan komt op tijdens duisternis"
+      },
+      "deep_sky_darkness_moon_sets": {
+        "name": "Maan gaat onder tijdens duisternis"
+      },
+      "deep_sky_darkness_moon_always_up": {
+        "name": "Maan altijd op tijdens duisternis"
+      },
+      "deep_sky_darkness_moon_always_down": {
+        "name": "Maan altijd onder tijdens duisternis"
+      },
+      "imaging_window_active": {
+        "name": "Opnamevenster actief"
+      },
+      "dew_risk": {
+        "name": "Dauwrisico"
+      },
+      "gfs_supplementary_data": {
+        "name": "Aanvullende GFS-gegevens",
+        "state": {
+          "on": "Actief",
+          "off": "Geschat"
+        }
+      }
+    },
+    "sensor": {
+      "forecast_length": {
+        "name": "Voorspellingsduur"
+      },
+      "location_name": {
+        "name": "Locatienaam"
+      },
+      "latitude": {
+        "name": "Breedtegraad"
+      },
+      "longitude": {
+        "name": "Lengtegraad"
+      },
+      "elevation": {
+        "name": "Hoogte"
+      },
+      "time_shift": {
+        "name": "Tijdverschuiving"
+      },
+      "forecast_time": {
+        "name": "Tijdstip"
+      },
+      "cloudcover_percentage": {
+        "name": "Bewolking"
+      },
+      "cloudless_percentage": {
+        "name": "Onbewolkt"
+      },
+      "cloud_area_fraction_percentage": {
+        "name": "Bewolkt oppervlak"
+      },
+      "cloud_area_fraction_high_percentage": {
+        "name": "Bewolkt oppervlak hoog"
+      },
+      "cloud_area_fraction_medium_percentage": {
+        "name": "Bewolkt oppervlak middelhoog"
+      },
+      "cloud_area_fraction_low_percentage": {
+        "name": "Bewolkt oppervlak laag"
+      },
+      "fog_area_fraction_percentage": {
+        "name": "Mistoppervlak"
+      },
+      "fog2m_area_fraction_percentage": {
+        "name": "Mistoppervlak op 2 m"
+      },
+      "seeing_percentage": {
+        "name": "Seeing-percentage"
+      },
+      "seeing": {
+        "name": "Seeing"
+      },
+      "transparency_percentage": {
+        "name": "Transparantie"
+      },
+      "transparency_plain": {
+        "name": "Transparantie (tekst)"
+      },
+      "lifted_index": {
+        "name": "Lifted index"
+      },
+      "lifted_index_plain": {
+        "name": "Lifted index (tekst)"
+      },
+      "rh2m": {
+        "name": "Relatieve luchtvochtigheid op 2 m"
+      },
+      "calm_percentage": {
+        "name": "Windstilte"
+      },
+      "wind10m_direction": {
+        "name": "Windrichting op 10 m"
+      },
+      "wind10m_speed": {
+        "name": "Windsnelheid op 10 m"
+      },
+      "temp2m": {
+        "name": "Temperatuur op 2 m"
+      },
+      "dewpoint2m": {
+        "name": "Dauwpunt op 2 m"
+      },
+      "precipitation_amount": {
+        "name": "Neerslaghoeveelheid"
+      },
+      "condition_percentage": {
+        "name": "Omstandigheid"
+      },
+      "sun_altitude": {
+        "name": "Zonhoogte"
+      },
+      "sun_azimuth": {
+        "name": "Azimut zon"
+      },
+      "sun_next_setting": {
+        "name": "Volgende zonsondergang"
+      },
+      "sun_next_setting_nautical": {
+        "name": "Volgende zonsondergang nautisch"
+      },
+      "sun_next_setting_astro": {
+        "name": "Volgende zonsondergang astronomisch"
+      },
+      "sun_next_rising": {
+        "name": "Volgende zonsopkomst"
+      },
+      "sun_next_rising_nautical": {
+        "name": "Volgende zonsopkomst nautisch"
+      },
+      "sun_next_rising_astro": {
+        "name": "Volgende zonsopkomst astronomisch"
+      },
+      "sun_constellation": {
+        "name": "Sterrenbeeld zon"
+      },
+      "moon_next_rising": {
+        "name": "Volgende maanopkomst"
+      },
+      "moon_next_setting": {
+        "name": "Volgende maanondergang"
+      },
+      "moon_next_transit": {
+        "name": "Volgende maandoorgang"
+      },
+      "moon_transit_altitude": {
+        "name": "Hoogte maandoorgang"
+      },
+      "moon_phase": {
+        "name": "Maanfase"
+      },
+      "moon_icon": {
+        "name": "Maanpictogram"
+      },
+      "moon_next_new_moon": {
+        "name": "Volgende nieuwe maan"
+      },
+      "moon_next_full_moon": {
+        "name": "Volgende volle maan"
+      },
+      "moon_altitude": {
+        "name": "Maanhoogte"
+      },
+      "moon_azimuth": {
+        "name": "Azimut maan"
+      },
+      "moon_distance_km": {
+        "name": "Afstand maan"
+      },
+      "moon_relative_distance": {
+        "name": "Relatieve afstand maan"
+      },
+      "moon_angular_size": {
+        "name": "Hoekgrootte maan"
+      },
+      "moon_relative_size": {
+        "name": "Relatieve grootte maan"
+      },
+      "moon_constellation": {
+        "name": "Sterrenbeeld maan"
+      },
+      "moon_next_dark_night": {
+        "name": "Volgende donkere nacht"
+      },
+      "imaging_window_start": {
+        "name": "Begin opnamevenster"
+      },
+      "imaging_window_end": {
+        "name": "Einde opnamevenster"
+      },
+      "imaging_window_duration": {
+        "name": "Duur opnamevenster"
+      },
+      "imaging_window_condition": {
+        "name": "Omstandigheid opnamevenster"
+      },
+      "dew_spread": {
+        "name": "Dauwpuntspreiding"
+      },
+      "dew_risk_from": {
+        "name": "Dauwrisico vanaf"
+      },
+      "night_duration_astronomical": {
+        "name": "Duur astronomische nacht"
+      },
+      "deep_sky_darkness": {
+        "name": "Deep-sky-duisternis"
+      },
+      "deepsky_forecast_today": {
+        "name": "Deep-sky-voorspelling vandaag"
+      },
+      "deepsky_forecast_today_plain": {
+        "name": "Deep-sky-voorspelling vandaag (tekst)"
+      },
+      "deepsky_forecast_today_desc": {
+        "name": "Omschrijving deep-sky-voorspelling vandaag",
+        "state": {
+          "clearsky": "Onbewolkt",
+          "fair": "Licht bewolkt",
+          "partlycloudy": "Half bewolkt",
+          "cloudy": "Bewolkt",
+          "fog": "Mist",
+          "lightrainshowers": "Lichte regenbuien",
+          "rainshowers": "Regenbuien",
+          "heavyrainshowers": "Zware regenbuien",
+          "lightrainshowersandthunder": "Lichte regenbuien en onweer",
+          "rainshowersandthunder": "Regenbuien en onweer",
+          "heavyrainshowersandthunder": "Zware regenbuien en onweer",
+          "lightsleetshowers": "Lichte natte sneeuwbuien",
+          "sleetshowers": "Natte sneeuwbuien",
+          "heavysleetshowers": "Zware natte sneeuwbuien",
+          "lightssleetshowersandthunder": "Lichte natte sneeuwbuien en onweer",
+          "sleetshowersandthunder": "Natte sneeuwbuien en onweer",
+          "heavysleetshowersandthunder": "Zware natte sneeuwbuien en onweer",
+          "lightsnowshowers": "Lichte sneeuwbuien",
+          "snowshowers": "Sneeuwbuien",
+          "heavysnowshowers": "Zware sneeuwbuien",
+          "lightssnowshowersandthunder": "Lichte sneeuwbuien en onweer",
+          "snowshowersandthunder": "Sneeuwbuien en onweer",
+          "heavysnowshowersandthunder": "Zware sneeuwbuien en onweer",
+          "lightrain": "Lichte regen",
+          "rain": "Regen",
+          "heavyrain": "Zware regen",
+          "lightrainandthunder": "Lichte regen en onweer",
+          "rainandthunder": "Regen en onweer",
+          "heavyrainandthunder": "Zware regen en onweer",
+          "lightsleet": "Lichte natte sneeuw",
+          "sleet": "Natte sneeuw",
+          "heavysleet": "Zware natte sneeuw",
+          "lightsleetandthunder": "Lichte natte sneeuw en onweer",
+          "sleetandthunder": "Natte sneeuw en onweer",
+          "heavysleetandthunder": "Zware natte sneeuw en onweer",
+          "lightsnow": "Lichte sneeuw",
+          "snow": "Sneeuw",
+          "heavysnow": "Zware sneeuw",
+          "lightsnowandthunder": "Lichte sneeuw en onweer",
+          "snowandthunder": "Sneeuw en onweer",
+          "heavysnowandthunder": "Zware sneeuw en onweer"
+        }
+      },
+      "deepsky_forecast_tomorrow": {
+        "name": "Deep-sky-voorspelling morgen"
+      },
+      "deepsky_forecast_tomorrow_plain": {
+        "name": "Deep-sky-voorspelling morgen (tekst)"
+      },
+      "deepsky_forecast_tomorrow_desc": {
+        "name": "Omschrijving deep-sky-voorspelling morgen",
+        "state": {
+          "clearsky": "Onbewolkt",
+          "fair": "Licht bewolkt",
+          "partlycloudy": "Half bewolkt",
+          "cloudy": "Bewolkt",
+          "fog": "Mist",
+          "lightrainshowers": "Lichte regenbuien",
+          "rainshowers": "Regenbuien",
+          "heavyrainshowers": "Zware regenbuien",
+          "lightrainshowersandthunder": "Lichte regenbuien en onweer",
+          "rainshowersandthunder": "Regenbuien en onweer",
+          "heavyrainshowersandthunder": "Zware regenbuien en onweer",
+          "lightsleetshowers": "Lichte natte sneeuwbuien",
+          "sleetshowers": "Natte sneeuwbuien",
+          "heavysleetshowers": "Zware natte sneeuwbuien",
+          "lightssleetshowersandthunder": "Lichte natte sneeuwbuien en onweer",
+          "sleetshowersandthunder": "Natte sneeuwbuien en onweer",
+          "heavysleetshowersandthunder": "Zware natte sneeuwbuien en onweer",
+          "lightsnowshowers": "Lichte sneeuwbuien",
+          "snowshowers": "Sneeuwbuien",
+          "heavysnowshowers": "Zware sneeuwbuien",
+          "lightssnowshowersandthunder": "Lichte sneeuwbuien en onweer",
+          "snowshowersandthunder": "Sneeuwbuien en onweer",
+          "heavysnowshowersandthunder": "Zware sneeuwbuien en onweer",
+          "lightrain": "Lichte regen",
+          "rain": "Regen",
+          "heavyrain": "Zware regen",
+          "lightrainandthunder": "Lichte regen en onweer",
+          "rainandthunder": "Regen en onweer",
+          "heavyrainandthunder": "Zware regen en onweer",
+          "lightsleet": "Lichte natte sneeuw",
+          "sleet": "Natte sneeuw",
+          "heavysleet": "Zware natte sneeuw",
+          "lightsleetandthunder": "Lichte natte sneeuw en onweer",
+          "sleetandthunder": "Natte sneeuw en onweer",
+          "heavysleetandthunder": "Zware natte sneeuw en onweer",
+          "lightsnow": "Lichte sneeuw",
+          "snow": "Sneeuw",
+          "heavysnow": "Zware sneeuw",
+          "lightsnowandthunder": "Lichte sneeuw en onweer",
+          "snowandthunder": "Sneeuw en onweer",
+          "heavysnowandthunder": "Zware sneeuw en onweer"
+        }
+      },
+      "uptonight": {
+        "name": "Uptonight"
+      }
+    }
+  },
+  "services": {
+    "refresh": {
+      "name": "Vernieuwen",
+      "description": "Haal nu nieuwe gegevens op voor de gekozen AstroWeather-instanties, of voor allemaal als er geen doel is opgegeven. De doelen worden na elkaar vernieuwd."
+    }
+  }
+}

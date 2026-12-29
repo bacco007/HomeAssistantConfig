@@ -75,6 +75,27 @@
   },
   "entity": {
     "binary_sensor": {
+      "deep_sky_view": {
+        "name": "Deep Sky View"
+      },
+      "deep_sky_darkness_moon_rises": {
+        "name": "Moon rises during darkness"
+      },
+      "deep_sky_darkness_moon_sets": {
+        "name": "Moon sets during darkness"
+      },
+      "deep_sky_darkness_moon_always_up": {
+        "name": "Moon always up during darkness"
+      },
+      "deep_sky_darkness_moon_always_down": {
+        "name": "Moon always down during darkness"
+      },
+      "imaging_window_active": {
+        "name": "Imaging Window Active"
+      },
+      "dew_risk": {
+        "name": "Dew Risk"
+      },
       "gfs_supplementary_data": {
         "name": "GFS Supplementary Data",
         "state": {
@@ -84,7 +105,200 @@
       }
     },
     "sensor": {
+      "forecast_length": {
+        "name": "Forecast Length"
+      },
+      "location_name": {
+        "name": "Location Name"
+      },
+      "latitude": {
+        "name": "Latitude"
+      },
+      "longitude": {
+        "name": "Longitude"
+      },
+      "elevation": {
+        "name": "Elevation"
+      },
+      "time_shift": {
+        "name": "Time Shift"
+      },
+      "forecast_time": {
+        "name": "Timestamp"
+      },
+      "cloudcover_percentage": {
+        "name": "Cloud Cover"
+      },
+      "cloudless_percentage": {
+        "name": "Cloudless"
+      },
+      "cloud_area_fraction_percentage": {
+        "name": "Clouds Area"
+      },
+      "cloud_area_fraction_high_percentage": {
+        "name": "Clouds Area High"
+      },
+      "cloud_area_fraction_medium_percentage": {
+        "name": "Clouds Area Medium"
+      },
+      "cloud_area_fraction_low_percentage": {
+        "name": "Clouds Area Low"
+      },
+      "fog_area_fraction_percentage": {
+        "name": "Fog Area"
+      },
+      "fog2m_area_fraction_percentage": {
+        "name": "Fog 2m Area"
+      },
+      "seeing_percentage": {
+        "name": "Seeing Percentage"
+      },
+      "seeing": {
+        "name": "Seeing"
+      },
+      "transparency_percentage": {
+        "name": "Transparency"
+      },
+      "transparency_plain": {
+        "name": "Transparency Plain"
+      },
+      "lifted_index": {
+        "name": "Lifted Index"
+      },
+      "lifted_index_plain": {
+        "name": "Lifted Index Plain"
+      },
+      "rh2m": {
+        "name": "2m Relative Humidity"
+      },
+      "calm_percentage": {
+        "name": "Calm Percentage"
+      },
+      "wind10m_direction": {
+        "name": "10m Wind Direction"
+      },
+      "wind10m_speed": {
+        "name": "10m Wind Speed"
+      },
+      "temp2m": {
+        "name": "2m Temperature"
+      },
+      "dewpoint2m": {
+        "name": "2m Dewpoint"
+      },
+      "precipitation_amount": {
+        "name": "Precipitation Amount"
+      },
+      "condition_percentage": {
+        "name": "Condition"
+      },
+      "sun_altitude": {
+        "name": "Sun Altitude"
+      },
+      "sun_azimuth": {
+        "name": "Sun Azimuth"
+      },
+      "sun_next_setting": {
+        "name": "Sun Next Setting"
+      },
+      "sun_next_setting_nautical": {
+        "name": "Sun Next Setting Nautical"
+      },
+      "sun_next_setting_astro": {
+        "name": "Sun Next Setting Astronomical"
+      },
+      "sun_next_rising": {
+        "name": "Sun Next Rising"
+      },
+      "sun_next_rising_nautical": {
+        "name": "Sun Next Rising Nautical"
+      },
+      "sun_next_rising_astro": {
+        "name": "Sun Next Rising Astronomical"
+      },
+      "sun_constellation": {
+        "name": "Sun Constellation"
+      },
+      "moon_next_rising": {
+        "name": "Moon Next Rising"
+      },
+      "moon_next_setting": {
+        "name": "Moon Next Setting"
+      },
+      "moon_next_transit": {
+        "name": "Moon Next Transit"
+      },
+      "moon_transit_altitude": {
+        "name": "Moon Transit Altitude"
+      },
+      "moon_phase": {
+        "name": "Moon Phase"
+      },
+      "moon_icon": {
+        "name": "Moon Icon"
+      },
+      "moon_next_new_moon": {
+        "name": "Moon Next New Moon"
+      },
+      "moon_next_full_moon": {
+        "name": "Moon Next Full Moon"
+      },
+      "moon_altitude": {
+        "name": "Moon Altitude"
+      },
+      "moon_azimuth": {
+        "name": "Moon Azimuth"
+      },
+      "moon_distance_km": {
+        "name": "Moon Distance"
+      },
+      "moon_relative_distance": {
+        "name": "Moon Relative Distance"
+      },
+      "moon_angular_size": {
+        "name": "Moon Angular Size"
+      },
+      "moon_relative_size": {
+        "name": "Moon Relative Size"
+      },
+      "moon_constellation": {
+        "name": "Moon Constellation"
+      },
+      "moon_next_dark_night": {
+        "name": "Moon Next Dark Night"
+      },
+      "imaging_window_start": {
+        "name": "Imaging Window Start"
+      },
+      "imaging_window_end": {
+        "name": "Imaging Window End"
+      },
+      "imaging_window_duration": {
+        "name": "Imaging Window Duration"
+      },
+      "imaging_window_condition": {
+        "name": "Imaging Window Condition"
+      },
+      "dew_spread": {
+        "name": "Dew Point Spread"
+      },
+      "dew_risk_from": {
+        "name": "Dew Risk From"
+      },
+      "night_duration_astronomical": {
+        "name": "Astronomical Night Duration"
+      },
+      "deep_sky_darkness": {
+        "name": "Deep Sky Darkness"
+      },
+      "deepsky_forecast_today": {
+        "name": "Deepsky Forecast Today"
+      },
+      "deepsky_forecast_today_plain": {
+        "name": "Deepsky Forecast Today Plain"
+      },
       "deepsky_forecast_today_desc": {
+        "name": "Deepsky Forecast Today Description",
         "state": {
           "clearsky": "Clear sky",
           "fair": "Fair",
@@ -129,7 +343,14 @@
           "heavysnowandthunder": "Heavy snow and thunder"
         }
       },
+      "deepsky_forecast_tomorrow": {
+        "name": "Deepsky Forecast Tomorrow"
+      },
+      "deepsky_forecast_tomorrow_plain": {
+        "name": "Deepsky Forecast Tomorrow Plain"
+      },
       "deepsky_forecast_tomorrow_desc": {
+        "name": "Deepsky Forecast Tomorrow Description",
         "state": {
           "clearsky": "Clear sky",
           "fair": "Fair",
@@ -173,6 +394,9 @@
           "snowandthunder": "Snow and thunder",
           "heavysnowandthunder": "Heavy snow and thunder"
         }
+      },
+      "uptonight": {
+        "name": "Uptonight"
       }
     }
   },

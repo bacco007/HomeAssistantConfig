@@ -64,9 +64,6 @@ SENSOR_TYPES = {
     ],
 }
 
-# Binary sensors with translated states in strings.json (entity.binary_sensor.<key>)
-TRANSLATED_SENSORS = ("gfs_supplementary_data",)
-
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities) -> None:
     """Set up the AstroWeather binary sensor platform."""
@@ -95,6 +92,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 class AstroWeatherBinarySensor(AstroWeatherEntity, BinarySensorEntity):
     """Implementation of a AstroWeather Weatherflow Binary Sensor."""
 
+    _attr_has_entity_name = True
+
     def __init__(self, coordinator, entries, sensor, fcst_coordinator, entry) -> None:
         """Initialize the sensor."""
         super().__init__(coordinator, entries, sensor, fcst_coordinator, entry.entry_id)
@@ -105,15 +104,8 @@ class AstroWeatherBinarySensor(AstroWeatherEntity, BinarySensorEntity):
         self._sensor_name = SENSOR_TYPES[self._sensor][SENSOR_NAME]
         self._attr_unique_id = f"{entry.entry_id}_{DOMAIN.lower()}_{self._sensor_name.lower().replace(' ', '_')}"
         self._unique_id = f"{entry.entry_id}_{DOMAIN.lower()}"
-        self._name = f"{DOMAIN.capitalize()} {self._location_name} {self._sensor_name}"
-
-        if self._sensor in TRANSLATED_SENSORS:
-            self._attr_translation_key = self._sensor
-
-    @property
-    def name(self):
-        """Return the name of the sensor."""
-        return self._name
+        # The entity name comes from the translations (entity.binary_sensor.<key>.name), the device name is prepended
+        self._attr_translation_key = self._sensor
 
     @property
     def is_on(self):

@@ -565,6 +565,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
 class AstroWeatherSensor(AstroWeatherEntity, SensorEntity):
     """Implementation of a AstroWeather Weatherflow Sensor."""
 
+    _attr_has_entity_name = True
+
     def __init__(self, coordinator, entries, sensor, fcst_coordinator, entry):
         """Initialize the sensor."""
         super().__init__(coordinator, entries, sensor, fcst_coordinator, entry.entry_id)
@@ -578,17 +580,11 @@ class AstroWeatherSensor(AstroWeatherEntity, SensorEntity):
         self._sensor_name = SENSOR_TYPES[self._sensor][SENSOR_NAME]
         self._attr_unique_id = f"{entry.entry_id}_{DOMAIN.lower()}_{self._sensor_name.lower().replace(' ', '_')}"
         self._unique_id = f"{entry.entry_id}_{DOMAIN.lower()}"
-        self._name = f"{DOMAIN.capitalize()} {self._location_name} {self._sensor_name}"
+        # The entity name comes from the translations (entity.sensor.<key>.name), the device name is prepended
+        self._attr_translation_key = self._sensor
 
         if self._sensor in DESCRIPTION_SENSORS:
-            self._attr_translation_key = self._sensor
             self._attr_options = WEATHER_SYMBOLS
-
-    @property
-    def name(self):
-        """Return the name of the sensor."""
-
-        return self._name
 
     def _weather_symbol(self, night: int) -> str | None:
         """Return the met.no weather symbol of a forecast night without its _day/_night suffix."""

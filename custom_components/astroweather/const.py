@@ -6,7 +6,7 @@ from homeassistant.const import Platform
 # Domain and platforms
 # #####################################################
 DOMAIN = "astroweather"
-VERSION = "0.84.0"
+VERSION = "0.85.0"
 MANUFACTURER = "AstroWeather"
 
 ASTROWEATHER_PLATFORMS = (

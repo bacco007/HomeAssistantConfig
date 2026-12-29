@@ -140,6 +140,9 @@ class AstroWeatherWeather(AstroWeatherEntity, WeatherEntity):
     """Representation of a weather entity."""
 
     _attr_supported_features = WeatherEntityFeature.FORECAST_HOURLY
+    # The weather entity carries the device name ("AstroWeather <location>")
+    _attr_has_entity_name = True
+    _attr_name = None
 
     def __init__(
         self,
@@ -159,12 +162,6 @@ class AstroWeatherWeather(AstroWeatherEntity, WeatherEntity):
 
         self._location_name = entries.get(CONF_LOCATION_NAME, DEFAULT_LOCATION_NAME)
         self._attr_unique_id = f"{entry.entry_id}_{DOMAIN.lower()}"
-        self._name = f"{DOMAIN.capitalize()} {self._location_name}"
-
-    @property
-    def name(self) -> str:
-        """Return the name of the sensor."""
-        return self._name
 
     @property
     def location_name(self) -> str:

@@ -74,17 +74,201 @@
     }
   },
   "entity": {
-    "binary_sensor": {
-      "gfs_supplementary_data": {
-        "name": "Doplnkové údaje GFS",
-        "state": {
-          "on": "Aktívne",
-          "off": "Odhadované"
-        }
-      }
-    },
     "sensor": {
+      "forecast_length": {
+        "name": "Dĺžka predpovede"
+      },
+      "location_name": {
+        "name": "Názov lokality"
+      },
+      "latitude": {
+        "name": "Zemepisná šírka"
+      },
+      "longitude": {
+        "name": "Zemepisná dĺžka"
+      },
+      "elevation": {
+        "name": "Nadmorská výška"
+      },
+      "time_shift": {
+        "name": "Časový posun"
+      },
+      "forecast_time": {
+        "name": "Časová značka"
+      },
+      "cloudcover_percentage": {
+        "name": "Oblačnosť"
+      },
+      "cloudless_percentage": {
+        "name": "Bez oblačnosti"
+      },
+      "cloud_area_fraction_percentage": {
+        "name": "Plocha oblakov"
+      },
+      "cloud_area_fraction_high_percentage": {
+        "name": "Plocha vysokých oblakov"
+      },
+      "cloud_area_fraction_medium_percentage": {
+        "name": "Plocha stredných oblakov"
+      },
+      "cloud_area_fraction_low_percentage": {
+        "name": "Plocha nízkych oblakov"
+      },
+      "fog_area_fraction_percentage": {
+        "name": "Plocha hmly"
+      },
+      "fog2m_area_fraction_percentage": {
+        "name": "Plocha hmly v 2 m"
+      },
+      "seeing_percentage": {
+        "name": "Percento seeingu"
+      },
+      "seeing": {
+        "name": "Seeing"
+      },
+      "transparency_percentage": {
+        "name": "Priehľadnosť"
+      },
+      "transparency_plain": {
+        "name": "Priehľadnosť (text)"
+      },
+      "lifted_index": {
+        "name": "Lifted index"
+      },
+      "lifted_index_plain": {
+        "name": "Lifted index (text)"
+      },
+      "rh2m": {
+        "name": "Relatívna vlhkosť v 2 m"
+      },
+      "calm_percentage": {
+        "name": "Bezvetrie"
+      },
+      "wind10m_direction": {
+        "name": "Smer vetra v 10 m"
+      },
+      "wind10m_speed": {
+        "name": "Rýchlosť vetra v 10 m"
+      },
+      "temp2m": {
+        "name": "Teplota v 2 m"
+      },
+      "dewpoint2m": {
+        "name": "Rosný bod v 2 m"
+      },
+      "precipitation_amount": {
+        "name": "Úhrn zrážok"
+      },
+      "condition_percentage": {
+        "name": "Podmienky"
+      },
+      "sun_altitude": {
+        "name": "Výška Slnka"
+      },
+      "sun_azimuth": {
+        "name": "Azimut Slnka"
+      },
+      "sun_next_setting": {
+        "name": "Ďalší západ Slnka"
+      },
+      "sun_next_setting_nautical": {
+        "name": "Ďalší námorný západ Slnka"
+      },
+      "sun_next_setting_astro": {
+        "name": "Ďalší astronomický západ Slnka"
+      },
+      "sun_next_rising": {
+        "name": "Ďalší východ Slnka"
+      },
+      "sun_next_rising_nautical": {
+        "name": "Ďalší námorný východ Slnka"
+      },
+      "sun_next_rising_astro": {
+        "name": "Ďalší astronomický východ Slnka"
+      },
+      "sun_constellation": {
+        "name": "Súhvezdie Slnka"
+      },
+      "moon_next_rising": {
+        "name": "Ďalší východ Mesiaca"
+      },
+      "moon_next_setting": {
+        "name": "Ďalší západ Mesiaca"
+      },
+      "moon_next_transit": {
+        "name": "Ďalšia kulminácia Mesiaca"
+      },
+      "moon_transit_altitude": {
+        "name": "Výška Mesiaca pri kulminácii"
+      },
+      "moon_phase": {
+        "name": "Fáza Mesiaca"
+      },
+      "moon_icon": {
+        "name": "Ikona Mesiaca"
+      },
+      "moon_next_new_moon": {
+        "name": "Ďalší nov"
+      },
+      "moon_next_full_moon": {
+        "name": "Ďalší spln"
+      },
+      "moon_altitude": {
+        "name": "Výška Mesiaca"
+      },
+      "moon_azimuth": {
+        "name": "Azimut Mesiaca"
+      },
+      "moon_distance_km": {
+        "name": "Vzdialenosť Mesiaca"
+      },
+      "moon_relative_distance": {
+        "name": "Relatívna vzdialenosť Mesiaca"
+      },
+      "moon_angular_size": {
+        "name": "Uhlová veľkosť Mesiaca"
+      },
+      "moon_relative_size": {
+        "name": "Relatívna veľkosť Mesiaca"
+      },
+      "moon_constellation": {
+        "name": "Súhvezdie Mesiaca"
+      },
+      "moon_next_dark_night": {
+        "name": "Ďalšia tmavá noc"
+      },
+      "imaging_window_start": {
+        "name": "Začiatok okna pozorovania"
+      },
+      "imaging_window_end": {
+        "name": "Koniec okna pozorovania"
+      },
+      "imaging_window_duration": {
+        "name": "Trvanie okna pozorovania"
+      },
+      "imaging_window_condition": {
+        "name": "Podmienky v okne pozorovania"
+      },
+      "dew_spread": {
+        "name": "Rozdiel teploty a rosného bodu"
+      },
+      "dew_risk_from": {
+        "name": "Riziko rosy od"
+      },
+      "night_duration_astronomical": {
+        "name": "Trvanie astronomickej noci"
+      },
+      "deep_sky_darkness": {
+        "name": "Tma pre hlboký vesmír"
+      },
+      "deepsky_forecast_today": {
+        "name": "Predpoveď hlbokého vesmíru dnes"
+      },
+      "deepsky_forecast_today_plain": {
+        "name": "Predpoveď hlbokého vesmíru dnes (text)"
+      },
       "deepsky_forecast_today_desc": {
+        "name": "Popis predpovede hlbokého vesmíru dnes",
         "state": {
           "clearsky": "Jasno",
           "fair": "Prevažne jasno",
@@ -129,7 +313,14 @@
           "heavysnowandthunder": "Silné sneženie a búrka"
         }
       },
+      "deepsky_forecast_tomorrow": {
+        "name": "Predpoveď hlbokého vesmíru zajtra"
+      },
+      "deepsky_forecast_tomorrow_plain": {
+        "name": "Predpoveď hlbokého vesmíru zajtra (text)"
+      },
       "deepsky_forecast_tomorrow_desc": {
+        "name": "Popis predpovede hlbokého vesmíru zajtra",
         "state": {
           "clearsky": "Jasno",
           "fair": "Prevažne jasno",
@@ -173,7 +364,46 @@
           "snowandthunder": "Sneženie a búrka",
           "heavysnowandthunder": "Silné sneženie a búrka"
         }
+      },
+      "uptonight": {
+        "name": "Uptonight"
       }
+    },
+    "binary_sensor": {
+      "deep_sky_view": {
+        "name": "Pohľad na hlboký vesmír"
+      },
+      "deep_sky_darkness_moon_rises": {
+        "name": "Mesiac vychádza počas tmy"
+      },
+      "deep_sky_darkness_moon_sets": {
+        "name": "Mesiac zapadá počas tmy"
+      },
+      "deep_sky_darkness_moon_always_up": {
+        "name": "Mesiac je počas tmy stále nad obzorom"
+      },
+      "deep_sky_darkness_moon_always_down": {
+        "name": "Mesiac je počas tmy stále pod obzorom"
+      },
+      "imaging_window_active": {
+        "name": "Okno pozorovania aktívne"
+      },
+      "dew_risk": {
+        "name": "Riziko rosy"
+      },
+      "gfs_supplementary_data": {
+        "name": "Doplnkové údaje GFS",
+        "state": {
+          "on": "Aktívne",
+          "off": "Odhadované"
+        }
+      }
+    }
+  },
+  "services": {
+    "refresh": {
+      "name": "Obnoviť",
+      "description": "Okamžite načíta nové údaje pre vybrané inštancie AstroWeather, alebo pre všetky, ak nie je zadaný cieľ. Ciele sa obnovujú jeden po druhom."
     }
   }
 }

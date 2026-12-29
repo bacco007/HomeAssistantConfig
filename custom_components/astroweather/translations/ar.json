@@ -1,0 +1,409 @@
+{
+  "config": {
+    "step": {
+      "location": {
+        "description": "إعداد الموقع الجغرافي والمنطقة الزمنية.",
+        "data": {
+          "location_name": "اسم موقع التلسكوب",
+          "latitude": "خط العرض (من -89° إلى 89°)",
+          "longitude": "خط الطول (من -180° إلى 180°)",
+          "elevation": "الارتفاع (من -50م إلى 9000م)",
+          "timezone_info": "المنطقة الزمنية في قاعدة بيانات TZ"
+        }
+      },
+      "calculation": {
+        "description": "إعداد حساب الظروف، وفاصل تحديث التوقعات، ومسار مجلد /config/www، ومفتاح تفعيل الميزات التجريبية في AstroWeather.",
+        "data": {
+          "cloudcover_weight": "وزن الغطاء السحابي",
+          "fog_weight": "وزن كثافة الضباب",
+          "seeing_weight": "وزن استقرار الرؤية (Seeing)",
+          "transparency_weight": "وزن الشفافية",
+          "calm_weight": "وزن درجة هدوء الجو",
+          "imaging_window_threshold": "الحد الأدنى للظروف المناسبة لنافذة التصوير (%)",
+          "forecast_interval": "الفاصل بين تحديثات التوقعات (دقيقة، 0 = يدوي فقط)",
+          "uptonight_path": "المسار إلى /conf/www",
+          "experimental_features": "الميزات التجريبية",
+          "open_meteo_service": "خدمة Open Meteo المستخدمة"
+        }
+      },
+      "cloudweakening": {
+        "description": "إعداد تأثير ارتفاعات السحب المختلفة على الحساب.",
+        "data": {
+          "cloudcover_high_weakening": "تأثير السحب العالية (%)",
+          "cloudcover_medium_weakening": "تأثير السحب المتوسطة (%)",
+          "cloudcover_low_weakening": "تأثير السحب المنخفضة (%)"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "location": {
+        "description": "إعداد الموقع الجغرافي والمنطقة الزمنية.",
+        "data": {
+          "location_name": "اسم موقع التلسكوب",
+          "latitude": "خط العرض (من -89° إلى 89°)",
+          "longitude": "خط الطول (من -180° إلى 180°)",
+          "elevation": "الارتفاع (من -50م إلى 9000م)",
+          "timezone_info": "المنطقة الزمنية في قاعدة بيانات TZ"
+        }
+      },
+      "calculation": {
+        "description": "إعداد حساب الظروف، وفاصل تحديث التوقعات، ومسار مجلد /config/www، ومفتاح تفعيل الميزات التجريبية في AstroWeather.",
+        "data": {
+          "cloudcover_weight": "وزن الغطاء السحابي",
+          "fog_weight": "وزن كثافة الضباب",
+          "seeing_weight": "وزن استقرار الرؤية (Seeing)",
+          "transparency_weight": "وزن الشفافية",
+          "calm_weight": "وزن هدوء الجو",
+          "imaging_window_threshold": "الحد الأدنى للظروف المناسبة لنافذة التصوير (%)",
+          "forecast_interval": "الفاصل بين تحديثات التوقعات (دقيقة، 0 = يدوي فقط)",
+          "uptonight_path": "المسار إلى conf/www",
+          "experimental_features": "الميزات التجريبية",
+          "open_meteo_service": "خدمة Open Meteo المستخدمة"
+        }
+      },
+      "cloudweakening": {
+        "description": "إعداد تأثير ارتفاعات السحب المختلفة على الحساب.",
+        "data": {
+          "cloudcover_high_weakening": "تأثير السحب العالية (%)",
+          "cloudcover_medium_weakening": "تأثير السحب المتوسطة (%)",
+          "cloudcover_low_weakening": "تأثير السحب المنخفضة (%)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "forecast_length": {
+        "name": "مدة التوقعات"
+      },
+      "location_name": {
+        "name": "اسم الموقع"
+      },
+      "latitude": {
+        "name": "خط العرض"
+      },
+      "longitude": {
+        "name": "خط الطول"
+      },
+      "elevation": {
+        "name": "الارتفاع"
+      },
+      "time_shift": {
+        "name": "فرق التوقيت"
+      },
+      "forecast_time": {
+        "name": "الطابع الزمني"
+      },
+      "cloudcover_percentage": {
+        "name": "الغطاء السحابي"
+      },
+      "cloudless_percentage": {
+        "name": "صفاء السماء"
+      },
+      "cloud_area_fraction_percentage": {
+        "name": "مساحة السحب"
+      },
+      "cloud_area_fraction_high_percentage": {
+        "name": "مساحة السحب العالية"
+      },
+      "cloud_area_fraction_medium_percentage": {
+        "name": "مساحة السحب المتوسطة"
+      },
+      "cloud_area_fraction_low_percentage": {
+        "name": "مساحة السحب المنخفضة"
+      },
+      "fog_area_fraction_percentage": {
+        "name": "مساحة الضباب"
+      },
+      "fog2m_area_fraction_percentage": {
+        "name": "مساحة الضباب عند 2 م"
+      },
+      "seeing_percentage": {
+        "name": "نسبة استقرار الرؤية (Seeing)"
+      },
+      "seeing": {
+        "name": "استقرار الرؤية (Seeing)"
+      },
+      "transparency_percentage": {
+        "name": "الشفافية"
+      },
+      "transparency_plain": {
+        "name": "الشفافية (نص)"
+      },
+      "lifted_index": {
+        "name": "مؤشر الرفع (LI)"
+      },
+      "lifted_index_plain": {
+        "name": "مؤشر الرفع (LI) (نص)"
+      },
+      "rh2m": {
+        "name": "الرطوبة النسبية عند 2 م"
+      },
+      "calm_percentage": {
+        "name": "هدوء الرياح"
+      },
+      "wind10m_direction": {
+        "name": "اتجاه الرياح عند 10 م"
+      },
+      "wind10m_speed": {
+        "name": "سرعة الرياح عند 10 م"
+      },
+      "temp2m": {
+        "name": "درجة الحرارة عند 2 م"
+      },
+      "dewpoint2m": {
+        "name": "نقطة الندى عند 2 م"
+      },
+      "precipitation_amount": {
+        "name": "كمية الهطول"
+      },
+      "condition_percentage": {
+        "name": "الظروف"
+      },
+      "sun_altitude": {
+        "name": "ارتفاع الشمس"
+      },
+      "sun_azimuth": {
+        "name": "سمت الشمس"
+      },
+      "sun_next_setting": {
+        "name": "الغروب التالي للشمس"
+      },
+      "sun_next_setting_nautical": {
+        "name": "الغروب البحري التالي للشمس"
+      },
+      "sun_next_setting_astro": {
+        "name": "الغروب الفلكي التالي للشمس"
+      },
+      "sun_next_rising": {
+        "name": "الشروق التالي للشمس"
+      },
+      "sun_next_rising_nautical": {
+        "name": "الشروق البحري التالي للشمس"
+      },
+      "sun_next_rising_astro": {
+        "name": "الشروق الفلكي التالي للشمس"
+      },
+      "sun_constellation": {
+        "name": "كوكبة الشمس"
+      },
+      "moon_next_rising": {
+        "name": "الشروق التالي للقمر"
+      },
+      "moon_next_setting": {
+        "name": "الغروب التالي للقمر"
+      },
+      "moon_next_transit": {
+        "name": "عبور الزوال التالي للقمر"
+      },
+      "moon_transit_altitude": {
+        "name": "ارتفاع القمر عند العبور"
+      },
+      "moon_phase": {
+        "name": "طور القمر"
+      },
+      "moon_icon": {
+        "name": "أيقونة القمر"
+      },
+      "moon_next_new_moon": {
+        "name": "المحاق التالي"
+      },
+      "moon_next_full_moon": {
+        "name": "البدر التالي"
+      },
+      "moon_altitude": {
+        "name": "ارتفاع القمر"
+      },
+      "moon_azimuth": {
+        "name": "سمت القمر"
+      },
+      "moon_distance_km": {
+        "name": "بعد القمر"
+      },
+      "moon_relative_distance": {
+        "name": "البعد النسبي للقمر"
+      },
+      "moon_angular_size": {
+        "name": "الحجم الزاوي للقمر"
+      },
+      "moon_relative_size": {
+        "name": "الحجم النسبي للقمر"
+      },
+      "moon_constellation": {
+        "name": "كوكبة القمر"
+      },
+      "moon_next_dark_night": {
+        "name": "الليلة المظلمة التالية"
+      },
+      "imaging_window_start": {
+        "name": "بداية نافذة التصوير"
+      },
+      "imaging_window_end": {
+        "name": "نهاية نافذة التصوير"
+      },
+      "imaging_window_duration": {
+        "name": "مدة نافذة التصوير"
+      },
+      "imaging_window_condition": {
+        "name": "ظروف نافذة التصوير"
+      },
+      "dew_spread": {
+        "name": "الفرق بين الحرارة ونقطة الندى"
+      },
+      "dew_risk_from": {
+        "name": "خطر الندى ابتداءً من"
+      },
+      "night_duration_astronomical": {
+        "name": "مدة الليل الفلكي"
+      },
+      "deep_sky_darkness": {
+        "name": "ظلام السماء العميقة"
+      },
+      "deepsky_forecast_today": {
+        "name": "توقعات السماء العميقة اليوم"
+      },
+      "deepsky_forecast_today_plain": {
+        "name": "توقعات السماء العميقة اليوم (نص)"
+      },
+      "deepsky_forecast_today_desc": {
+        "name": "وصف توقعات السماء العميقة اليوم",
+        "state": {
+          "clearsky": "سماء صافية",
+          "fair": "صحو",
+          "partlycloudy": "غائم جزئيًا",
+          "cloudy": "غائم",
+          "fog": "ضباب",
+          "lightrainshowers": "زخات مطر خفيفة",
+          "rainshowers": "زخات مطر",
+          "heavyrainshowers": "زخات مطر غزيرة",
+          "lightrainshowersandthunder": "زخات مطر خفيفة مع رعد",
+          "rainshowersandthunder": "زخات مطر مع رعد",
+          "heavyrainshowersandthunder": "زخات مطر غزيرة مع رعد",
+          "lightsleetshowers": "زخات مطر متجمد خفيفة",
+          "sleetshowers": "زخات مطر متجمد",
+          "heavysleetshowers": "زخات مطر متجمد غزيرة",
+          "lightssleetshowersandthunder": "زخات مطر متجمد خفيفة مع رعد",
+          "sleetshowersandthunder": "زخات مطر متجمد مع رعد",
+          "heavysleetshowersandthunder": "زخات مطر متجمد غزيرة مع رعد",
+          "lightsnowshowers": "زخات ثلج خفيفة",
+          "snowshowers": "زخات ثلج",
+          "heavysnowshowers": "زخات ثلج كثيفة",
+          "lightssnowshowersandthunder": "زخات ثلج خفيفة مع رعد",
+          "snowshowersandthunder": "زخات ثلج مع رعد",
+          "heavysnowshowersandthunder": "زخات ثلج كثيفة مع رعد",
+          "lightrain": "مطر خفيف",
+          "rain": "مطر",
+          "heavyrain": "مطر غزير",
+          "lightrainandthunder": "مطر خفيف مع رعد",
+          "rainandthunder": "مطر مع رعد",
+          "heavyrainandthunder": "مطر غزير مع رعد",
+          "lightsleet": "مطر متجمد خفيف",
+          "sleet": "مطر متجمد",
+          "heavysleet": "مطر متجمد غزير",
+          "lightsleetandthunder": "مطر متجمد خفيف مع رعد",
+          "sleetandthunder": "مطر متجمد مع رعد",
+          "heavysleetandthunder": "مطر متجمد غزير مع رعد",
+          "lightsnow": "ثلج خفيف",
+          "snow": "ثلج",
+          "heavysnow": "ثلج كثيف",
+          "lightsnowandthunder": "ثلج خفيف مع رعد",
+          "snowandthunder": "ثلج مع رعد",
+          "heavysnowandthunder": "ثلج كثيف مع رعد"
+        }
+      },
+      "deepsky_forecast_tomorrow": {
+        "name": "توقعات السماء العميقة غدًا"
+      },
+      "deepsky_forecast_tomorrow_plain": {
+        "name": "توقعات السماء العميقة غدًا (نص)"
+      },
+      "deepsky_forecast_tomorrow_desc": {
+        "name": "وصف توقعات السماء العميقة غدًا",
+        "state": {
+          "clearsky": "سماء صافية",
+          "fair": "صحو",
+          "partlycloudy": "غائم جزئيًا",
+          "cloudy": "غائم",
+          "fog": "ضباب",
+          "lightrainshowers": "زخات مطر خفيفة",
+          "rainshowers": "زخات مطر",
+          "heavyrainshowers": "زخات مطر غزيرة",
+          "lightrainshowersandthunder": "زخات مطر خفيفة مع رعد",
+          "rainshowersandthunder": "زخات مطر مع رعد",
+          "heavyrainshowersandthunder": "زخات مطر غزيرة مع رعد",
+          "lightsleetshowers": "زخات مطر متجمد خفيفة",
+          "sleetshowers": "زخات مطر متجمد",
+          "heavysleetshowers": "زخات مطر متجمد غزيرة",
+          "lightssleetshowersandthunder": "زخات مطر متجمد خفيفة مع رعد",
+          "sleetshowersandthunder": "زخات مطر متجمد مع رعد",
+          "heavysleetshowersandthunder": "زخات مطر متجمد غزيرة مع رعد",
+          "lightsnowshowers": "زخات ثلج خفيفة",
+          "snowshowers": "زخات ثلج",
+          "heavysnowshowers": "زخات ثلج كثيفة",
+          "lightssnowshowersandthunder": "زخات ثلج خفيفة مع رعد",
+          "snowshowersandthunder": "زخات ثلج مع رعد",
+          "heavysnowshowersandthunder": "زخات ثلج كثيفة مع رعد",
+          "lightrain": "مطر خفيف",
+          "rain": "مطر",
+          "heavyrain": "مطر غزير",
+          "lightrainandthunder": "مطر خفيف مع رعد",
+          "rainandthunder": "مطر مع رعد",
+          "heavyrainandthunder": "مطر غزير مع رعد",
+          "lightsleet": "مطر متجمد خفيف",
+          "sleet": "مطر متجمد",
+          "heavysleet": "مطر متجمد غزير",
+          "lightsleetandthunder": "مطر متجمد خفيف مع رعد",
+          "sleetandthunder": "مطر متجمد مع رعد",
+          "heavysleetandthunder": "مطر متجمد غزير مع رعد",
+          "lightsnow": "ثلج خفيف",
+          "snow": "ثلج",
+          "heavysnow": "ثلج كثيف",
+          "lightsnowandthunder": "ثلج خفيف مع رعد",
+          "snowandthunder": "ثلج مع رعد",
+          "heavysnowandthunder": "ثلج كثيف مع رعد"
+        }
+      },
+      "uptonight": {
+        "name": "Uptonight"
+      }
+    },
+    "binary_sensor": {
+      "deep_sky_view": {
+        "name": "رؤية السماء العميقة"
+      },
+      "deep_sky_darkness_moon_rises": {
+        "name": "يشرق القمر أثناء الظلام"
+      },
+      "deep_sky_darkness_moon_sets": {
+        "name": "يغرب القمر أثناء الظلام"
+      },
+      "deep_sky_darkness_moon_always_up": {
+        "name": "القمر فوق الأفق طوال الظلام"
+      },
+      "deep_sky_darkness_moon_always_down": {
+        "name": "القمر تحت الأفق طوال الظلام"
+      },
+      "imaging_window_active": {
+        "name": "نافذة التصوير نشطة"
+      },
+      "dew_risk": {
+        "name": "خطر الندى"
+      },
+      "gfs_supplementary_data": {
+        "name": "بيانات GFS الإضافية",
+        "state": {
+          "on": "نشطة",
+          "off": "تقديرية"
+        }
+      }
+    }
+  },
+  "services": {
+    "refresh": {
+      "name": "تحديث",
+      "description": "جلب بيانات جديدة الآن لنسخ AstroWeather المستهدفة، أو لجميعها إذا لم يُحدد هدف. تُحدَّث الأهداف واحدًا تلو الآخر."
+    }
+  }
+}

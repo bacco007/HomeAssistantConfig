@@ -17,7 +17,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_registry import async_migrate_entries
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
-from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from pyastroweatherio import AstroWeather
 
 from .const import (
@@ -83,6 +83,24 @@ async def _async_refresh_entry(hass: HomeAssistant, entry_id: str) -> None:
         return
     await data["coordinator"].async_refresh()
     await data["fcst_coordinator"].async_refresh()
+
+
+def _require_data(fetch, what: str):
+    """Wrap a library call so that an empty result counts as a failed update.
+
+    pyastroweatherio logs "Weather data not available" and returns an empty list
+    instead of raising when it could not retrieve any weather data. Raising
+    UpdateFailed lets Home Assistant retry the setup (ConfigEntryNotReady) and keeps
+    the previous data on a later refresh instead of replacing it with an empty list.
+    """
+
+    async def _async_fetch():
+        data = await fetch()
+        if not data:
+            raise UpdateFailed(f"No {what} available yet")
+        return data
+
+    return _async_fetch
 
 
 def _refresh_offset(entry_id: str, interval: int) -> int:
@@ -283,7 +301,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass,
         _LOGGER,
         name=DOMAIN,
-        update_method=astroweather.get_location_data,
+        update_method=_require_data(astroweather.get_location_data, "weather data"),
         update_interval=None,  # scheduled below so the instances can be staggered
         config_entry=entry,
     )
@@ -301,7 +319,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass,
         _LOGGER,
         name=DOMAIN,
-        update_method=astroweather.get_hourly_forecast,
+        update_method=_require_data(astroweather.get_hourly_forecast, "forecast data"),
         update_interval=None,  # scheduled below so the instances can be staggered
         config_entry=entry,
     )
