@@ -1,116 +1,116 @@
 ---
 type: vertical-stack
 cards:
-- type: custom:bubble-card
-  card_type: separator
-  name: UniFi infrastructure
-  icon: mdi:server-network
-  styles: |-
-    .bubble-line {
-      background: var(--ha-card-background);
-      opacity: 1;
-    }
-  sub_button:
-  - icon: mdi:open-in-new
-    show_background: false
-    tap_action:
-      action: url
-      url_path: https://192.168.1.1/network/default/clients
-- type: custom:tailwindcss-template-card
-  ignore_line_breaks: true
-  card_mod:
-    style: |
-      ha-card {
-        border: none !important;
-        box-shadow: none !important;
-        min-width: 0;
+  - type: custom:bubble-card
+    card_type: separator
+    name: UniFi infrastructure
+    icon: mdi:server-network
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
       }
-  content: |-
-    {% from 'unifi.jinja' import get_unifi_devices,get_unifi_entity,value,tile,detail,percent_bar %}
-    {% set discover = get_unifi_devices | as_function %}
-    {% set find = get_unifi_entity | as_function %}
-    {% set devices = discover() %}
-    {% set nodes = devices | rejectattr('kind','eq','wifi') | list %}
-    {% set gateways = nodes | selectattr('kind','eq','gateway') | list %}
-    {% set ns = namespace(online=0,known=0,updates=0) %}
-    {% for d in nodes %}
-      {% set e = find(d,'binary_sensor','Status') %}
-      {% set s = states(e) if e else 'unknown' %}
-      {% if s in ['on','off'] %}{% set ns.known=ns.known+1 %}{% endif %}
-      {% if s == 'on' %}{% set ns.online=ns.online+1 %}{% endif %}
-      {% set up=find(d,'update','Firmware') %}
-      {% if up and is_state(up,'on') %}{% set ns.updates=ns.updates+1 %}{% endif %}
-    {% endfor %}
-    <div class="p-2 flex flex-col gap-2">
-      {% if nodes | count == 0 %}
-        <div class="text-xs opacity-75">No UniFi Insights infrastructure devices found.</div>
-      {% else %}
-        <div class="grid grid-cols-2 gap-2">
-          <div class="rounded-lg p-2" style="background:rgba(128,128,128,.065)">
-            <div class="text-xs opacity-75">Devices online</div>
-            <div class="text-xl font-semibold" style="color:{{ '#4ade80' if ns.online == nodes|count else '#fbbf24' }}">{{ ns.online }} / {{ nodes|count }}</div>
-            {% if ns.known != nodes|count %}<div class="text-xs opacity-65">{{ nodes|count-ns.known }} unknown</div>{% endif %}
+    sub_button:
+      - icon: mdi:open-in-new
+        show_background: false
+        tap_action:
+          action: url
+          url_path: https://192.168.1.1/network/default/clients
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          border: none !important;
+          box-shadow: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% from 'unifi.jinja' import get_unifi_devices,get_unifi_entity,value,tile,detail,percent_bar %}
+      {% set discover = get_unifi_devices | as_function %}
+      {% set find = get_unifi_entity | as_function %}
+      {% set devices = discover() %}
+      {% set nodes = devices | rejectattr('kind','eq','wifi') | list %}
+      {% set gateways = nodes | selectattr('kind','eq','gateway') | list %}
+      {% set ns = namespace(online=0,known=0,updates=0) %}
+      {% for d in nodes %}
+        {% set e = find(d,'binary_sensor','Status') %}
+        {% set s = states(e) if e else 'unknown' %}
+        {% if s in ['on','off'] %}{% set ns.known=ns.known+1 %}{% endif %}
+        {% if s == 'on' %}{% set ns.online=ns.online+1 %}{% endif %}
+        {% set up=find(d,'update','Firmware') %}
+        {% if up and is_state(up,'on') %}{% set ns.updates=ns.updates+1 %}{% endif %}
+      {% endfor %}
+      <div class="p-2 flex flex-col gap-2">
+        {% if nodes | count == 0 %}
+          <div class="text-xs opacity-75">No UniFi Insights infrastructure devices found.</div>
+        {% else %}
+          <div class="grid grid-cols-2 gap-2">
+            <div class="rounded-lg p-2" style="background:rgba(128,128,128,.065)">
+              <div class="text-xs opacity-75">Devices online</div>
+              <div class="text-xl font-semibold" style="color:{{ '#4ade80' if ns.online == nodes|count else '#fbbf24' }}">{{ ns.online }} / {{ nodes|count }}</div>
+              {% if ns.known != nodes|count %}<div class="text-xs opacity-65">{{ nodes|count-ns.known }} unknown</div>{% endif %}
+            </div>
+            <div class="rounded-lg p-2" style="background:rgba(128,128,128,.065)">
+              <div class="text-xs opacity-75">Firmware updates reported</div>
+              <div class="text-xl font-semibold" style="color:{{ '#fbbf24' if ns.updates else 'var(--primary-text-color)' }}">{{ ns.updates }}</div>
+            </div>
           </div>
-          <div class="rounded-lg p-2" style="background:rgba(128,128,128,.065)">
-            <div class="text-xs opacity-75">Firmware updates reported</div>
-            <div class="text-xl font-semibold" style="color:{{ '#fbbf24' if ns.updates else 'var(--primary-text-color)' }}">{{ ns.updates }}</div>
-          </div>
-        </div>
-        {% for gateway in gateways %}
-          {% set total=find(gateway,'sensor','Total clients') %}
-          {% if total %}
-            <div class="rounded-lg p-2" style="background:rgba(96,165,250,.075)">
-              <div class="flex items-center justify-between gap-2"><div class="text-xs opacity-75">Network clients · {{ gateway.label | e }}</div><span class="text-xl font-semibold">{{ value(total,0,'') }}</span></div>
-              <div class="grid grid-cols-2 gap-2 mt-2 text-xs">
-                <div>Wired <span class="font-semibold">{{ value(find(gateway,'sensor','Wired clients'),0,'') }}</span></div>
-                <div>Wireless <span class="font-semibold">{{ value(find(gateway,'sensor','Wireless clients'),0,'') }}</span></div>
-              </div>
-            </div>
-          {% endif %}
-        {% endfor %}
-        {% for d in gateways + (nodes | rejectattr('kind','eq','gateway') | list) %}
-          {% set st=find(d,'binary_sensor','Status') %}
-          {% set s=states(st) if st else 'unknown' %}
-          {% set fw=find(d,'update','Firmware') %}
-          {% set up=find(d,'sensor','Uptime') %}
-          <div class="rounded-lg p-2.5 min-w-0" style="background:rgba(128,128,128,.065);border:1px solid rgba(128,128,128,.12)">
-            <div class="flex items-center gap-2">
-              <ha-icon icon="{{ 'mdi:router-wireless' if d.kind=='gateway' else 'mdi:access-point' if d.kind=='ap' else 'mdi:ethernet-switch' }}" style="--mdc-icon-size:25px;color:#60a5fa;flex-shrink:0"></ha-icon>
-              <div class="flex-1 min-w-0"><div class="text-sm font-semibold">{{ d.label|e }}</div><div class="text-xs opacity-65">{{ d.model|e }}{% if up and has_value(up) %} · {{ value(up) }}{% endif %}</div></div>
-              <div class="text-xs font-semibold text-right" style="color:{{ '#4ade80' if s=='on' else '#f87171' if s=='off' else '#fbbf24' }}">{{ 'Online' if s=='on' else 'Offline' if s=='off' else 'Unknown' }}{% if fw and is_state(fw,'on') %}<div style="color:#fbbf24">Update available</div>{% endif %}</div>
-            </div>
-            <div class="grid grid-cols-2 gap-3 mt-3">
-              {{ percent_bar('CPU',find(d,'sensor','CPU Usage')) }}
-              {{ percent_bar('Memory',find(d,'sensor','Memory Usage')) }}
-            </div>
-            <div class="grid grid-cols-2 gap-1 mt-2">
-              {{ tile('Uplink RX',find(d,'sensor','Uplink Receive Rate'),'mdi:download','#60a5fa',2) }}
-              {{ tile('Uplink TX',find(d,'sensor','Uplink Transmit Rate'),'mdi:upload','#4ade80',2) }}
-            </div>
-            {% set wired=find(d,'sensor','Device wired clients') or (find(d,'sensor','Wired clients') if d.kind != 'gateway' else none) %}
-            {% set wireless=find(d,'sensor','Device wireless clients') or (find(d,'sensor','Wireless clients') if d.kind != 'gateway' else none) %}
-            {# Gateway site counts are shown only in the network total above. #}
-            {% if wired or wireless %}
-              <div class="flex justify-between gap-2 text-xs mt-2">
-                {% if wired %}<span>Local wired: <strong>{{ value(wired,0,'') }}</strong></span>{% endif %}
-                {% if wireless %}<span>Local wireless: <strong>{{ value(wireless,0,'') }}</strong></span>{% endif %}
-              </div>
-            {% endif %}
-            {{ detail('Firmware',find(d,'sensor','Firmware Version')) }}
-            {% if d.kind == 'gateway' %}
-              {{ detail('Reported temperature',find(d,'sensor','Temperature'),0) }}
-              {{ detail('CPU temperature','sensor.the_dream_police_the_dream_police_cpu_temperature',0) if has_value('sensor.the_dream_police_the_dream_police_cpu_temperature') else '' }}
-              {{ detail('Local temperature','sensor.the_dream_police_the_dream_police_local_temperature',0) if has_value('sensor.the_dream_police_the_dream_police_local_temperature') else '' }}
-              <details class="mt-2"><summary class="text-xs font-semibold cursor-pointer">Gateway storage</summary>
-                <div class="grid grid-cols-2 gap-3 mt-2">
-                  {{ percent_bar('Backup',find(d,'sensor','Storage Backup Used Percentage')) }}
-                  {{ percent_bar('Temporary',find(d,'sensor','Storage Temporary Used Percentage')) }}
+          {% for gateway in gateways %}
+            {% set total=find(gateway,'sensor','Total clients') %}
+            {% if total %}
+              <div class="rounded-lg p-2" style="background:rgba(96,165,250,.075)">
+                <div class="flex items-center justify-between gap-2"><div class="text-xs opacity-75">Network clients · {{ gateway.label | e }}</div><span class="text-xl font-semibold">{{ value(total,0,'') }}</span></div>
+                <div class="grid grid-cols-2 gap-2 mt-2 text-xs">
+                  <div>Wired <span class="font-semibold">{{ value(find(gateway,'sensor','Wired clients'),0,'') }}</span></div>
+                  <div>Wireless <span class="font-semibold">{{ value(find(gateway,'sensor','Wireless clients'),0,'') }}</span></div>
                 </div>
-                {% set full=find(d,'binary_sensor','Storage Nearly Full') %}
-                {% if full %}<div class="text-xs mt-2" style="color:{{ '#f87171' if is_state(full,'on') else '#4ade80' if is_state(full,'off') else 'var(--secondary-text-color)' }}">{{ 'Storage nearly full' if is_state(full,'on') else 'No storage warning reported' if is_state(full,'off') else 'Storage warning unavailable' }}</div>{% endif %}
-              </details>
+              </div>
             {% endif %}
-          </div>
-        {% endfor %}
-      {% endif %}
-    </div>
+          {% endfor %}
+          {% for d in gateways + (nodes | rejectattr('kind','eq','gateway') | list) %}
+            {% set st=find(d,'binary_sensor','Status') %}
+            {% set s=states(st) if st else 'unknown' %}
+            {% set fw=find(d,'update','Firmware') %}
+            {% set up=find(d,'sensor','Uptime') %}
+            <div class="rounded-lg p-2.5 min-w-0" style="background:rgba(128,128,128,.065);border:1px solid rgba(128,128,128,.12)">
+              <div class="flex items-center gap-2">
+                <ha-icon icon="{{ 'mdi:router-wireless' if d.kind=='gateway' else 'mdi:access-point' if d.kind=='ap' else 'mdi:ethernet-switch' }}" style="--mdc-icon-size:25px;color:#60a5fa;flex-shrink:0"></ha-icon>
+                <div class="flex-1 min-w-0"><div class="text-sm font-semibold">{{ d.label|e }}</div><div class="text-xs opacity-65">{{ d.model|e }}{% if up and has_value(up) %} · {{ value(up) }}{% endif %}</div></div>
+                <div class="text-xs font-semibold text-right" style="color:{{ '#4ade80' if s=='on' else '#f87171' if s=='off' else '#fbbf24' }}">{{ 'Online' if s=='on' else 'Offline' if s=='off' else 'Unknown' }}{% if fw and is_state(fw,'on') %}<div style="color:#fbbf24">Update available</div>{% endif %}</div>
+              </div>
+              <div class="grid grid-cols-2 gap-3 mt-3">
+                {{ percent_bar('CPU',find(d,'sensor','CPU Usage')) }}
+                {{ percent_bar('Memory',find(d,'sensor','Memory Usage')) }}
+              </div>
+              <div class="grid grid-cols-2 gap-1 mt-2">
+                {{ tile('Uplink RX',find(d,'sensor','Uplink Receive Rate'),'mdi:download','#60a5fa',2) }}
+                {{ tile('Uplink TX',find(d,'sensor','Uplink Transmit Rate'),'mdi:upload','#4ade80',2) }}
+              </div>
+              {% set wired=find(d,'sensor','Device wired clients') or (find(d,'sensor','Wired clients') if d.kind != 'gateway' else none) %}
+              {% set wireless=find(d,'sensor','Device wireless clients') or (find(d,'sensor','Wireless clients') if d.kind != 'gateway' else none) %}
+              {# Gateway site counts are shown only in the network total above. #}
+              {% if wired or wireless %}
+                <div class="flex justify-between gap-2 text-xs mt-2">
+                  {% if wired %}<span>Local wired: <strong>{{ value(wired,0,'') }}</strong></span>{% endif %}
+                  {% if wireless %}<span>Local wireless: <strong>{{ value(wireless,0,'') }}</strong></span>{% endif %}
+                </div>
+              {% endif %}
+              {{ detail('Firmware',find(d,'sensor','Firmware Version')) }}
+              {% if d.kind == 'gateway' %}
+                {{ detail('Reported temperature',find(d,'sensor','Temperature'),0) }}
+                {{ detail('CPU temperature','sensor.the_dream_police_the_dream_police_cpu_temperature',0) if has_value('sensor.the_dream_police_the_dream_police_cpu_temperature') else '' }}
+                {{ detail('Local temperature','sensor.the_dream_police_the_dream_police_local_temperature',0) if has_value('sensor.the_dream_police_the_dream_police_local_temperature') else '' }}
+                <details class="mt-2"><summary class="text-xs font-semibold cursor-pointer">Gateway storage</summary>
+                  <div class="grid grid-cols-2 gap-3 mt-2">
+                    {{ percent_bar('Backup',find(d,'sensor','Storage Backup Used Percentage')) }}
+                    {{ percent_bar('Temporary',find(d,'sensor','Storage Temporary Used Percentage')) }}
+                  </div>
+                  {% set full=find(d,'binary_sensor','Storage Nearly Full') %}
+                  {% if full %}<div class="text-xs mt-2" style="color:{{ '#f87171' if is_state(full,'on') else '#4ade80' if is_state(full,'off') else 'var(--secondary-text-color)' }}">{{ 'Storage nearly full' if is_state(full,'on') else 'No storage warning reported' if is_state(full,'off') else 'Storage warning unavailable' }}</div>{% endif %}
+                </details>
+              {% endif %}
+            </div>
+          {% endfor %}
+        {% endif %}
+      </div>

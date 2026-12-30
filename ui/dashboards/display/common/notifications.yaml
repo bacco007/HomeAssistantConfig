@@ -17,41 +17,41 @@ bom_warnings:
   Sheep grazier: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_sheep_graziers_warning
   Tropical cyclone: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_tropical_cyclone_warning
 alerts:
-- entity: binary_sensor.abc_emergency_home_active_alert
-  label: Local emergency alert
-  icon: mdi:alert-octagon-outline
-  severity: critical
-  when: 'on'
-- entity: binary_sensor.nsw_rfs_alert_active
-  label: RFS alert
-  icon: mdi:fire-alert
-  severity: critical
-  when: 'on'
-- entity: binary_sensor.weather_lightning_alert
-  label: Lightning alert
-  icon: mdi:lightning-bolt
-  severity: warning
-  when: 'on'
-- entity: binary_sensor.weather_storm_approaching_alert
-  label: Storm approaching
-  icon: mdi:weather-lightning-rainy
-  severity: warning
-  when: 'on'
-- entity: binary_sensor.waqi_air_quality_alert
-  label: Air quality alert
-  icon: mdi:weather-hazy
-  severity: warning
-  when: 'on'
-- entity: sensor.integrations_with_issues
-  label: Integration issues
-  icon: mdi:connection
-  severity: warning
-  when: positive
-  show_count: true
-  monitor_error: true
-- entity: sensor.persistent_notifications
-  label: HA notifications
-  icon: mdi:bell-outline
-  severity: info
-  when: positive
-  show_count: true
+  - entity: binary_sensor.abc_emergency_home_active_alert
+    label: Local emergency alert
+    icon: mdi:alert-octagon-outline
+    severity: critical
+    when: 'on'
+  - entity: binary_sensor.nsw_rfs_alert_active
+    label: RFS alert
+    icon: mdi:fire-alert
+    severity: critical
+    when: 'on'
+  - entity: binary_sensor.weather_lightning_alert
+    label: Lightning alert
+    icon: mdi:lightning-bolt
+    severity: warning
+    when: 'on'
+  - entity: binary_sensor.weather_storm_approaching_alert
+    label: Storm approaching
+    icon: mdi:weather-lightning-rainy
+    severity: warning
+    when: 'on'
+  - entity: binary_sensor.waqi_air_quality_alert
+    label: Air quality alert
+    icon: mdi:weather-hazy
+    severity: warning
+    when: 'on'
+  - entity: sensor.integrations_with_issues
+    label: Integration issues
+    icon: mdi:connection
+    severity: warning
+    when: positive
+    show_count: true
+    monitor_error: true
+  - entity: sensor.persistent_notifications
+    label: HA notifications
+    icon: mdi:bell-outline
+    severity: info
+    when: positive
+    show_count: true

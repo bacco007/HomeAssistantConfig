@@ -31,7 +31,6 @@ sub_button:
       action: navigate
       navigation_path: "#media"
     show_background: false
-
 scrolling_effect: true
 card_layout: large
 cover_background: true

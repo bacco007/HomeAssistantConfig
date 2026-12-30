@@ -4,13 +4,13 @@ description: Play Radio X on Sonos
 id: sonos_favourites_play_radio_x
 mode: single
 triggers:
-- trigger: webhook
-  webhook_id: sonos_radio_x
-  allowed_methods:
-  - POST
-  - PUT
-  local_only: true
+  - trigger: webhook
+    webhook_id: sonos_radio_x
+    allowed_methods:
+      - POST
+      - PUT
+    local_only: true
 actions:
-- action: script.sonos_play_favourite
-  data:
-    favourite: Radio X
+  - action: script.sonos_play_favourite
+    data:
+      favourite: Radio X

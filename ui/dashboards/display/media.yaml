@@ -4,55 +4,55 @@ path: media
 icon: mdi:movie-open-outline
 type: panel
 cards:
-- type: custom:tbsh-display-panel
-  panel: media
-  base_path: /tbsh-display
-  location: Tamworth
-  allow_rotation: true
-  rotate_seconds: 45
-  display_settings: !include /config/ui/dashboards/display/common/display_settings.yaml
-  notifications: !include /config/ui/dashboards/display/common/notifications.yaml
-  entities:
-    sonarr_count: sensor.sonarr_series_count
-    sonarr_queue: sensor.sonarr_queue_size
-    sonarr_wanted: sensor.sonarr_wanted_media
-    sonarr_missing: sensor.sonarr_missing_items
-    sonarr_warnings: sensor.sonarr_health_warnings
-    sonarr_disk: sensor.sonarr_disk_space_tv
-    sonarr_version: sensor.sonarr_installed_version
-    sonarr_online: binary_sensor.sonarr_connectivity
-    radarr_count: sensor.radarr_movie_count
-    radarr_queue: sensor.radarr_queue_size
-    radarr_wanted: sensor.radarr_wanted_media
-    radarr_missing: sensor.radarr_missing_items
-    radarr_warnings: sensor.radarr_health_warnings
-    radarr_disk: sensor.radarr_disk_space_movies
-    radarr_version: sensor.radarr_installed_version
-    radarr_online: binary_sensor.radarr_connectivity
-    plex_streams: sensor.plex_active_streams
-    plex_direct: sensor.tautulli_direct_plays
-    plex_transcodes: sensor.tautulli_transcodes
-    plex_direct_stream: sensor.tautulli_direct_streams
-    plex_bandwidth: sensor.plex_total_bandwidth_mbps
-    plex_online: sensor.plex_server_online
-    q_status: sensor.qbittorrent_status
-    q_down: sensor.qbittorrent_down_speed
-    q_up: sensor.qbittorrent_up_speed
-    q_active: sensor.qbittorrent_active_torrents
-    q_completed: sensor.qbittorrent_completed_torrents
-    q_errors: sensor.qbittorrent_errored_torrents
-    q_connection: sensor.qbittorrent_connection_status
-    sab_status: sensor.sabnzbd_status_2
-    sab_speed: sensor.sabnzbd_speed_2
-    sab_queue: sensor.sabnzbd_queue_count_2
-    sab_left: sensor.sabnzbd_left_2
-    sab_today: sensor.sabnzbd_daily_total_2
-    sab_month: sensor.sabnzbd_monthly_total_2
-    sab_disk: sensor.sabnzbd_disk_free_2
-    jd_online: binary_sensor.jdownloader_tbsmarthome_connected
-    jd_speed: sensor.jdownloader_tbsmarthome_download_speed_2
-    jd_clients: sensor.myjdownloader_jdownloaders_online
-    jd_status: sensor.jdownloader_tbsmarthome_status_2
-    prowlarr_count: sensor.prowlarr_indexer_count
-    prowlarr_errors: sensor.prowlarr_indexers_with_errors
-    prowlarr_online: binary_sensor.prowlarr_connectivity
+  - type: custom:tbsh-display-panel
+    panel: media
+    base_path: /tbsh-display
+    location: Tamworth
+    allow_rotation: true
+    rotate_seconds: 45
+    display_settings: !include /config/ui/dashboards/display/common/display_settings.yaml
+    notifications: !include /config/ui/dashboards/display/common/notifications.yaml
+    entities:
+      sonarr_count: sensor.sonarr_series_count
+      sonarr_queue: sensor.sonarr_queue_size
+      sonarr_wanted: sensor.sonarr_wanted_media
+      sonarr_missing: sensor.sonarr_missing_items
+      sonarr_warnings: sensor.sonarr_health_warnings
+      sonarr_disk: sensor.sonarr_disk_space_tv
+      sonarr_version: sensor.sonarr_installed_version
+      sonarr_online: binary_sensor.sonarr_connectivity
+      radarr_count: sensor.radarr_movie_count
+      radarr_queue: sensor.radarr_queue_size
+      radarr_wanted: sensor.radarr_wanted_media
+      radarr_missing: sensor.radarr_missing_items
+      radarr_warnings: sensor.radarr_health_warnings
+      radarr_disk: sensor.radarr_disk_space_movies
+      radarr_version: sensor.radarr_installed_version
+      radarr_online: binary_sensor.radarr_connectivity
+      plex_streams: sensor.plex_active_streams
+      plex_direct: sensor.tautulli_direct_plays
+      plex_transcodes: sensor.tautulli_transcodes
+      plex_direct_stream: sensor.tautulli_direct_streams
+      plex_bandwidth: sensor.plex_total_bandwidth_mbps
+      plex_online: sensor.plex_server_online
+      q_status: sensor.qbittorrent_status
+      q_down: sensor.qbittorrent_down_speed
+      q_up: sensor.qbittorrent_up_speed
+      q_active: sensor.qbittorrent_active_torrents
+      q_completed: sensor.qbittorrent_completed_torrents
+      q_errors: sensor.qbittorrent_errored_torrents
+      q_connection: sensor.qbittorrent_connection_status
+      sab_status: sensor.sabnzbd_status_2
+      sab_speed: sensor.sabnzbd_speed_2
+      sab_queue: sensor.sabnzbd_queue_count_2
+      sab_left: sensor.sabnzbd_left_2
+      sab_today: sensor.sabnzbd_daily_total_2
+      sab_month: sensor.sabnzbd_monthly_total_2
+      sab_disk: sensor.sabnzbd_disk_free_2
+      jd_online: binary_sensor.jdownloader_tbsmarthome_connected
+      jd_speed: sensor.jdownloader_tbsmarthome_download_speed_2
+      jd_clients: sensor.myjdownloader_jdownloaders_online
+      jd_status: sensor.jdownloader_tbsmarthome_status_2
+      prowlarr_count: sensor.prowlarr_indexer_count
+      prowlarr_errors: sensor.prowlarr_indexers_with_errors
+      prowlarr_online: binary_sensor.prowlarr_connectivity

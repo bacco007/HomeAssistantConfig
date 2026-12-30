@@ -702,7 +702,6 @@ recorder:
       - sensor.untappd_bacco007_untappd_total_friends_bacco007
       - sensor.untappd_bacco007_untappd_total_photos_bacco007
 
-
       # Dashboard history corrections | 28 December 2026
       # Static review of the supplied dashboard cards against the 27 December inventory.
       # Retains the narrow allowlist; no domains/globs and no event policy changes.

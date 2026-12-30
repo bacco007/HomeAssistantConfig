@@ -1,3 +1,4 @@
+---
 # EDIT THIS FILE to manage your sports pages. See README for examples.
 version: 1
 # General presentation settings and collector settings.
@@ -128,17 +129,17 @@ entries:
     fixture: sensor.upcoming_sport_supercars
     calendar: calendar.ical_supercars
     collector:
-      name: '[Upcoming Sport] Supercars'
+      name: "[Upcoming Sport] Supercars"
       unique_id: upcoming_sport_supercars
       icon: mdi:flag-checkered
       picture: /local/sportlogos/supercars.png
       legacy_file: supercars.yaml
       state_title:
-        remove: '[Supercars] '
+        remove: "[Supercars] "
       description:
-        remove: '[Supercars] '
+        remove: "[Supercars] "
       after_description:
-        remove: '[Supercars] '
+        remove: "[Supercars] "
 
   nascar_cup_series:
     enabled: true
@@ -147,27 +148,27 @@ entries:
     fixture: sensor.upcoming_sport_nascar_cup_series
     calendar: calendar.ical_nascar_cup_series
     collector:
-      name: '[Upcoming Sport] Nascar Cup Series'
+      name: "[Upcoming Sport] Nascar Cup Series"
       unique_id: upcoming_sport_nascar_cup_series
       icon: mdi:flag-checkered
       picture: /local/sportlogos/nascar_cup_series.png
       legacy_file: nascar_cup_series.yaml
       state_title:
-        remove: 'NASCAR Cup - '
+        remove: "NASCAR Cup - "
         strip_symbols: true
       description:
-        remove: 'NASCAR Cup - '
+        remove: "NASCAR Cup - "
         strip_symbols: true
       after_description:
-        remove: 'NASCAR Cup - '
+        remove: "NASCAR Cup - "
         strip_symbols: true
     results:
-    - title: NASCAR drivers
-      source: sensor.scoreboard_nascar
-      profile: motorsport_drivers
-      section: motorsport
-      column: 3
-      order: 10
+      - title: NASCAR drivers
+        source: sensor.scoreboard_nascar
+        profile: motorsport_drivers
+        section: motorsport
+        column: 3
+        order: 10
 
   nascar_xfinity_series:
     enabled: true
@@ -176,19 +177,19 @@ entries:
     fixture: sensor.upcoming_sport_nascar_xfinity_series
     calendar: calendar.ical_nascar_xfinity_series
     collector:
-      name: '[Upcoming Sport] Nascar Xfinity Series'
+      name: "[Upcoming Sport] Nascar Xfinity Series"
       unique_id: upcoming_sport_nascar_xfinity_series
       icon: mdi:flag-checkered
       picture: /local/sportlogos/nascar_xfinity_series.png
       legacy_file: nascar_xfinity_series.yaml
       state_title:
-        remove: 'NASCAR Xfinity - '
+        remove: "NASCAR Xfinity - "
         strip_symbols: true
       description:
-        remove: 'NASCAR Xfinity - '
+        remove: "NASCAR Xfinity - "
         strip_symbols: true
       after_description:
-        remove: 'NASCAR Xfinity - '
+        remove: "NASCAR Xfinity - "
         strip_symbols: true
 
   nascar_truck_series:
@@ -198,17 +199,17 @@ entries:
     fixture: sensor.upcoming_sport_nascar_truck_series
     calendar: calendar.ical_nascar_truck_series
     collector:
-      name: '[Upcoming Sport] Nascar Truck Series'
+      name: "[Upcoming Sport] Nascar Truck Series"
       unique_id: upcoming_sport_nascar_truck_series
       icon: mdi:flag-checkered
       picture: /local/sportlogos/nascar_truck_series.png
       legacy_file: nascar_truck_series.yaml
       state_title:
-        remove: 'NASCAR Craftsman Trucks - '
+        remove: "NASCAR Craftsman Trucks - "
       description:
-        remove: 'NASCAR Craftsman Trucks - '
+        remove: "NASCAR Craftsman Trucks - "
       after_description:
-        remove: 'NASCAR Craftsman Trucks - '
+        remove: "NASCAR Craftsman Trucks - "
 
   motogp:
     enabled: true
@@ -217,17 +218,17 @@ entries:
     fixture: sensor.upcoming_sport_motogp
     calendar: calendar.ical_motogp
     collector:
-      name: '[Upcoming Sport] MotoGP'
+      name: "[Upcoming Sport] MotoGP"
       unique_id: upcoming_sport_motogp
       icon: mdi:motorbike
       picture: /local/sportlogos/motogp.png
       legacy_file: motogp.yaml
       state_title:
-        remove: '[MotoGP] '
+        remove: "[MotoGP] "
       description:
-        remove: '[MotoGP] '
+        remove: "[MotoGP] "
       after_description:
-        remove: '[MotoGP] '
+        remove: "[MotoGP] "
 
   worldsbk:
     enabled: true
@@ -236,17 +237,17 @@ entries:
     fixture: sensor.upcoming_sport_worldsbk
     calendar: calendar.ical_worldsbk
     collector:
-      name: '[Upcoming Sport] WorldSBK'
+      name: "[Upcoming Sport] WorldSBK"
       unique_id: upcoming_sport_worldsbk
       icon: mdi:flag-checkered
       picture: /local/sportlogos/worldsbk.png
       legacy_file: worldsbk.yaml
       state_title:
-        remove: '[SBK] '
+        remove: "[SBK] "
       description:
-        remove: '[SBK] '
+        remove: "[SBK] "
       after_description:
-        remove: '[SBK] '
+        remove: "[SBK] "
 
   gt_world_challenge_asia:
     enabled: true
@@ -255,7 +256,7 @@ entries:
     fixture: sensor.upcoming_sport_gt_world_challenge_asia
     calendar: calendar.ical_gt_world_challenge_asia
     collector:
-      name: '[Upcoming Sport] GT World Challenge Asia'
+      name: "[Upcoming Sport] GT World Challenge Asia"
       unique_id: upcoming_sport_gt_world_challenge_asia
       icon: mdi:flag-checkered
       picture: /local/sportlogos/gt_world_challenge_asia.png
@@ -275,7 +276,7 @@ entries:
     fixture: sensor.upcoming_sport_gt_world_challenge_australia
     calendar: calendar.ical_gt_world_challenge_australia
     collector:
-      name: '[Upcoming Sport] GT World Challenge Australia'
+      name: "[Upcoming Sport] GT World Challenge Australia"
       unique_id: upcoming_sport_gt_world_challenge_australia
       icon: mdi:flag-checkered
       picture: /local/sportlogos/gt_world_challenge_australia.png
@@ -293,17 +294,17 @@ entries:
     fixture: sensor.upcoming_sport_btcc
     calendar: calendar.ical_btcc
     collector:
-      name: '[Upcoming Sport] BTCC'
+      name: "[Upcoming Sport] BTCC"
       unique_id: upcoming_sport_btcc
       icon: mdi:flag-checkered
       picture: /local/sportlogos/btcc.png
       legacy_file: btcc.yaml
       state_title:
-        remove: '[BTCC] '
+        remove: "[BTCC] "
       description:
-        remove: '[BTCC] '
+        remove: "[BTCC] "
       after_description:
-        remove: '[BTCC] '
+        remove: "[BTCC] "
 
   dtm:
     enabled: true
@@ -312,17 +313,17 @@ entries:
     fixture: sensor.upcoming_sport_dtm
     calendar: calendar.ical_dtm
     collector:
-      name: '[Upcoming Sport] DTM'
+      name: "[Upcoming Sport] DTM"
       unique_id: upcoming_sport_dtm
       icon: mdi:flag-checkered
       picture: /local/sportlogos/dtm.png
       legacy_file: dtm.yaml
       state_title:
-        remove: '[DTM] '
+        remove: "[DTM] "
       description:
-        remove: '[DTM] '
+        remove: "[DTM] "
       after_description:
-        remove: '[DTM] '
+        remove: "[DTM] "
 
   formula_e:
     enabled: true
@@ -331,7 +332,7 @@ entries:
     fixture: sensor.upcoming_sport_formula_e
     calendar: calendar.ical_formula_e
     collector:
-      name: '[Upcoming Sport] Formula E'
+      name: "[Upcoming Sport] Formula E"
       unique_id: upcoming_sport_formula_e
       icon: mdi:flag-checkered
       picture: /local/sportlogos/formula_e.png
@@ -350,17 +351,17 @@ entries:
     fixture: sensor.upcoming_sport_imsa
     calendar: calendar.ical_imsa
     collector:
-      name: '[Upcoming Sport] IMSA'
+      name: "[Upcoming Sport] IMSA"
       unique_id: upcoming_sport_imsa
       icon: mdi:flag-checkered
       picture: /local/sportlogos/imsa.png
       legacy_file: imsa.yaml
       state_title:
-        remove: '[IMSA] '
+        remove: "[IMSA] "
       description:
-        remove: '[IMSA] '
+        remove: "[IMSA] "
       after_description:
-        remove: '[IMSA] '
+        remove: "[IMSA] "
 
   indycar:
     enabled: true
@@ -369,7 +370,7 @@ entries:
     fixture: sensor.upcoming_sport_indycar
     calendar: calendar.ical_indycar
     collector:
-      name: '[Upcoming Sport] IndyCar'
+      name: "[Upcoming Sport] IndyCar"
       unique_id: upcoming_sport_indycar
       icon: mdi:flag-checkered
       picture: /local/sportlogos/indycar.png
@@ -381,12 +382,12 @@ entries:
       after_description:
         strip_symbols: true
     results:
-    - title: IndyCar drivers
-      source: sensor.scoreboard_indycar
-      profile: motorsport_drivers
-      section: motorsport
-      column: 2
-      order: 10
+      - title: IndyCar drivers
+        source: sensor.scoreboard_indycar
+        profile: motorsport_drivers
+        section: motorsport
+        column: 2
+        order: 10
 
   misc_motorsport:
     enabled: true
@@ -395,7 +396,7 @@ entries:
     fixture: sensor.upcoming_sport_misc_motorsport
     calendar: calendar.ical_misc_motorsport
     collector:
-      name: '[Upcoming Sport] Misc Motorsport'
+      name: "[Upcoming Sport] Misc Motorsport"
       unique_id: upcoming_sport_misc_motorsport
       icon: mdi:flag-checkered
       picture: /local/sportlogos/misc_motorsport.png
@@ -408,17 +409,17 @@ entries:
     fixture: sensor.upcoming_sport_wec
     calendar: calendar.ical_wec
     collector:
-      name: '[Upcoming Sport] WEC'
+      name: "[Upcoming Sport] WEC"
       unique_id: upcoming_sport_wec
       icon: mdi:flag-checkered
       picture: /local/sportlogos/wec.png
       legacy_file: wec.yaml
       state_title:
-        remove: '[WEC] '
+        remove: "[WEC] "
       description:
-        remove: '[WEC] '
+        remove: "[WEC] "
       after_description:
-        remove: '[WEC] '
+        remove: "[WEC] "
 
   wrc:
     enabled: true
@@ -427,17 +428,17 @@ entries:
     fixture: sensor.upcoming_sport_wrc
     calendar: calendar.ical_wrc
     collector:
-      name: '[Upcoming Sport] WRC'
+      name: "[Upcoming Sport] WRC"
       unique_id: upcoming_sport_wrc
       icon: mdi:flag-checkered
       picture: /local/sportlogos/wrc.png
       legacy_file: wrc.yaml
       state_title:
-        remove: '[WRC] '
+        remove: "[WRC] "
       description:
-        remove: '[WRC] '
+        remove: "[WRC] "
       after_description:
-        remove: '[WRC] '
+        remove: "[WRC] "
 
   nfl_all_teams:
     enabled: true
@@ -446,7 +447,7 @@ entries:
     fixture: sensor.upcoming_sport_nfl_all_teams
     calendar: calendar.ical_nfl_all_teams
     collector:
-      name: '[Upcoming Sport] NFL (All Teams)'
+      name: "[Upcoming Sport] NFL (All Teams)"
       unique_id: upcoming_sport_nfl_all_teams
       icon: mdi:football
       picture: /local/sportlogos/nfl_all_teams.png
@@ -456,80 +457,80 @@ entries:
       after_description:
         part: 0
     results:
-    - title: AFC · Playoff seeding
-      source:
-      - sensor.scoreboard_nfl_afc_east
-      - sensor.scoreboard_nfl_afc_north
-      - sensor.scoreboard_nfl_afc_south
-      - sensor.scoreboard_nfl_afc_west
-      profile: nfl_seeding
-      section: american_football
-      column: 1
-      order: 10
-    - title: AFC East
-      source: sensor.scoreboard_nfl_afc_east
-      profile: nfl_division
-      section: american_football
-      column: 1
-      order: 20
-    - title: AFC North
-      source: sensor.scoreboard_nfl_afc_north
-      profile: nfl_division
-      section: american_football
-      column: 1
-      order: 30
-    - title: AFC South
-      source: sensor.scoreboard_nfl_afc_south
-      profile: nfl_division
-      section: american_football
-      column: 1
-      order: 40
-    - title: AFC West
-      source: sensor.scoreboard_nfl_afc_west
-      profile: nfl_division
-      section: american_football
-      column: 1
-      order: 50
-    - title: NFC · Playoff seeding
-      source:
-      - sensor.scoreboard_nfl_nfc_east
-      - sensor.scoreboard_nfl_nfc_north
-      - sensor.scoreboard_nfl_nfc_south
-      - sensor.scoreboard_nfl_nfc_west
-      profile: nfl_seeding
-      section: american_football
-      column: 2
-      order: 10
-    - title: NFC East
-      source: sensor.scoreboard_nfl_nfc_east
-      profile: nfl_division
-      section: american_football
-      column: 2
-      order: 20
-    - title: NFC North
-      source: sensor.scoreboard_nfl_nfc_north
-      profile: nfl_division
-      section: american_football
-      column: 2
-      order: 30
-    - title: NFC South
-      source: sensor.scoreboard_nfl_nfc_south
-      profile: nfl_division
-      section: american_football
-      column: 2
-      order: 40
-    - title: NFC West
-      source: sensor.scoreboard_nfl_nfc_west
-      profile: nfl_division
-      section: american_football
-      column: 2
-      order: 50
-    - title: NFL results
-      source: sensor.sportschedule_nfl
-      profile: match_results
-      section: american_football
-      column: 3
-      order: 10
+      - title: AFC · Playoff seeding
+        source:
+          - sensor.scoreboard_nfl_afc_east
+          - sensor.scoreboard_nfl_afc_north
+          - sensor.scoreboard_nfl_afc_south
+          - sensor.scoreboard_nfl_afc_west
+        profile: nfl_seeding
+        section: american_football
+        column: 1
+        order: 10
+      - title: AFC East
+        source: sensor.scoreboard_nfl_afc_east
+        profile: nfl_division
+        section: american_football
+        column: 1
+        order: 20
+      - title: AFC North
+        source: sensor.scoreboard_nfl_afc_north
+        profile: nfl_division
+        section: american_football
+        column: 1
+        order: 30
+      - title: AFC South
+        source: sensor.scoreboard_nfl_afc_south
+        profile: nfl_division
+        section: american_football
+        column: 1
+        order: 40
+      - title: AFC West
+        source: sensor.scoreboard_nfl_afc_west
+        profile: nfl_division
+        section: american_football
+        column: 1
+        order: 50
+      - title: NFC · Playoff seeding
+        source:
+          - sensor.scoreboard_nfl_nfc_east
+          - sensor.scoreboard_nfl_nfc_north
+          - sensor.scoreboard_nfl_nfc_south
+          - sensor.scoreboard_nfl_nfc_west
+        profile: nfl_seeding
+        section: american_football
+        column: 2
+        order: 10
+      - title: NFC East
+        source: sensor.scoreboard_nfl_nfc_east
+        profile: nfl_division
+        section: american_football
+        column: 2
+        order: 20
+      - title: NFC North
+        source: sensor.scoreboard_nfl_nfc_north
+        profile: nfl_division
+        section: american_football
+        column: 2
+        order: 30
+      - title: NFC South
+        source: sensor.scoreboard_nfl_nfc_south
+        profile: nfl_division
+        section: american_football
+        column: 2
+        order: 40
+      - title: NFC West
+        source: sensor.scoreboard_nfl_nfc_west
+        profile: nfl_division
+        section: american_football
+        column: 2
+        order: 50
+      - title: NFL results
+        source: sensor.sportschedule_nfl
+        profile: match_results
+        section: american_football
+        column: 3
+        order: 10
 
   new_england_patriots:
     enabled: true
@@ -538,7 +539,7 @@ entries:
     fixture: sensor.upcoming_sport_new_england_patriots
     calendar: calendar.ical_new_england_patriots
     collector:
-      name: '[Upcoming Sport] New England Patriots'
+      name: "[Upcoming Sport] New England Patriots"
       unique_id: upcoming_sport_new_england_patriots
       icon: mdi:football-helmet
       picture: /local/sportlogos/new_england_patriots.png
@@ -548,18 +549,18 @@ entries:
       after_description:
         part: 0
     live:
-    - sensor.sports_radar_nfl_nepatriots
-    - sensor.teamtracker_newenglandpatriots
+      - sensor.sports_radar_nfl_nepatriots
+      - sensor.teamtracker_newenglandpatriots
     favourite: true
     aliases:
-    - New England Patriots
+      - New England Patriots
     results:
-    - title: New England Patriots results
-      source: sensor.sportschedule_nfl_patriots
-      profile: match_results
-      section: american_football
-      column: 3
-      order: 20
+      - title: New England Patriots results
+        source: sensor.sportschedule_nfl_patriots
+        profile: match_results
+        section: american_football
+        column: 3
+        order: 20
 
   bbl_all_teams:
     enabled: true
@@ -568,7 +569,7 @@ entries:
     fixture: sensor.upcoming_sport_bbl_all_teams
     calendar: calendar.ical_bbl_all_teams
     collector:
-      name: '[Upcoming Sport] BBL (All Teams)'
+      name: "[Upcoming Sport] BBL (All Teams)"
       unique_id: upcoming_sport_bbl_all_teams
       icon: mdi:cricket
       picture: /local/sportlogos/bbl_all_teams.png
@@ -578,12 +579,12 @@ entries:
       after_description:
         part: 0
     results:
-    - title: Big Bash League
-      source: sensor.scoreboard_bbl
-      profile: big_bash
-      section: cricket
-      column: 1
-      order: 10
+      - title: Big Bash League
+        source: sensor.scoreboard_bbl
+        profile: big_bash
+        section: cricket
+        column: 1
+        order: 10
 
   sydney_sixers:
     enabled: true
@@ -592,7 +593,7 @@ entries:
     fixture: sensor.upcoming_sport_sydney_sixers
     calendar: calendar.ical_sydney_sixers
     collector:
-      name: '[Upcoming Sport] Sydney Sixers'
+      name: "[Upcoming Sport] Sydney Sixers"
       unique_id: upcoming_sport_sydney_sixers
       icon: mdi:cricket
       picture: /local/sportlogos/sydney_sixers.png
@@ -604,10 +605,10 @@ entries:
       after_description:
         strip_symbols: true
     live:
-    - sensor.sports_radar_cricket_sixers
+      - sensor.sports_radar_cricket_sixers
     favourite: true
     aliases:
-    - Sydney Sixers
+      - Sydney Sixers
 
   wbbl_all_teams:
     enabled: true
@@ -616,7 +617,7 @@ entries:
     fixture: sensor.upcoming_sport_wbbl_all_teams
     calendar: calendar.ical_wbbl_all_teams
     collector:
-      name: '[Upcoming Sport] WBBL (All Teams)'
+      name: "[Upcoming Sport] WBBL (All Teams)"
       unique_id: upcoming_sport_wbbl_all_teams
       icon: mdi:cricket
       picture: /local/sportlogos/wbbl_all_teams.png
@@ -626,12 +627,12 @@ entries:
       after_description:
         part: 0
     results:
-    - title: Women’s Big Bash League
-      source: sensor.scoreboard_bblw
-      profile: big_bash
-      section: cricket
-      column: 2
-      order: 10
+      - title: Women’s Big Bash League
+        source: sensor.scoreboard_bblw
+        profile: big_bash
+        section: cricket
+        column: 2
+        order: 10
 
   sydney_sixers_women:
     enabled: true
@@ -640,7 +641,7 @@ entries:
     fixture: sensor.upcoming_sport_sydney_sixers_women
     calendar: calendar.ical_sydney_sixers_women
     collector:
-      name: '[Upcoming Sport] Sydney Sixers (Women)'
+      name: "[Upcoming Sport] Sydney Sixers (Women)"
       unique_id: upcoming_sport_sydney_sixers_women
       icon: mdi:cricket
       picture: /local/sportlogos/sydney_sixers.png
@@ -652,10 +653,10 @@ entries:
       after_description:
         strip_symbols: true
     live:
-    - sensor.sports_radar_cricket_sixers_womens
+      - sensor.sports_radar_cricket_sixers_womens
     favourite: true
     aliases:
-    - Sydney Sixers Women
+      - Sydney Sixers Women
 
   international_cricket_mens:
     enabled: true
@@ -664,7 +665,7 @@ entries:
     fixture: sensor.upcoming_sport_international_cricket_mens
     calendar: calendar.ical_icc_cricket_mens
     collector:
-      name: '[Upcoming Sport] International Cricket (Mens)'
+      name: "[Upcoming Sport] International Cricket (Mens)"
       unique_id: upcoming_sport_international_cricket_mens
       icon: mdi:cricket
       picture: /local/sportlogos/international_cricket_mens.png
@@ -683,7 +684,7 @@ entries:
     fixture: sensor.upcoming_sport_australia_cricket
     calendar: calendar.ical_cricket_australia_mens
     collector:
-      name: '[Upcoming Sport] Australia Cricket'
+      name: "[Upcoming Sport] Australia Cricket"
       unique_id: upcoming_sport_australia_cricket
       icon: mdi:cricket
       picture: /local/sportlogos/australia_cricket.png
@@ -693,7 +694,7 @@ entries:
       after_description:
         part: 0
     live:
-    - sensor.sports_radar_cricket_australia
+      - sensor.sports_radar_cricket_australia
     favourite: true
 
   australia_cricket_women:
@@ -703,7 +704,7 @@ entries:
     fixture: sensor.upcoming_sport_australia_cricket_women
     calendar: calendar.ical_cricket_australia_womens
     collector:
-      name: '[Upcoming Sport] Australia Cricket Women'
+      name: "[Upcoming Sport] Australia Cricket Women"
       unique_id: upcoming_sport_australia_cricket_women
       icon: mdi:cricket
       picture: /local/sportlogos/australia_cricket.png
@@ -713,7 +714,7 @@ entries:
       after_description:
         part: 0
     live:
-    - sensor.sports_radar_cricket_women_australia
+      - sensor.sports_radar_cricket_women_australia
     favourite: true
 
   socceroos:
@@ -723,23 +724,23 @@ entries:
     fixture: sensor.upcoming_sport_socceroos
     calendar: calendar.ical_socceroos
     collector:
-      name: '[Upcoming Sport] Socceroos'
+      name: "[Upcoming Sport] Socceroos"
       unique_id: upcoming_sport_socceroos
       icon: mdi:soccer
       picture: /local/sportlogos/socceroos.png
       legacy_file: socceroos.yaml
     live:
-    - sensor.sports_radar_soccer_australia
+      - sensor.sports_radar_soccer_australia
     favourite: true
     aliases:
-    - Socceroos
+      - Socceroos
     results:
-    - title: Socceroos results
-      source: sensor.sportschedule_fb_socceroos
-      profile: match_results
-      section: football
-      column: 2
-      order: 50
+      - title: Socceroos results
+        source: sensor.sportschedule_fb_socceroos
+        profile: match_results
+        section: football
+        column: 2
+        order: 50
 
   matildas:
     enabled: true
@@ -748,23 +749,23 @@ entries:
     fixture: sensor.upcoming_sport_matildas
     calendar: calendar.ical_matildas
     collector:
-      name: '[Upcoming Sport] Matildas'
+      name: "[Upcoming Sport] Matildas"
       unique_id: upcoming_sport_matildas
       icon: mdi:soccer
       picture: /local/sportlogos/matildas.png
       legacy_file: matildas.yaml
     live:
-    - sensor.sports_radar_soccer_australia_women
+      - sensor.sports_radar_soccer_australia_women
     favourite: true
     aliases:
-    - Matildas
+      - Matildas
     results:
-    - title: Matildas results
-      source: sensor.sportschedule_fb_matildas
-      profile: match_results
-      section: football
-      column: 2
-      order: 60
+      - title: Matildas results
+        source: sensor.sportschedule_fb_matildas
+        profile: match_results
+        section: football
+        column: 2
+        order: 60
 
   bundesliga_all_teams:
     enabled: true
@@ -773,7 +774,7 @@ entries:
     fixture: sensor.upcoming_sport_bundesliga_all_teams
     calendar: calendar.ical_bundesliga_all_teams
     collector:
-      name: '[Upcoming Sport] Bundesliga (All Teams)'
+      name: "[Upcoming Sport] Bundesliga (All Teams)"
       unique_id: upcoming_sport_bundesliga_all_teams
       icon: mdi:soccer
       picture: /local/sportlogos/bundesliga.png
@@ -783,12 +784,12 @@ entries:
       after_description:
         part: 0
     results:
-    - title: Bundesliga
-      source: sensor.scoreboard_bund
-      profile: football_ladder
-      section: football
-      column: 1
-      order: 30
+      - title: Bundesliga
+        source: sensor.scoreboard_bund
+        profile: football_ladder
+        section: football
+        column: 1
+        order: 30
 
   bayern_munich:
     enabled: true
@@ -797,14 +798,14 @@ entries:
     fixture: sensor.upcoming_sport_bayern_munich
     calendar: calendar.ical_bayern_munich
     collector:
-      name: '[Upcoming Sport] Bayern Munich'
+      name: "[Upcoming Sport] Bayern Munich"
       unique_id: upcoming_sport_bayern_munich
       icon: mdi:flag-checkered
       picture: /local/sportlogos/bayern_munich.png
       legacy_file: bayern_munich.yaml
     favourite: true
     aliases:
-    - Bayern Munich
+      - Bayern Munich
 
   ligue_1_all_teams:
     enabled: true
@@ -813,7 +814,7 @@ entries:
     fixture: sensor.upcoming_sport_ligue_1_all_teams
     calendar: calendar.ical_ligue1_all_teams
     collector:
-      name: '[Upcoming Sport] ligue 1 (All Teams)'
+      name: "[Upcoming Sport] ligue 1 (All Teams)"
       unique_id: upcoming_sport_ligue_1_all_teams
       icon: mdi:soccer
       picture: /local/sportlogos/ligue_1.png
@@ -823,12 +824,12 @@ entries:
       after_description:
         part: 0
     results:
-    - title: Ligue 1
-      source: sensor.scoreboard_lig1
-      profile: football_ladder
-      section: football
-      column: 1
-      order: 40
+      - title: Ligue 1
+        source: sensor.scoreboard_lig1
+        profile: football_ladder
+        section: football
+        column: 1
+        order: 40
 
   serie_a_all_teams:
     enabled: true
@@ -837,7 +838,7 @@ entries:
     fixture: sensor.upcoming_sport_serie_a_all_teams
     calendar: calendar.ical_seriea_all_teams
     collector:
-      name: '[Upcoming Sport] Serie A (All Teams)'
+      name: "[Upcoming Sport] Serie A (All Teams)"
       unique_id: upcoming_sport_serie_a_all_teams
       icon: mdi:soccer
       picture: /local/sportlogos/serie_a.png
@@ -847,12 +848,12 @@ entries:
       after_description:
         part: 0
     results:
-    - title: Serie A
-      source: sensor.scoreboard_sea
-      profile: football_ladder
-      section: football
-      column: 3
-      order: 40
+      - title: Serie A
+        source: sensor.scoreboard_sea
+        profile: football_ladder
+        section: football
+        column: 3
+        order: 40
 
   la_liga_all_teams:
     enabled: true
@@ -861,7 +862,7 @@ entries:
     fixture: sensor.upcoming_sport_la_liga_all_teams
     calendar: calendar.ical_laliga_all_teams
     collector:
-      name: '[Upcoming Sport] La Liga (All Teams)'
+      name: "[Upcoming Sport] La Liga (All Teams)"
       unique_id: upcoming_sport_laliga_all_teams
       icon: mdi:soccer
       picture: /local/sportlogos/laliga_all_teams.png
@@ -871,12 +872,12 @@ entries:
       after_description:
         part: 0
     results:
-    - title: La Liga
-      source: sensor.scoreboard_lal
-      profile: football_ladder
-      section: football
-      column: 2
-      order: 30
+      - title: La Liga
+        source: sensor.scoreboard_lal
+        profile: football_ladder
+        section: football
+        column: 2
+        order: 30
 
   uefa_champions_league:
     enabled: true
@@ -885,7 +886,7 @@ entries:
     fixture: sensor.upcoming_sport_uefa_champions_league
     calendar: calendar.ical_uefa_champions_league
     collector:
-      name: '[Upcoming Sport] UEFA Champions League (All Teams)'
+      name: "[Upcoming Sport] UEFA Champions League (All Teams)"
       unique_id: upcoming_sport_uefa_champions_league
       icon: mdi:soccer
       picture: /local/sportlogos/uefa_champions_league.png
@@ -902,7 +903,7 @@ entries:
     fixture: sensor.upcoming_sport_uefa_europa_league
     calendar: calendar.ical_uefa_europa_league
     collector:
-      name: '[Upcoming Sport] UEFA Europa League (All Teams)'
+      name: "[Upcoming Sport] UEFA Europa League (All Teams)"
       unique_id: upcoming_sport_uefa_europa_league
       icon: mdi:soccer
       picture: /local/sportlogos/uefa_europa_league.png
@@ -919,7 +920,7 @@ entries:
     fixture: sensor.upcoming_sport_mls_all_teams
     calendar: calendar.ical_mls_all_teams
     collector:
-      name: '[Upcoming Sport] MLS (All Teams)'
+      name: "[Upcoming Sport] MLS (All Teams)"
       unique_id: upcoming_sport_mls_all_teams
       icon: mdi:soccer
       picture: /local/sportlogos/mls_all_teams.png
@@ -929,24 +930,24 @@ entries:
       after_description:
         part: 0
     results:
-    - title: MLS · Eastern Conference
-      source: sensor.scoreboard_mls_eastern
-      profile: football_ladder
-      section: football
-      column: 3
-      order: 50
-    - title: MLS · Western Conference
-      source: sensor.scoreboard_mls_western
-      profile: football_ladder
-      section: football
-      column: 3
-      order: 60
-    - title: MLS results
-      source: sensor.sportschedule_mls
-      profile: match_results
-      section: football
-      column: 3
-      order: 70
+      - title: MLS · Eastern Conference
+        source: sensor.scoreboard_mls_eastern
+        profile: football_ladder
+        section: football
+        column: 3
+        order: 50
+      - title: MLS · Western Conference
+        source: sensor.scoreboard_mls_western
+        profile: football_ladder
+        section: football
+        column: 3
+        order: 60
+      - title: MLS results
+        source: sensor.sportschedule_mls
+        profile: match_results
+        section: football
+        column: 3
+        order: 70
 
   afl_all_teams:
     enabled: true
@@ -955,7 +956,7 @@ entries:
     fixture: sensor.upcoming_sport_afl_all_teams
     calendar: calendar.ical_afl_all_teams
     collector:
-      name: '[Upcoming Sport] AFL (All Teams)'
+      name: "[Upcoming Sport] AFL (All Teams)"
       unique_id: upcoming_sport_afl_all_teams
       icon: mdi:football-australian
       picture: /local/sportlogos/afl_all_teams.png
@@ -965,18 +966,18 @@ entries:
       after_description:
         part: 0
     results:
-    - title: AFL ladder
-      source: sensor.scoreboard_afl
-      profile: afl_ladder
-      section: australian_rules
-      column: 1
-      order: 10
-    - title: AFL results
-      source: sensor.sportschedule_afl
-      profile: match_results
-      section: australian_rules
-      column: 2
-      order: 20
+      - title: AFL ladder
+        source: sensor.scoreboard_afl
+        profile: afl_ladder
+        section: australian_rules
+        column: 1
+        order: 10
+      - title: AFL results
+        source: sensor.sportschedule_afl
+        profile: match_results
+        section: australian_rules
+        column: 2
+        order: 20
 
   sydney_swans:
     enabled: true
@@ -985,7 +986,7 @@ entries:
     fixture: sensor.upcoming_sport_sydney_swans
     calendar: calendar.ical_sydney_swans
     collector:
-      name: '[Upcoming Sport] Sydney Swans'
+      name: "[Upcoming Sport] Sydney Swans"
       unique_id: upcoming_sport_sydney_swans
       icon: mdi:basketball
       picture: /local/sportlogos/sydney_swans.png
@@ -995,21 +996,21 @@ entries:
       after_description:
         part: 0
     live:
-    - sensor.sports_radar_afl_swans
-    - sensor.teamtracker_sydneyswans
+      - sensor.sports_radar_afl_swans
+      - sensor.teamtracker_sydneyswans
     favourite: true
     aliases:
-    - Sydney Swans
+      - Sydney Swans
     standing_aliases:
       afl_ladder:
-      - Sydney
+        - Sydney
     results:
-    - title: Sydney Swans results
-      source: sensor.sportschedule_afl_swans
-      profile: match_results
-      section: australian_rules
-      column: 2
-      order: 10
+      - title: Sydney Swans results
+        source: sensor.sportschedule_afl_swans
+        profile: match_results
+        section: australian_rules
+        column: 2
+        order: 10
 
   aflw_all_teams:
     enabled: true
@@ -1018,7 +1019,7 @@ entries:
     fixture: sensor.upcoming_sport_aflw_all_teams
     calendar: calendar.ical_aflw_all_teams
     collector:
-      name: '[Upcoming Sport] AFLW (All Teams)'
+      name: "[Upcoming Sport] AFLW (All Teams)"
       unique_id: upcoming_sport_aflw_all_teams
       icon: mdi:football-australian
       picture: /local/sportlogos/aflw_all_teams.png
@@ -1037,7 +1038,7 @@ entries:
     fixture: sensor.upcoming_sport_sydney_swans_aflw
     calendar: calendar.ical_sydney_swans_aflw
     collector:
-      name: '[Upcoming Sport] Sydney Swans (AFLW)'
+      name: "[Upcoming Sport] Sydney Swans (AFLW)"
       unique_id: upcoming_sport_sydney_swans_aflw
       icon: mdi:football-australian
       picture: /local/sportlogos/sydney_swans.png
@@ -1047,7 +1048,7 @@ entries:
       after_description:
         part: 0
     live:
-    - sensor.sports_radar_afl_swans_women
+      - sensor.sports_radar_afl_swans_women
     favourite: true
 
   sydney_swans_vfl:
@@ -1057,7 +1058,7 @@ entries:
     fixture: sensor.upcoming_sport_sydney_swans_vfl
     calendar: calendar.ical_sydney_swans_vfl
     collector:
-      name: '[Upcoming Sport] Sydney Swans (VFL)'
+      name: "[Upcoming Sport] Sydney Swans (VFL)"
       unique_id: upcoming_sport_sydney_swans_vfl
       icon: mdi:football-australian
       picture: /local/sportlogos/sydney_swans.png
@@ -1074,7 +1075,7 @@ entries:
     fixture: sensor.upcoming_sport_nrl_all_teams
     calendar: calendar.ical_nrl_all_teams
     collector:
-      name: '[Upcoming Sport] NRL (All Teams)'
+      name: "[Upcoming Sport] NRL (All Teams)"
       unique_id: upcoming_sport_nrl_all_teams
       icon: mdi:football
       picture: /local/sportlogos/nrl_all_teams.png
@@ -1084,18 +1085,18 @@ entries:
       after_description:
         part: 0
     results:
-    - title: NRL ladder
-      source: sensor.scoreboard_nrl
-      profile: nrl_ladder
-      section: rugby_league
-      column: 1
-      order: 10
-    - title: NRL results
-      source: sensor.sportschedule_nrl
-      profile: match_results
-      section: rugby_league
-      column: 2
-      order: 10
+      - title: NRL ladder
+        source: sensor.scoreboard_nrl
+        profile: nrl_ladder
+        section: rugby_league
+        column: 1
+        order: 10
+      - title: NRL results
+        source: sensor.sportschedule_nrl
+        profile: match_results
+        section: rugby_league
+        column: 2
+        order: 10
 
   newcastle_knights:
     enabled: true
@@ -1104,7 +1105,7 @@ entries:
     fixture: sensor.upcoming_sport_newcastle_knights
     calendar: calendar.ical_newcastle_knights
     collector:
-      name: '[Upcoming Sport] Newcastle Knights'
+      name: "[Upcoming Sport] Newcastle Knights"
       unique_id: upcoming_sport_newcastle_knights
       icon: mdi:football
       picture: /local/sportlogos/newcastle_knights.png
@@ -1114,11 +1115,11 @@ entries:
       after_description:
         part: 0
     live:
-    - sensor.sports_radar_nrl_knights
-    - sensor.teamtracker_newcastleknights
+      - sensor.sports_radar_nrl_knights
+      - sensor.teamtracker_newcastleknights
     favourite: true
     aliases:
-    - Newcastle Knights
+      - Newcastle Knights
 
   nrlw_all_teams:
     enabled: true
@@ -1127,7 +1128,7 @@ entries:
     fixture: sensor.upcoming_sport_nrlw_all_teams
     calendar: calendar.ical_nrlw_all_teams
     collector:
-      name: '[Upcoming Sport] NRLW (All Teams)'
+      name: "[Upcoming Sport] NRLW (All Teams)"
       unique_id: upcoming_sport_nrlw_all_teams
       icon: mdi:football
       picture: /local/sportlogos/nrlw_all_teams.png
@@ -1144,7 +1145,7 @@ entries:
     fixture: sensor.upcoming_sport_newcastle_knights_nrlw
     calendar: calendar.ical_newcastle_knights_nrlw
     collector:
-      name: '[Upcoming Sport] Newcastle Knights (NRLW)'
+      name: "[Upcoming Sport] Newcastle Knights (NRLW)"
       unique_id: upcoming_sport_newcastle_knights_nrlw
       icon: mdi:football
       picture: /local/sportlogos/newcastle_knights.png
@@ -1161,7 +1162,7 @@ entries:
     fixture: sensor.upcoming_sport_nbl_all_teams
     calendar: calendar.ical_nbl_all_teams
     collector:
-      name: '[Upcoming Sport] NBL (All Teams)'
+      name: "[Upcoming Sport] NBL (All Teams)"
       unique_id: upcoming_sport_nbl_all_teams
       icon: mdi:basketball
       picture: /local/sportlogos/nbl_all_teams.png
@@ -1171,12 +1172,12 @@ entries:
       after_description:
         part: 0
     results:
-    - title: NBL
-      source: sensor.scoreboard_nbl
-      profile: basketball_ladder
-      section: basketball
-      column: 3
-      order: 10
+      - title: NBL
+        source: sensor.scoreboard_nbl
+        profile: basketball_ladder
+        section: basketball
+        column: 3
+        order: 10
 
   sydney_kings:
     enabled: true
@@ -1185,7 +1186,7 @@ entries:
     fixture: sensor.upcoming_sport_sydney_kings
     calendar: calendar.ical_sydney_kings
     collector:
-      name: '[Upcoming Sport] Sydney Kings'
+      name: "[Upcoming Sport] Sydney Kings"
       unique_id: upcoming_sport_sydney_kings
       icon: mdi:basketball
       picture: /local/sportlogos/sydney_kings.png
@@ -1198,7 +1199,7 @@ entries:
         strip_symbols: true
     favourite: true
     aliases:
-    - Sydney Kings
+      - Sydney Kings
 
   swifts:
     enabled: true
@@ -1207,7 +1208,7 @@ entries:
     fixture: sensor.upcoming_sport_swifts
     calendar: calendar.ical_swifts
     collector:
-      name: '[Upcoming Sport] Swifts'
+      name: "[Upcoming Sport] Swifts"
       unique_id: upcoming_sport_swifts
       icon: mdi:handball
       picture: /local/sportlogos/swifts.png
@@ -1218,7 +1219,7 @@ entries:
         part: 0
     favourite: true
     aliases:
-    - NSW Swifts
+      - NSW Swifts
 
   sailgp:
     enabled: true
@@ -1227,7 +1228,7 @@ entries:
     fixture: sensor.upcoming_sport_sailgp
     calendar: calendar.ical_sailgp
     collector:
-      name: '[Upcoming Sport] SailGP'
+      name: "[Upcoming Sport] SailGP"
       unique_id: upcoming_sport_sailgp
       icon: mdi:sail-boat
       picture: /local/sportlogos/sailgp.png
@@ -1240,7 +1241,7 @@ entries:
     fixture: sensor.upcoming_sport_nba_all_teams
     calendar: calendar.ical_nba_all_teams
     collector:
-      name: '[Upcoming Sport] NBA (All Teams)'
+      name: "[Upcoming Sport] NBA (All Teams)"
       unique_id: upcoming_sport_nba_all_teams
       icon: mdi:basketball
       picture: /local/sportlogos/nba_all_teams.png
@@ -1250,66 +1251,66 @@ entries:
       after_description:
         part: 0
     results:
-    - title: NBA · Eastern Conference
-      source:
-      - sensor.scoreboard_nba_eastern_atlantic
-      - sensor.scoreboard_nba_eastern_central
-      - sensor.scoreboard_nba_eastern_southeast
-      profile: nba_conference
-      section: basketball
-      column: 1
-      order: 10
-    - title: Atlantic Division
-      source: sensor.scoreboard_nba_eastern_atlantic
-      profile: basketball_ladder
-      section: basketball
-      column: 1
-      order: 20
-    - title: Central Division
-      source: sensor.scoreboard_nba_eastern_central
-      profile: basketball_ladder
-      section: basketball
-      column: 1
-      order: 30
-    - title: Southeast Division
-      source: sensor.scoreboard_nba_eastern_southeast
-      profile: basketball_ladder
-      section: basketball
-      column: 1
-      order: 40
-    - title: NBA · Western Conference
-      source:
-      - sensor.scoreboard_nba_western_northwest
-      - sensor.scoreboard_nba_western_pacific
-      - sensor.scoreboard_nba_western_southwest
-      profile: nba_conference
-      section: basketball
-      column: 2
-      order: 10
-    - title: Northwest Division
-      source: sensor.scoreboard_nba_western_northwest
-      profile: basketball_ladder
-      section: basketball
-      column: 2
-      order: 20
-    - title: Pacific Division
-      source: sensor.scoreboard_nba_western_pacific
-      profile: basketball_ladder
-      section: basketball
-      column: 2
-      order: 30
-    - title: Southwest Division
-      source: sensor.scoreboard_nba_western_southwest
-      profile: basketball_ladder
-      section: basketball
-      column: 2
-      order: 40
-    - title: NBA results
-      source: sensor.sportschedule_nba
-      profile: match_results
-      section: basketball
-      column: 3
-      order: 20
+      - title: NBA · Eastern Conference
+        source:
+          - sensor.scoreboard_nba_eastern_atlantic
+          - sensor.scoreboard_nba_eastern_central
+          - sensor.scoreboard_nba_eastern_southeast
+        profile: nba_conference
+        section: basketball
+        column: 1
+        order: 10
+      - title: Atlantic Division
+        source: sensor.scoreboard_nba_eastern_atlantic
+        profile: basketball_ladder
+        section: basketball
+        column: 1
+        order: 20
+      - title: Central Division
+        source: sensor.scoreboard_nba_eastern_central
+        profile: basketball_ladder
+        section: basketball
+        column: 1
+        order: 30
+      - title: Southeast Division
+        source: sensor.scoreboard_nba_eastern_southeast
+        profile: basketball_ladder
+        section: basketball
+        column: 1
+        order: 40
+      - title: NBA · Western Conference
+        source:
+          - sensor.scoreboard_nba_western_northwest
+          - sensor.scoreboard_nba_western_pacific
+          - sensor.scoreboard_nba_western_southwest
+        profile: nba_conference
+        section: basketball
+        column: 2
+        order: 10
+      - title: Northwest Division
+        source: sensor.scoreboard_nba_western_northwest
+        profile: basketball_ladder
+        section: basketball
+        column: 2
+        order: 20
+      - title: Pacific Division
+        source: sensor.scoreboard_nba_western_pacific
+        profile: basketball_ladder
+        section: basketball
+        column: 2
+        order: 30
+      - title: Southwest Division
+        source: sensor.scoreboard_nba_western_southwest
+        profile: basketball_ladder
+        section: basketball
+        column: 2
+        order: 40
+      - title: NBA results
+        source: sensor.sportschedule_nba
+        profile: match_results
+        section: basketball
+        column: 3
+        order: 20
 
   nhl_all_teams:
     enabled: true
@@ -1318,7 +1319,7 @@ entries:
     fixture: sensor.upcoming_sport_nhl_all_teams
     calendar: calendar.ical_nhl_all_teams
     collector:
-      name: '[Upcoming Sport] NHL (All Teams)'
+      name: "[Upcoming Sport] NHL (All Teams)"
       unique_id: upcoming_sport_nhl_all_teams
       icon: mdi:hockey-puck
       picture: /local/sportlogos/nhl_all_teams.png
@@ -1328,84 +1329,84 @@ entries:
       after_description:
         part: 0
     results:
-    - title: NHL · Atlantic
-      source: sensor.scoreboard_nhl_east_atlantic
-      profile: nhl_division
-      section: ice_hockey
-      column: 1
-      order: 10
-    - title: NHL · Metropolitan
-      source: sensor.scoreboard_nhl_east_metropolitan
-      profile: nhl_division
-      section: ice_hockey
-      column: 1
-      order: 20
-    - title: NHL East · Atlantic · Top 3
-      source: sensor.scoreboard_nhl_wildcard
-      profile: nhl_east_atlantic_top3
-      section: ice_hockey
-      column: 1
-      order: 30
-    - title: NHL East · Metropolitan · Top 3
-      source: sensor.scoreboard_nhl_wildcard
-      profile: nhl_east_metropolitan_top3
-      section: ice_hockey
-      column: 1
-      order: 40
-    - title: NHL East · Wildcard
-      source: sensor.scoreboard_nhl_wildcard
-      profile: nhl_east_wildcard
-      section: ice_hockey
-      column: 1
-      order: 50
-    - title: NHL East · In the hunt
-      source: sensor.scoreboard_nhl_wildcard
-      profile: nhl_east_hunt
-      section: ice_hockey
-      column: 1
-      order: 60
-    - title: NHL · Central
-      source: sensor.scoreboard_nhl_west_central
-      profile: nhl_division
-      section: ice_hockey
-      column: 2
-      order: 10
-    - title: NHL · Pacific
-      source: sensor.scoreboard_nhl_west_pacific
-      profile: nhl_division
-      section: ice_hockey
-      column: 2
-      order: 20
-    - title: NHL West · Central · Top 3
-      source: sensor.scoreboard_nhl_wildcard
-      profile: nhl_west_central_top3
-      section: ice_hockey
-      column: 2
-      order: 30
-    - title: NHL West · Pacific · Top 3
-      source: sensor.scoreboard_nhl_wildcard
-      profile: nhl_west_pacific_top3
-      section: ice_hockey
-      column: 2
-      order: 40
-    - title: NHL West · Wildcard
-      source: sensor.scoreboard_nhl_wildcard
-      profile: nhl_west_wildcard
-      section: ice_hockey
-      column: 2
-      order: 50
-    - title: NHL West · In the hunt
-      source: sensor.scoreboard_nhl_wildcard
-      profile: nhl_west_hunt
-      section: ice_hockey
-      column: 2
-      order: 60
-    - title: NHL results
-      source: sensor.sportschedule_nhl
-      profile: match_results
-      section: ice_hockey
-      column: 3
-      order: 10
+      - title: NHL · Atlantic
+        source: sensor.scoreboard_nhl_east_atlantic
+        profile: nhl_division
+        section: ice_hockey
+        column: 1
+        order: 10
+      - title: NHL · Metropolitan
+        source: sensor.scoreboard_nhl_east_metropolitan
+        profile: nhl_division
+        section: ice_hockey
+        column: 1
+        order: 20
+      - title: NHL East · Atlantic · Top 3
+        source: sensor.scoreboard_nhl_wildcard
+        profile: nhl_east_atlantic_top3
+        section: ice_hockey
+        column: 1
+        order: 30
+      - title: NHL East · Metropolitan · Top 3
+        source: sensor.scoreboard_nhl_wildcard
+        profile: nhl_east_metropolitan_top3
+        section: ice_hockey
+        column: 1
+        order: 40
+      - title: NHL East · Wildcard
+        source: sensor.scoreboard_nhl_wildcard
+        profile: nhl_east_wildcard
+        section: ice_hockey
+        column: 1
+        order: 50
+      - title: NHL East · In the hunt
+        source: sensor.scoreboard_nhl_wildcard
+        profile: nhl_east_hunt
+        section: ice_hockey
+        column: 1
+        order: 60
+      - title: NHL · Central
+        source: sensor.scoreboard_nhl_west_central
+        profile: nhl_division
+        section: ice_hockey
+        column: 2
+        order: 10
+      - title: NHL · Pacific
+        source: sensor.scoreboard_nhl_west_pacific
+        profile: nhl_division
+        section: ice_hockey
+        column: 2
+        order: 20
+      - title: NHL West · Central · Top 3
+        source: sensor.scoreboard_nhl_wildcard
+        profile: nhl_west_central_top3
+        section: ice_hockey
+        column: 2
+        order: 30
+      - title: NHL West · Pacific · Top 3
+        source: sensor.scoreboard_nhl_wildcard
+        profile: nhl_west_pacific_top3
+        section: ice_hockey
+        column: 2
+        order: 40
+      - title: NHL West · Wildcard
+        source: sensor.scoreboard_nhl_wildcard
+        profile: nhl_west_wildcard
+        section: ice_hockey
+        column: 2
+        order: 50
+      - title: NHL West · In the hunt
+        source: sensor.scoreboard_nhl_wildcard
+        profile: nhl_west_hunt
+        section: ice_hockey
+        column: 2
+        order: 60
+      - title: NHL results
+        source: sensor.sportschedule_nhl
+        profile: match_results
+        section: ice_hockey
+        column: 3
+        order: 10
 
   anaheim_ducks:
     enabled: true
@@ -1414,7 +1415,7 @@ entries:
     fixture: sensor.upcoming_sport_anaheim_ducks
     calendar: calendar.ical_anaheim_ducks
     collector:
-      name: '[Upcoming Sport] Anaheim Ducks'
+      name: "[Upcoming Sport] Anaheim Ducks"
       unique_id: upcoming_sport_anaheim_ducks
       icon: mdi:hockey-puck
       picture: /local/sportlogos/anaheim_ducks.png
@@ -1424,18 +1425,18 @@ entries:
       after_description:
         part: 0
     live:
-    - sensor.teamtracker_anaheimducks
+      - sensor.teamtracker_anaheimducks
     favourite: true
     league_name: National Hockey League
     aliases:
-    - Anaheim Ducks
+      - Anaheim Ducks
     results:
-    - title: Anaheim Ducks results
-      source: sensor.sportschedule_nhl_ducks
-      profile: match_results
-      section: ice_hockey
-      column: 3
-      order: 20
+      - title: Anaheim Ducks results
+        source: sensor.sportschedule_nhl_ducks
+        profile: match_results
+        section: ice_hockey
+        column: 3
+        order: 20
 
   toronto_maple_leafs:
     enabled: true
@@ -1444,7 +1445,7 @@ entries:
     fixture: sensor.upcoming_sport_toronto_maple_leafs
     calendar: calendar.ical_toronto_maple_leafs
     collector:
-      name: '[Upcoming Sport] Toronto Maple Leafs'
+      name: "[Upcoming Sport] Toronto Maple Leafs"
       unique_id: upcoming_sport_toronto_maple_leafs
       icon: mdi:hockey-puck
       picture: /local/sportlogos/toronto_maple_leafs.png
@@ -1454,18 +1455,18 @@ entries:
       description:
         strip_symbols: true
     live:
-    - sensor.teamtracker_torontomapleleafs
+      - sensor.teamtracker_torontomapleleafs
     favourite: true
     league_name: National Hockey League
     aliases:
-    - Toronto Maple Leafs
+      - Toronto Maple Leafs
     results:
-    - title: Toronto Maple Leafs results
-      source: sensor.sportschedule_nhl_mapleleafs
-      profile: match_results
-      section: ice_hockey
-      column: 3
-      order: 30
+      - title: Toronto Maple Leafs results
+        source: sensor.sportschedule_nhl_mapleleafs
+        profile: match_results
+        section: ice_hockey
+        column: 3
+        order: 30
 
   wallabies:
     enabled: true
@@ -1474,7 +1475,7 @@ entries:
     fixture: sensor.upcoming_sport_wallabies
     calendar: calendar.ical_wallabies
     collector:
-      name: '[Upcoming Sport] Wallabies'
+      name: "[Upcoming Sport] Wallabies"
       unique_id: upcoming_sport_wallabies
       icon: mdi:football
       picture: /local/sportlogos/wallabies.png
@@ -1484,10 +1485,10 @@ entries:
       after_description:
         part: 0
     live:
-    - sensor.sports_radar_rugby_australia
+      - sensor.sports_radar_rugby_australia
     favourite: true
     aliases:
-    - Wallabies
+      - Wallabies
 
   international_rugby_all_teams:
     enabled: true
@@ -1496,7 +1497,7 @@ entries:
     fixture: sensor.upcoming_sport_international_rugby_all_teams
     calendar: calendar.ical_international_rugby_all_teams
     collector:
-      name: '[Upcoming Sport] International Rugby (All Teams)'
+      name: "[Upcoming Sport] International Rugby (All Teams)"
       unique_id: upcoming_sport_international_rugby_all_teams
       icon: mdi:cricket
       picture: /local/sportlogos/international_rugby_all_teams.png
@@ -1515,7 +1516,7 @@ entries:
     fixture: sensor.upcoming_sport_nsw_waratahs
     calendar: calendar.ical_nsw_waratahs
     collector:
-      name: '[Upcoming Sport] NSW Waratahs'
+      name: "[Upcoming Sport] NSW Waratahs"
       unique_id: upcoming_sport_nsw_waratahs
       icon: mdi:football
       picture: /local/sportlogos/nsw_waratahs.png
@@ -1525,12 +1526,12 @@ entries:
       after_description:
         part: 0
     live:
-    - sensor.sports_radar_rugby_waratahs
-    - sensor.teamtracker_nswwaratahs
+      - sensor.sports_radar_rugby_waratahs
+      - sensor.teamtracker_nswwaratahs
     favourite: true
     aliases:
-    - NSW Waratahs
-    - Waratahs
+      - NSW Waratahs
+      - Waratahs
 
   alm_all_teams:
     enabled: true
@@ -1539,7 +1540,7 @@ entries:
     fixture: sensor.upcoming_sport_alm_all_teams
     calendar: calendar.ical_alm_all_teams
     collector:
-      name: '[Upcoming Sport] A-League Mens (All Teams)'
+      name: "[Upcoming Sport] A-League Mens (All Teams)"
       unique_id: upcoming_sport_alm_all_teams
       icon: mdi:soccer
       picture: /local/sportlogos/alm_all_teams.png
@@ -1549,12 +1550,12 @@ entries:
       after_description:
         part: 0
     results:
-    - title: A-League Men
-      source: sensor.scoreboard_alm
-      profile: football_ladder
-      section: football
-      column: 3
-      order: 10
+      - title: A-League Men
+        source: sensor.scoreboard_alm
+        profile: football_ladder
+        section: football
+        column: 3
+        order: 10
 
   sydney_fc:
     enabled: true
@@ -1563,7 +1564,7 @@ entries:
     fixture: sensor.upcoming_sport_sydney_fc
     calendar: calendar.ical_sydney_fc
     collector:
-      name: '[Upcoming Sport] Sydney FC'
+      name: "[Upcoming Sport] Sydney FC"
       unique_id: upcoming_sport_sydney_fc
       icon: mdi:soccer
       picture: /local/sportlogos/sydney_fc.png
@@ -1575,18 +1576,18 @@ entries:
       after_description:
         strip_symbols: true
     live:
-    - sensor.teamtracker_sydneyfc
+      - sensor.teamtracker_sydneyfc
     favourite: true
     league_name: Australian A-League Men
     aliases:
-    - Sydney FC
+      - Sydney FC
     results:
-    - title: Sydney FC results
-      source: sensor.sportsresults_football_sydneyfc
-      profile: match_results
-      section: football
-      column: 3
-      order: 20
+      - title: Sydney FC results
+        source: sensor.sportsresults_football_sydneyfc
+        profile: match_results
+        section: football
+        column: 3
+        order: 20
 
   alw_all_teams:
     enabled: true
@@ -1595,7 +1596,7 @@ entries:
     fixture: sensor.upcoming_sport_alw_all_teams
     calendar: calendar.ical_alw_all_teams
     collector:
-      name: '[Upcoming Sport] A-League Womens (All Teams)'
+      name: "[Upcoming Sport] A-League Womens (All Teams)"
       unique_id: upcoming_sport_alw_all_teams
       icon: mdi:soccer
       picture: /local/sportlogos/alw_all_teams.png
@@ -1605,12 +1606,12 @@ entries:
       after_description:
         part: 0
     results:
-    - title: A-League Women
-      source: sensor.scoreboard_alw
-      profile: football_ladder
-      section: football
-      column: 3
-      order: 30
+      - title: A-League Women
+        source: sensor.scoreboard_alw
+        profile: football_ladder
+        section: football
+        column: 3
+        order: 30
 
   sydney_fc_women:
     enabled: true
@@ -1619,7 +1620,7 @@ entries:
     fixture: sensor.upcoming_sport_sydney_fc_women
     calendar: calendar.ical_sydney_fc_women
     collector:
-      name: '[Upcoming Sport] Sydney FC (Women)'
+      name: "[Upcoming Sport] Sydney FC (Women)"
       unique_id: upcoming_sport_sydney_fc_women
       icon: mdi:soccer
       picture: /local/sportlogos/sydney_fc.png
@@ -1638,7 +1639,7 @@ entries:
     fixture: sensor.upcoming_sport_premier_league_all_teams
     calendar: calendar.ical_premier_league_all_teams
     collector:
-      name: '[Upcoming Sport] Premier League (All Teams)'
+      name: "[Upcoming Sport] Premier League (All Teams)"
       unique_id: upcoming_sport_premier_league_all_teams
       icon: mdi:soccer
       picture: /local/sportlogos/premier_league_all_teams.png
@@ -1648,18 +1649,18 @@ entries:
       after_description:
         part: 0
     results:
-    - title: Premier League
-      source: sensor.scoreboard_epl
-      profile: football_ladder
-      section: football
-      column: 1
-      order: 10
-    - title: Premier League results
-      source: sensor.sportschedule_fb_epl
-      profile: match_results
-      section: football
-      column: 1
-      order: 20
+      - title: Premier League
+        source: sensor.scoreboard_epl
+        profile: football_ladder
+        section: football
+        column: 1
+        order: 10
+      - title: Premier League results
+        source: sensor.sportschedule_fb_epl
+        profile: match_results
+        section: football
+        column: 1
+        order: 20
 
   manchester_united:
     enabled: true
@@ -1668,7 +1669,7 @@ entries:
     fixture: sensor.upcoming_sport_manchester_united
     calendar: calendar.ical_manchester_united
     collector:
-      name: '[Upcoming Sport] Manchester United'
+      name: "[Upcoming Sport] Manchester United"
       unique_id: upcoming_sport_manchester_united
       icon: mdi:soccer
       picture: /local/sportlogos/manchester_united.png
@@ -1678,23 +1679,23 @@ entries:
       after_description:
         part: 0
     live:
-    - sensor.sports_radar_soccer_manunited
+      - sensor.sports_radar_soccer_manunited
     favourite: true
     aliases:
-    - Manchester United
+      - Manchester United
     results:
-    - title: Manchester United · Premier League
-      source: sensor.sportsresults_football_manunited
-      profile: match_results
-      section: football
-      column: 2
-      order: 10
-    - title: Manchester United · All competitions
-      source: sensor.sportsresults_football_manunited_all
-      profile: match_results
-      section: football
-      column: 2
-      order: 20
+      - title: Manchester United · Premier League
+        source: sensor.sportsresults_football_manunited
+        profile: match_results
+        section: football
+        column: 2
+        order: 10
+      - title: Manchester United · All competitions
+        source: sensor.sportsresults_football_manunited_all
+        profile: match_results
+        section: football
+        column: 2
+        order: 20
 
   wsl_all_teams:
     enabled: true
@@ -1703,7 +1704,7 @@ entries:
     fixture: sensor.upcoming_sport_wsl_all_teams
     calendar: calendar.ical_wsl_all_teams
     collector:
-      name: '[Upcoming Sport] WSL (All Teams)'
+      name: "[Upcoming Sport] WSL (All Teams)"
       unique_id: upcoming_sport_wsl_all_teams
       icon: mdi:soccer
       picture: /local/sportlogos/wsl_all_teams.png
@@ -1713,12 +1714,12 @@ entries:
       after_description:
         part: 0
     results:
-    - title: Women’s Super League
-      source: sensor.scoreboard_wsl
-      profile: football_ladder
-      section: football
-      column: 2
-      order: 40
+      - title: Women’s Super League
+        source: sensor.scoreboard_wsl
+        profile: football_ladder
+        section: football
+        column: 2
+        order: 40
 
   manchester_united_women:
     enabled: true
@@ -1727,7 +1728,7 @@ entries:
     fixture: sensor.upcoming_sport_manchester_united_women
     calendar: calendar.ical_manchester_united_women
     collector:
-      name: '[Upcoming Sport] Manchester United (Women)'
+      name: "[Upcoming Sport] Manchester United (Women)"
       unique_id: upcoming_sport_manchester_united_women
       icon: mdi:soccer
       picture: /local/sportlogos/manchester_united.png
@@ -1744,7 +1745,7 @@ entries:
     fixture: sensor.upcoming_sport_wrexham_afc
     calendar: calendar.ical_wrexham_afc
     collector:
-      name: '[Upcoming Sport] Wrexham AFC'
+      name: "[Upcoming Sport] Wrexham AFC"
       unique_id: upcoming_sport_wrexham_afc
       icon: mdi:soccer
       picture: /local/sportlogos/wrexham_afc.png
@@ -1756,19 +1757,19 @@ entries:
       after_description:
         strip_symbols: true
     live:
-    - sensor.teamtracker_wrexham
+      - sensor.teamtracker_wrexham
     favourite: true
     league_name: English League Championship
     aliases:
-    - Wrexham
-    - Wrexham AFC
+      - Wrexham
+      - Wrexham AFC
     results:
-    - title: Wrexham results
-      source: sensor.sportsresults_football_wrexham
-      profile: match_results
-      section: football
-      column: 1
-      order: 50
+      - title: Wrexham results
+        source: sensor.sportsresults_football_wrexham
+        profile: match_results
+        section: football
+        column: 1
+        order: 50
 
   formula_1:
     enabled: true
@@ -1777,24 +1778,24 @@ entries:
     fixture: sensor.upcoming_sport_formula_1
     calendar: calendar.ical_formula_1
     collector:
-      name: '[Upcoming Sport] Formula 1'
+      name: "[Upcoming Sport] Formula 1"
       unique_id: upcoming_sport_formula_1
       icon: mdi:flag-checkered
       picture: /local/sportlogos/f1.png
       legacy_file: formula_1.yaml
       state_title:
-        remove: '[F1] '
+        remove: "[F1] "
       description:
-        remove: '[F1] '
+        remove: "[F1] "
       after_description:
-        remove: '[F1] '
+        remove: "[F1] "
     results:
-    - title: Formula 1 drivers
-      source: sensor.scoreboard_f1_driver_2
-      profile: motorsport_drivers
-      section: motorsport
-      column: 1
-      order: 10
+      - title: Formula 1 drivers
+        source: sensor.scoreboard_f1_driver_2
+        profile: motorsport_drivers
+        section: motorsport
+        column: 1
+        order: 10
 
   formula_2:
     enabled: true
@@ -1803,17 +1804,17 @@ entries:
     fixture: sensor.upcoming_sport_formula_2
     calendar: calendar.ical_formula_2
     collector:
-      name: '[Upcoming Sport] Formula 2'
+      name: "[Upcoming Sport] Formula 2"
       unique_id: upcoming_sport_formula_2
       icon: mdi:flag-checkered
       picture: /local/sportlogos/formula_2.png
       legacy_file: formula_2.yaml
       state_title:
-        remove: '[F2] '
+        remove: "[F2] "
       description:
-        remove: '[F2] '
+        remove: "[F2] "
       after_description:
-        remove: '[F2] '
+        remove: "[F2] "
 
   formula_3:
     enabled: true
@@ -1822,17 +1823,17 @@ entries:
     fixture: sensor.upcoming_sport_formula_3
     calendar: calendar.ical_formula_3
     collector:
-      name: '[Upcoming Sport] Formula 3'
+      name: "[Upcoming Sport] Formula 3"
       unique_id: upcoming_sport_formula_3
       icon: mdi:flag-checkered
       picture: /local/sportlogos/formula_3.png
       legacy_file: formula_3.yaml
       state_title:
-        remove: '[F3] '
+        remove: "[F3] "
       description:
-        remove: '[F3] '
+        remove: "[F3] "
       after_description:
-        remove: '[F3] '
+        remove: "[F3] "
 
   mlb_all_teams:
     enabled: true
@@ -1841,7 +1842,7 @@ entries:
     fixture: sensor.upcoming_sport_mlb_all_teams
     calendar: calendar.ical_mlb_all_teams
     collector:
-      name: '[Upcoming Sport] MLB (All Teams)'
+      name: "[Upcoming Sport] MLB (All Teams)"
       unique_id: upcoming_sport_mlb_all_teams
       icon: mdi:baseball
       picture: /local/sportlogos/mlb_all_teams.png
@@ -1851,48 +1852,48 @@ entries:
       after_description:
         part: 0
     results:
-    - title: American League · East
-      source: sensor.scoreboard_mlb_american_east
-      profile: baseball_division
-      section: baseball
-      column: 1
-      order: 10
-    - title: American League · Central
-      source: sensor.scoreboard_mlb_american_central
-      profile: baseball_division
-      section: baseball
-      column: 1
-      order: 20
-    - title: American League · West
-      source: sensor.scoreboard_mlb_american_west
-      profile: baseball_division
-      section: baseball
-      column: 1
-      order: 30
-    - title: National League · East
-      source: sensor.scoreboard_mlb_national_east
-      profile: baseball_division
-      section: baseball
-      column: 2
-      order: 10
-    - title: National League · Central
-      source: sensor.scoreboard_mlb_national_central
-      profile: baseball_division
-      section: baseball
-      column: 2
-      order: 20
-    - title: National League · West
-      source: sensor.scoreboard_mlb_national_west
-      profile: baseball_division
-      section: baseball
-      column: 2
-      order: 30
-    - title: MLB results
-      source: sensor.sportschedule_mlb
-      profile: match_results
-      section: baseball
-      column: 3
-      order: 10
+      - title: American League · East
+        source: sensor.scoreboard_mlb_american_east
+        profile: baseball_division
+        section: baseball
+        column: 1
+        order: 10
+      - title: American League · Central
+        source: sensor.scoreboard_mlb_american_central
+        profile: baseball_division
+        section: baseball
+        column: 1
+        order: 20
+      - title: American League · West
+        source: sensor.scoreboard_mlb_american_west
+        profile: baseball_division
+        section: baseball
+        column: 1
+        order: 30
+      - title: National League · East
+        source: sensor.scoreboard_mlb_national_east
+        profile: baseball_division
+        section: baseball
+        column: 2
+        order: 10
+      - title: National League · Central
+        source: sensor.scoreboard_mlb_national_central
+        profile: baseball_division
+        section: baseball
+        column: 2
+        order: 20
+      - title: National League · West
+        source: sensor.scoreboard_mlb_national_west
+        profile: baseball_division
+        section: baseball
+        column: 2
+        order: 30
+      - title: MLB results
+        source: sensor.sportschedule_mlb
+        profile: match_results
+        section: baseball
+        column: 3
+        order: 10
 
   new_york_yankees:
     enabled: true
@@ -1901,7 +1902,7 @@ entries:
     fixture: sensor.upcoming_sport_new_york_yankees
     calendar: calendar.ical_new_york_yankees
     collector:
-      name: '[Upcoming Sport] New York Yankees'
+      name: "[Upcoming Sport] New York Yankees"
       unique_id: upcoming_sport_new_york_yankees
       icon: mdi:baseball-bat
       picture: /local/sportlogos/new_york_yankees.png
@@ -1913,18 +1914,18 @@ entries:
       after_description:
         strip_symbols: true
     live:
-    - sensor.sports_radar_mlb_nyyankees
-    - sensor.teamtracker_newyorkyankees
+      - sensor.sports_radar_mlb_nyyankees
+      - sensor.teamtracker_newyorkyankees
     favourite: true
     aliases:
-    - New York Yankees
+      - New York Yankees
     results:
-    - title: New York Yankees results
-      source: sensor.sportsresults_mlb_yankees
-      profile: match_results
-      section: baseball
-      column: 3
-      order: 20
+      - title: New York Yankees results
+        source: sensor.sportsresults_mlb_yankees
+        profile: match_results
+        section: baseball
+        column: 3
+        order: 20
 
   super_rugby_all_teams:
     enabled: true
@@ -1933,7 +1934,7 @@ entries:
     fixture: sensor.upcoming_sport_super_rugby_all_teams
     calendar: calendar.ical_super_rugby_all_teams
     collector:
-      name: '[Upcoming Sport] Super Rugby (All Teams)'
+      name: "[Upcoming Sport] Super Rugby (All Teams)"
       unique_id: upcoming_sport_super_rugby_all_teams
       icon: mdi:football
       picture: /local/sportlogos/super_rugby_all_teams.png
@@ -1944,41 +1945,41 @@ entries:
         part: 0
     show_fixtures: false
     results:
-    - title: Super Rugby Pacific
-      source: sensor.scoreboard_srp
-      profile: rugby_union_ladder
-      section: rugby_union
-      column: 1
-      order: 10
+      - title: Super Rugby Pacific
+        source: sensor.scoreboard_srp
+        profile: rugby_union_ladder
+        section: rugby_union
+        column: 1
+        order: 10
 
   nsw_cricket:
     enabled: true
     name: NSW Cricket
     live:
-    - sensor.sports_radar_cricket_nsw
+      - sensor.sports_radar_cricket_nsw
     favourite: true
 
   australia_rugby_league:
     enabled: true
     name: Australia Rugby League
     live:
-    - sensor.sports_radar_nrl_australia
+      - sensor.sports_radar_nrl_australia
     favourite: true
 
   nsw_rugby_league:
     enabled: true
     name: NSW Rugby League
     live:
-    - sensor.sports_radar_nrl_nsw
+      - sensor.sports_radar_nrl_nsw
     favourite: true
 
   sheffield_shield:
     enabled: true
     name: Sheffield Shield
     results:
-    - title: Sheffield Shield
-      source: sensor.scoreboard_sheffshield
-      profile: sheffield_shield
-      section: cricket
-      column: 3
-      order: 10
+      - title: Sheffield Shield
+        source: sensor.scoreboard_sheffshield
+        profile: sheffield_shield
+        section: cricket
+        column: 3
+        order: 10

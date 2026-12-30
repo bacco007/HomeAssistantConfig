@@ -8,7 +8,7 @@ content: |-
   {% set h = 'sensor.personal_health_history' %}
   {% set metrics = state_attr(h,'metrics') or {} %}
   {% set p = {'Last 7 days':'7','Last 14 days':'14','Last 30 days':'30','Last 90 days':'90','Last 180 days':'180','Last 365 days':'365'}.get(states('input_select.health_period'),'30') %}
-  
+
   {% set rows = [
    ('rhr','Resting heart rate', 'bpm','sensor.whoop_thomas_resting_heart_rate','mdi:heart-pulse','#60a5fa'),
    ('hrv','HRV','ms','sensor.whoop_thomas_hrv','mdi:heart-pulse','#a78bfa'),

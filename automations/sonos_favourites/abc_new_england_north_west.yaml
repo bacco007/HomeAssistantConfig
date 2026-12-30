@@ -1,16 +1,16 @@
 ---
-alias: '[Sonos Favourites] Play ABC New England North West'
+alias: "[Sonos Favourites] Play ABC New England North West"
 description: Play ABC New England North West on Sonos
 id: sonos_favourites_play_abc_new_england_north_west
 mode: single
 triggers:
-- trigger: webhook
-  webhook_id: sonos_abc_new_england_north_west
-  allowed_methods:
-  - POST
-  - PUT
-  local_only: true
+  - trigger: webhook
+    webhook_id: sonos_abc_new_england_north_west
+    allowed_methods:
+      - POST
+      - PUT
+    local_only: true
 actions:
-- action: script.sonos_play_favourite
-  data:
-    favourite: ABC New England North West
+  - action: script.sonos_play_favourite
+    data:
+      favourite: ABC New England North West

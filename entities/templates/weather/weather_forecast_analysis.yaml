@@ -60,17 +60,14 @@ actions:
 sensor:
   - name: "[Weather] Rain Window"
     unique_id: weather_rain_window
-    state:
-      "{{ 'Forecast precipitation' if rain.start is not none else 'No qualifying interval' if rain.coverage
-      else 'No forecast' }}"
+    state: "{{ 'Forecast precipitation' if rain.start is not none else 'No qualifying interval' if rain.coverage else 'No\
+      \ forecast' }}"
     attributes:
       category: weather
       provider: "{{ rain.provider }}"
       start: "{{ rain.start|timestamp_local if rain.start is not none else none }}"
       end: "{{ rain.end|timestamp_local if rain.end is not none else none }}"
-      start_12h:
-        "{{ rain.start|timestamp_local if rain.start is not none and rain.start<=clock+43200 else none
-        }}"
+      start_12h: "{{ rain.start|timestamp_local if rain.start is not none and rain.start<=clock+43200 else none }}"
       coverage_intervals: "{{ rain.coverage }}"
   - name: "[Weather] Temperature Outlook"
     unique_id: weather_temperature_outlook

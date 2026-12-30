@@ -26,4 +26,6 @@
         - name: event_count
           value_template: "{{ (value_json.get('events') or []) | count }}"
         - name: completed_count
-          value_template: "{% set ns = namespace(count=0) %}{% for event in value_json.get('events', []) or [] %}{% for comp in event.get('competitions', []) or [] %}{% if (comp.get('status') or event.get('status') or {}).get('type', {}).get('completed', false) %}{% set ns.count = ns.count + 1 %}{% endif %}{% endfor %}{% endfor %}{{ ns.count }}"
+          value_template: "{% set ns = namespace(count=0) %}{% for event in value_json.get('events', []) or [] %}{% for\
+            \ comp in event.get('competitions', []) or [] %}{% if (comp.get('status') or event.get('status') or {}).get('type',\
+            \ {}).get('completed', false) %}{% set ns.count = ns.count + 1 %}{% endif %}{% endfor %}{% endfor %}{{ ns.count }}"

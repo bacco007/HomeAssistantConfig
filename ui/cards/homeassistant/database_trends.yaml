@@ -5,8 +5,7 @@ cards:
     card_type: separator
     name: Storage trends · 30 days
     icon: mdi:chart-line
-    styles: ".bubble-line {\n  background: var(--ha-card-background);\n  opacity: 1;\n\
-      }"
+    styles: ".bubble-line {\n  background: var(--ha-card-background);\n  opacity: 1;\n}"
   - type: custom:statistics-graph-chart-card
     card_header: Recorder size (source unit)
     hours_to_show: 720

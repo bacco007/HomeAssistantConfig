@@ -4,13 +4,13 @@ description: Play ABC Sport on Sonos
 id: sonos_favourites_play_abc_sport
 mode: single
 triggers:
-- trigger: webhook
-  webhook_id: sonos_abc_sport
-  allowed_methods:
-  - POST
-  - PUT
-  local_only: true
+  - trigger: webhook
+    webhook_id: sonos_abc_sport
+    allowed_methods:
+      - POST
+      - PUT
+    local_only: true
 actions:
-- action: script.sonos_play_favourite
-  data:
-    favourite: ABC Sport
+  - action: script.sonos_play_favourite
+    data:
+      favourite: ABC Sport

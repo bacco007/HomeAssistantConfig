@@ -5,9 +5,8 @@ sensor:
     unit_of_measurement: °C
     device_class: temperature
     state_class: measurement
-    availability:
-      "{{ is_number(states('sensor.weather_temperature')) and is_number(states('sensor.weather_humidity'))
-      and is_number(states('sensor.weather_wind_speed')) }}"
+    availability: "{{ is_number(states('sensor.weather_temperature')) and is_number(states('sensor.weather_humidity')) and\
+      \ is_number(states('sensor.weather_wind_speed')) }}"
     attributes:
       category: weather
       provider: Calculated from standardised temperature, humidity and exposed-site wind

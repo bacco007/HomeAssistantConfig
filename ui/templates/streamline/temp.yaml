@@ -1,5 +1,5 @@
 ---
-my_first_template: # This is the name of a template
+my_first_template:  # This is the name of a template
   default:
     - icon: fire
   card:

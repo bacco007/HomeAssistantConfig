@@ -9,7 +9,7 @@ content: |-
   {% set metrics = state_attr(h,'metrics') or {} %}
   {% set p = {'Last 7 days':'7','Last 14 days':'14','Last 30 days':'30','Last 90 days':'90','Last 180 days':'180','Last 365 days':'365'}.get(states('input_select.health_period'),'30') %}
   {% set rows = [('weight', 'Weight', 'kg', 'sensor.body_mass_thomas', '#60a5fa'), ('body_fat', 'Body fat', '%', 'sensor.body_fat_percentage_thomas', '#fbbf24'), ('lean_mass', 'Lean body mass', 'kg', 'sensor.lean_body_mass_thomas', '#a78bfa'), ('fat_mass', 'Matched fat mass', 'kg', '', '#38bdf8')] %}
-  
+
    <div class="p-3">
      <div class="flex justify-between items-center mb-2"><div class="text-sm font-semibold">Current composition</div><div class="text-xs opacity-70">{{ p }} days</div></div>
      <div class="grid grid-cols-2 gap-2">

@@ -4,13 +4,13 @@ description: Play Triple J Hottest on Sonos
 id: sonos_favourites_play_triple_j_hottest
 mode: single
 triggers:
-- trigger: webhook
-  webhook_id: sonos_triple_j_hottest
-  allowed_methods:
-  - POST
-  - PUT
-  local_only: true
+  - trigger: webhook
+    webhook_id: sonos_triple_j_hottest
+    allowed_methods:
+      - POST
+      - PUT
+    local_only: true
 actions:
-- action: script.sonos_play_favourite
-  data:
-    favourite: Triple J Hottest
+  - action: script.sonos_play_favourite
+    data:
+      favourite: Triple J Hottest

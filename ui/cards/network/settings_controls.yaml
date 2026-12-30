@@ -1,96 +1,96 @@
 ---
 type: vertical-stack
 cards:
-- type: custom:bubble-card
-  card_type: separator
-  name: Network settings
-  icon: mdi:cog-outline
-  styles: |-
-    .bubble-line {
-      background: var(--ha-card-background);
-      opacity: 1;
-    }
-  sub_button:
-  - icon: mdi:open-in-new
-    show_background: false
-    tap_action:
-      action: url
-      url_path: https://192.168.1.1/settings/system
-- type: conditional
-  conditions:
-  - condition: state
-    entity: input_boolean.alerts_network
-    state_not:
-    - unavailable
-    - unknown
-  card:
-    type: entities
+  - type: custom:bubble-card
+    card_type: separator
+    name: Network settings
+    icon: mdi:cog-outline
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+    sub_button:
+      - icon: mdi:open-in-new
+        show_background: false
+        tap_action:
+          action: url
+          url_path: https://192.168.1.1/settings/system
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: input_boolean.alerts_network
+        state_not:
+          - unavailable
+          - unknown
+    card:
+      type: entities
+      show_header_toggle: false
+      entities:
+        - entity: input_boolean.alerts_network
+          name: Network alert notifications
+  - type: entities
     show_header_toggle: false
     entities:
-    - entity: input_boolean.alerts_network
-      name: Network alert notifications
-- type: entities
-  show_header_toggle: false
-  entities:
-  - type: button
-    name: UniFi clients
-    icon: mdi:account-network
-    action_name: OPEN
-    tap_action:
-      action: url
-      url_path: https://192.168.1.1/network/default/clients
-  - type: button
-    name: AdGuard admin
-    icon: mdi:shield-check
-    action_name: OPEN
-    tap_action:
-      action: url
-      url_path: http://192.168.1.10
-- type: entities
-  title: Device restart controls
-  show_header_toggle: false
-  entities:
-  - type: button
-    name: The Dream Police
-    icon: mdi:restart
-    action_name: RESTART
-    tap_action:
-      action: perform-action
-      perform_action: button.press
-      target:
-        entity_id: button.the_dream_police_110_143_197_190_the_dream_police_device_restart
-      confirmation:
-        text: Restart The Dream Police? This may temporarily interrupt network connectivity.
-  - type: button
-    name: Switchy Switch
-    icon: mdi:restart
-    action_name: RESTART
-    tap_action:
-      action: perform-action
-      perform_action: button.press
-      target:
-        entity_id: button.switchy_switch_192_168_1_21_switchy_switch_device_restart
-      confirmation:
-        text: Restart Switchy Switch? This may temporarily interrupt network connectivity.
-  - type: button
-    name: Hateful 8
-    icon: mdi:restart
-    action_name: RESTART
-    tap_action:
-      action: perform-action
-      perform_action: button.press
-      target:
-        entity_id: button.hateful_8_192_168_1_129_hateful_8_device_restart
-      confirmation:
-        text: Restart Hateful 8? This may temporarily interrupt network connectivity.
-  - type: button
-    name: Fast & Furious 6
-    icon: mdi:restart
-    action_name: RESTART
-    tap_action:
-      action: perform-action
-      perform_action: button.press
-      target:
-        entity_id: button.fast_furious_6_192_168_1_38_fast_furious_6_device_restart
-      confirmation:
-        text: Restart Fast & Furious 6? This may temporarily interrupt network connectivity.
+      - type: button
+        name: UniFi clients
+        icon: mdi:account-network
+        action_name: OPEN
+        tap_action:
+          action: url
+          url_path: https://192.168.1.1/network/default/clients
+      - type: button
+        name: AdGuard admin
+        icon: mdi:shield-check
+        action_name: OPEN
+        tap_action:
+          action: url
+          url_path: http://192.168.1.10
+  - type: entities
+    title: Device restart controls
+    show_header_toggle: false
+    entities:
+      - type: button
+        name: The Dream Police
+        icon: mdi:restart
+        action_name: RESTART
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.the_dream_police_110_143_197_190_the_dream_police_device_restart
+          confirmation:
+            text: Restart The Dream Police? This may temporarily interrupt network connectivity.
+      - type: button
+        name: Switchy Switch
+        icon: mdi:restart
+        action_name: RESTART
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.switchy_switch_192_168_1_21_switchy_switch_device_restart
+          confirmation:
+            text: Restart Switchy Switch? This may temporarily interrupt network connectivity.
+      - type: button
+        name: Hateful 8
+        icon: mdi:restart
+        action_name: RESTART
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.hateful_8_192_168_1_129_hateful_8_device_restart
+          confirmation:
+            text: Restart Hateful 8? This may temporarily interrupt network connectivity.
+      - type: button
+        name: Fast & Furious 6
+        icon: mdi:restart
+        action_name: RESTART
+        tap_action:
+          action: perform-action
+          perform_action: button.press
+          target:
+            entity_id: button.fast_furious_6_192_168_1_38_fast_furious_6_device_restart
+          confirmation:
+            text: Restart Fast & Furious 6? This may temporarily interrupt network connectivity.

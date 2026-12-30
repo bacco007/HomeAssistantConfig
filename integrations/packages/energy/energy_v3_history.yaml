@@ -5,9 +5,8 @@ template:
         entity_id: sensor.energy_daily_record
     conditions:
       - condition: template
-        value_template: '{{ is_number(states(''sensor.energy_forecast_snapshot_solcast''))
-          and state_attr(''sensor.energy_forecast_snapshot_solcast'',''date'') == states(''sensor.energy_daily_record'')
-          and is_number(state_attr(''sensor.energy_daily_record'',''solar'')) }}'
+        value_template: '{{ is_number(states(''sensor.energy_forecast_snapshot_solcast'')) and state_attr(''sensor.energy_forecast_snapshot_solcast'',''date'')
+          == states(''sensor.energy_daily_record'') and is_number(state_attr(''sensor.energy_daily_record'',''solar'')) }}'
     sensor:
       - name: Energy Forecast Solcast Error
         unique_id: energy_forecast_solcast_error
@@ -28,23 +27,20 @@ template:
         entity_id: sensor.energy_daily_record
     conditions:
       - condition: template
-        value_template: '{{ is_number(states(''sensor.energy_forecast_snapshot_forecast_solar''))
-          and state_attr(''sensor.energy_forecast_snapshot_forecast_solar'',''date'')
-          == states(''sensor.energy_daily_record'') and is_number(state_attr(''sensor.energy_daily_record'',''solar''))
-          }}'
+        value_template: '{{ is_number(states(''sensor.energy_forecast_snapshot_forecast_solar'')) and state_attr(''sensor.energy_forecast_snapshot_forecast_solar'',''date'')
+          == states(''sensor.energy_daily_record'') and is_number(state_attr(''sensor.energy_daily_record'',''solar'')) }}'
     sensor:
       - name: Energy Forecast Forecast Solar Error
         unique_id: energy_forecast_forecast_solar_error
-        state: '{{ (states(''sensor.energy_forecast_snapshot_forecast_solar'')|float(0)
-          - state_attr(''sensor.energy_daily_record'',''solar'')|float(0))|round(3) }}'
+        state: '{{ (states(''sensor.energy_forecast_snapshot_forecast_solar'')|float(0) - state_attr(''sensor.energy_daily_record'',''solar'')|float(0))|round(3)
+          }}'
         unit_of_measurement: kWh
         state_class: measurement
         attributes:
           date: '{{ states(''sensor.energy_daily_record'') }}'
       - name: Energy Forecast Forecast Solar Absolute Error
         unique_id: energy_forecast_forecast_solar_absolute_error
-        state: '{{ (states(''sensor.energy_forecast_snapshot_forecast_solar'')|float(0)
-          - state_attr(''sensor.energy_daily_record'',''solar'')|float(0))|abs|round(3)
+        state: '{{ (states(''sensor.energy_forecast_snapshot_forecast_solar'')|float(0) - state_attr(''sensor.energy_daily_record'',''solar'')|float(0))|abs|round(3)
           }}'
         unit_of_measurement: kWh
         state_class: measurement
@@ -53,23 +49,20 @@ template:
         entity_id: sensor.energy_daily_record
     conditions:
       - condition: template
-        value_template: '{{ is_number(states(''sensor.energy_forecast_snapshot_weather_station''))
-          and state_attr(''sensor.energy_forecast_snapshot_weather_station'',''date'')
-          == states(''sensor.energy_daily_record'') and is_number(state_attr(''sensor.energy_daily_record'',''solar''))
-          }}'
+        value_template: '{{ is_number(states(''sensor.energy_forecast_snapshot_weather_station'')) and state_attr(''sensor.energy_forecast_snapshot_weather_station'',''date'')
+          == states(''sensor.energy_daily_record'') and is_number(state_attr(''sensor.energy_daily_record'',''solar'')) }}'
     sensor:
       - name: Energy Forecast Weather Station Error
         unique_id: energy_forecast_weather_station_error
-        state: '{{ (states(''sensor.energy_forecast_snapshot_weather_station'')|float(0)
-          - state_attr(''sensor.energy_daily_record'',''solar'')|float(0))|round(3) }}'
+        state: '{{ (states(''sensor.energy_forecast_snapshot_weather_station'')|float(0) - state_attr(''sensor.energy_daily_record'',''solar'')|float(0))|round(3)
+          }}'
         unit_of_measurement: kWh
         state_class: measurement
         attributes:
           date: '{{ states(''sensor.energy_daily_record'') }}'
       - name: Energy Forecast Weather Station Absolute Error
         unique_id: energy_forecast_weather_station_absolute_error
-        state: '{{ (states(''sensor.energy_forecast_snapshot_weather_station'')|float(0)
-          - state_attr(''sensor.energy_daily_record'',''solar'')|float(0))|abs|round(3)
+        state: '{{ (states(''sensor.energy_forecast_snapshot_weather_station'')|float(0) - state_attr(''sensor.energy_daily_record'',''solar'')|float(0))|abs|round(3)
           }}'
         unit_of_measurement: kWh
         state_class: measurement
@@ -78,14 +71,12 @@ template:
         entity_id: sensor.energy_daily_record
     conditions:
       - condition: template
-        value_template: '{{ trigger.from_state is not none and trigger.to_state.state
-          != trigger.from_state.state and trigger.to_state.state == now().date().isoformat()
-          and is_number(state_attr(''sensor.energy_daily_record'',''zerohero'')) }}'
+        value_template: '{{ trigger.from_state is not none and trigger.to_state.state != trigger.from_state.state and trigger.to_state.state
+          == now().date().isoformat() and is_number(state_attr(''sensor.energy_daily_record'',''zerohero'')) }}'
     sensor:
       - name: Energy Zerohero Success Days
         unique_id: energy_zerohero_success_days
-        state: '{{ this.state|int(0) + (1 if state_attr(''sensor.energy_daily_record'',''zerohero'')|float(0)>0
-          else 0) }}'
+        state: '{{ this.state|int(0) + (1 if state_attr(''sensor.energy_daily_record'',''zerohero'')|float(0)>0 else 0) }}'
         unit_of_measurement: days
         state_class: total_increasing
       - name: Energy Zerohero Observed Days
@@ -100,6 +91,5 @@ template:
           }}'
         unit_of_measurement: '%'
         state_class: measurement
-        availability: '{{ is_number(states(''sensor.energy_zerohero_success_days'')) and
-          is_number(states(''sensor.energy_zerohero_observed_days'')) and states(''sensor.energy_zerohero_observed_days'')|int(0)>0
-          }}'
+        availability: '{{ is_number(states(''sensor.energy_zerohero_success_days'')) and is_number(states(''sensor.energy_zerohero_observed_days''))
+          and states(''sensor.energy_zerohero_observed_days'')|int(0)>0 }}'

@@ -4,13 +4,13 @@ description: Play Nova 90s on Sonos
 id: sonos_favourites_play_nova_90s
 mode: single
 triggers:
-- trigger: webhook
-  webhook_id: sonos_nova_90s
-  allowed_methods:
-  - POST
-  - PUT
-  local_only: true
+  - trigger: webhook
+    webhook_id: sonos_nova_90s
+    allowed_methods:
+      - POST
+      - PUT
+    local_only: true
 actions:
-- action: script.sonos_play_favourite
-  data:
-    favourite: Nova 90s
+  - action: script.sonos_play_favourite
+    data:
+      favourite: Nova 90s

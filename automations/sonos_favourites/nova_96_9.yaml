@@ -4,13 +4,13 @@ description: Play Nova 96.9 on Sonos
 id: sonos_favourites_play_nova_96_9
 mode: single
 triggers:
-- trigger: webhook
-  webhook_id: sonos_nova_96_9
-  allowed_methods:
-  - POST
-  - PUT
-  local_only: true
+  - trigger: webhook
+    webhook_id: sonos_nova_96_9
+    allowed_methods:
+      - POST
+      - PUT
+    local_only: true
 actions:
-- action: script.sonos_play_favourite
-  data:
-    favourite: Nova 96.9
+  - action: script.sonos_play_favourite
+    data:
+      favourite: Nova 96.9

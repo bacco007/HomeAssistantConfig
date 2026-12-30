@@ -1,21 +1,21 @@
 ---
 triggers:
-- trigger: homeassistant
-  event: start
-- trigger: event
-  event_type: event_template_reloaded
-- trigger: state
-  entity_id: sensor.weather_forecasts
+  - trigger: homeassistant
+    event: start
+  - trigger: event
+    event_type: event_template_reloaded
+  - trigger: state
+    entity_id: sensor.weather_forecasts
 actions:
-- variables:
-    probability: |-
-      {% from 'weather_compatibility.jinja' import hourly_values %}
-      {% set f=hourly_values|as_function %}
-      {{ f(state_attr('sensor.weather_forecasts','weatherflow_forecast_brisbane_st_hourly'),'precipitation_probability',as_timestamp(now()),1,3600) }}
+  - variables:
+      probability: |-
+        {% from 'weather_compatibility.jinja' import hourly_values %}
+        {% set f=hourly_values|as_function %}
+        {{ f(state_attr('sensor.weather_forecasts','weatherflow_forecast_brisbane_st_hourly'),'precipitation_probability',as_timestamp(now()),1,3600) }}
 sensor:
-- name: WeatherFlow Precipitation Probability
-  unique_id: weatherflow_precipitation_probability
-  icon: mdi:weather-rainy
-  unit_of_measurement: '%'
-  state: '{{ probability[0] | int if probability | count == 1 else none }}'
-  availability: '{{ probability | count == 1 and 0 <= probability[0] <= 100 }}'
+  - name: WeatherFlow Precipitation Probability
+    unique_id: weatherflow_precipitation_probability
+    icon: mdi:weather-rainy
+    unit_of_measurement: '%'
+    state: '{{ probability[0] | int if probability | count == 1 else none }}'
+    availability: '{{ probability | count == 1 and 0 <= probability[0] <= 100 }}'

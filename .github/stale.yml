@@ -9,7 +9,6 @@ daysUntilClose: 30
 exemptLabels:
   - pinned
   - security
-
 # Label to use when marking an issue as stale
 staleLabel: old-issue
 

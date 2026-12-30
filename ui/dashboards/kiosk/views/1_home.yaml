@@ -57,4 +57,3 @@ cards:
 
   # Popups
   - !include /config/ui/dashboards/shared/includes/popup.yaml
-

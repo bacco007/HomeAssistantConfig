@@ -4,13 +4,13 @@ description: Play Test on Sonos
 id: sonos_favourites_play_test
 mode: single
 triggers:
-- trigger: webhook
-  webhook_id: sonos_test
-  allowed_methods:
-  - POST
-  - PUT
-  local_only: true
+  - trigger: webhook
+    webhook_id: sonos_test
+    allowed_methods:
+      - POST
+      - PUT
+    local_only: true
 actions:
-- action: script.sonos_play_favourite
-  data:
-    favourite: Test
+  - action: script.sonos_play_favourite
+    data:
+      favourite: Test

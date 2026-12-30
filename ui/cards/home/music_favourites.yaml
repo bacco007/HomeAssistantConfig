@@ -52,428 +52,428 @@ title-card:
 
     </div>
 cards:
-- type: custom:mushroom-chips-card
-  alignment: center
-  card_mod:
-    style: |
-      ha-card {
-        --chip-spacing: 3px;
-        --chip-height: 34px;
-        --chip-border-radius: 8px;
-        --chip-border-width: 0px;
-        --chip-padding: 0 2px;
-        --chip-box-shadow: none;
-        --chip-background: transparent;
+  - type: custom:mushroom-chips-card
+    alignment: center
+    card_mod:
+      style: |
+        ha-card {
+          --chip-spacing: 3px;
+          --chip-height: 34px;
+          --chip-border-radius: 8px;
+          --chip-border-width: 0px;
+          --chip-padding: 0 2px;
+          --chip-box-shadow: none;
+          --chip-background: transparent;
 
-        --ha-card-box-shadow: none;
-        --ha-card-border-width: 0px;
+          --ha-card-box-shadow: none;
+          --ha-card-border-width: 0px;
 
-        background: transparent !important;
-        box-shadow: none !important;
-        border: none !important;
-        border-radius: 0 !important;
+          background: transparent !important;
+          box-shadow: none !important;
+          border: none !important;
+          border-radius: 0 !important;
 
-        padding: 2px 8px 8px !important;
-      }
-
-      .chip-container {
-        display: grid !important;
-        grid-template-columns: repeat(11, minmax(0, 1fr));
-        justify-items: center !important;
-        align-items: center !important;
-        gap: 3px !important;
-      }
-
-      @media (max-width: 600px) {
-        .chip-container {
-          grid-template-columns: repeat(6, minmax(0, 1fr));
+          padding: 2px 8px 8px !important;
         }
-      }
-  chips:
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: 92.9 Tamworth
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: &id001
-      style:
-        .: |
-          ha-card {
-            box-shadow: none !important;
-            border: none !important;
-            background: transparent !important;
-            opacity: 0.9;
 
-            transition:
-              opacity 150ms ease,
-              transform 150ms ease;
-          }
+        .chip-container {
+          display: grid !important;
+          grid-template-columns: repeat(11, minmax(0, 1fr));
+          justify-items: center !important;
+          align-items: center !important;
+          gap: 3px !important;
+        }
 
-          ha-card:hover {
-            opacity: 1;
-            transform: scale(1.08);
-            z-index: 1;
+        @media (max-width: 600px) {
+          .chip-container {
+            grid-template-columns: repeat(6, minmax(0, 1fr));
           }
+        }
+    chips:
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: 92.9 Tamworth
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: &id001
+          style:
+            .: |
+              ha-card {
+                box-shadow: none !important;
+                border: none !important;
+                background: transparent !important;
+                opacity: 0.9;
 
-          :host {
-            min-width: 0;
-            max-width: 100%;
-          }
-          ha-card {
-            max-width: 100%;
-            overflow: hidden;
-          }
-    picture: /local/radioicons/92_9_Tamworth.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: ABC New England North West
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/abc_new_england_north_west.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: ABC News
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/abc_news.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: ABC Radio National (Sydney, NSW)
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/abc_radio_national_sydney_nsw.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: ABC Radio Sydney
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/abc_radio_sydney.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: ABC Sport
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/abc_sport.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: BBC World Service News
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/bbc_world_service_news.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Chris Moyles Platinum Hour Radio X
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/chris_moyles_platinum_hour_radio_x.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Double J Sydney
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/double_j_sydney.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: GOLD 104.3
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/gold_104_3.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Nova 90s
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/nova_90s.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Nova 96.9
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/nova_96_9.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Nova Nation
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/nova_nation.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Nova Throwbacks
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/nova_throwbacks.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Radio Hauraki
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/radio_hauraki.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Radio X
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/radio_x.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Radio X 00s
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/radio_x_00s.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Radio X 90s
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/radio_x_90s.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Radio X Chilled
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/radio_x_chilled.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Radio X Classic Rock
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/radio_x_classic_rock.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Sky Sports Radio
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/sky_sports_radio.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Tamworth's 88.9FM
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/tamworth_s_88_9fm.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: TMFM 95.5
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/tmfm_95_5.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: triple j (New South Wales)
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/triple_j_new_south_wales.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Triple J Hottest
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/triple_j_hottest.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Triple M 1000  -  2026 (1000 - 1)
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/triple_m_1000_2026_1000_1.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Triple M 104.9 Sydney
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/triple_m_104_9_sydney.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Triple M 105.1 Melbourne
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/triple_m_105_1_melbourne.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Triple M 80s (Sydney)
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/triple_m_80s_sydney.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Triple M 90s (Sydney)
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/triple_m_90s_sydney.png
+                transition:
+                  opacity 150ms ease,
+                  transform 150ms ease;
+              }
+
+              ha-card:hover {
+                opacity: 1;
+                transform: scale(1.08);
+                z-index: 1;
+              }
+
+              :host {
+                min-width: 0;
+                max-width: 100%;
+              }
+              ha-card {
+                max-width: 100%;
+                overflow: hidden;
+              }
+        picture: /local/radioicons/92_9_Tamworth.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: ABC New England North West
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/abc_new_england_north_west.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: ABC News
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/abc_news.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: ABC Radio National (Sydney, NSW)
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/abc_radio_national_sydney_nsw.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: ABC Radio Sydney
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/abc_radio_sydney.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: ABC Sport
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/abc_sport.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: BBC World Service News
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/bbc_world_service_news.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Chris Moyles Platinum Hour Radio X
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/chris_moyles_platinum_hour_radio_x.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Double J Sydney
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/double_j_sydney.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: GOLD 104.3
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/gold_104_3.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Nova 90s
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/nova_90s.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Nova 96.9
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/nova_96_9.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Nova Nation
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/nova_nation.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Nova Throwbacks
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/nova_throwbacks.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Radio Hauraki
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/radio_hauraki.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Radio X
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/radio_x.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Radio X 00s
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/radio_x_00s.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Radio X 90s
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/radio_x_90s.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Radio X Chilled
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/radio_x_chilled.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Radio X Classic Rock
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/radio_x_classic_rock.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Sky Sports Radio
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/sky_sports_radio.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Tamworth's 88.9FM
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/tamworth_s_88_9fm.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: TMFM 95.5
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/tmfm_95_5.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: triple j (New South Wales)
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/triple_j_new_south_wales.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Triple J Hottest
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/triple_j_hottest.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Triple M 1000  -  2026 (1000 - 1)
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/triple_m_1000_2026_1000_1.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Triple M 104.9 Sydney
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/triple_m_104_9_sydney.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Triple M 105.1 Melbourne
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/triple_m_105_1_melbourne.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Triple M 80s (Sydney)
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/triple_m_80s_sydney.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_play_favourite
+          data:
+            favourite: Triple M 90s (Sydney)
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/triple_m_90s_sydney.png

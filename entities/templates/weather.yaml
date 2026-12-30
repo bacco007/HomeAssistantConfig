@@ -1,43 +1,43 @@
 ---
 triggers:
-- platform: homeassistant
-  event: start
-- platform: event
-  event_type: event_template_reloaded
-- platform: state
-  entity_id:
-  - sensor.weather_forecasts
+  - platform: homeassistant
+    event: start
+  - platform: event
+    event_type: event_template_reloaded
+  - platform: state
+    entity_id:
+      - sensor.weather_forecasts
 actions:
-- variables:
-    forecast_0: |-
-      {% from 'weather_compatibility.jinja' import hourly_values %}
-      {% set f=hourly_values|as_function %}
-      {{ f(state_attr('sensor.weather_forecasts','bom_hourly'),'temperature',as_timestamp(now()),4,0) }}
-    forecast_1: |-
-      {% from 'weather_compatibility.jinja' import hourly_values %}
-      {% set f=hourly_values|as_function %}
-      {{ f(state_attr('sensor.weather_forecasts','bom_hourly'),'wind_speed',as_timestamp(now()),4,0) }}
-    forecast_2: |-
-      {% from 'weather_compatibility.jinja' import hourly_values %}
-      {% set f=hourly_values|as_function %}
-      {{ f(state_attr('sensor.weather_forecasts','weatherflow_hourly'),'wind_speed',as_timestamp(now()),4,0) }}
+  - variables:
+      forecast_0: |-
+        {% from 'weather_compatibility.jinja' import hourly_values %}
+        {% set f=hourly_values|as_function %}
+        {{ f(state_attr('sensor.weather_forecasts','bom_hourly'),'temperature',as_timestamp(now()),4,0) }}
+      forecast_1: |-
+        {% from 'weather_compatibility.jinja' import hourly_values %}
+        {% set f=hourly_values|as_function %}
+        {{ f(state_attr('sensor.weather_forecasts','bom_hourly'),'wind_speed',as_timestamp(now()),4,0) }}
+      forecast_2: |-
+        {% from 'weather_compatibility.jinja' import hourly_values %}
+        {% set f=hourly_values|as_function %}
+        {{ f(state_attr('sensor.weather_forecasts','weatherflow_hourly'),'wind_speed',as_timestamp(now()),4,0) }}
 sensor:
-- name: Tamworth Airport Hourly Forecast Temperature Rising
-  state: |-
-    {% set current = state_attr('weather.east_tamworth_hourly','temperature') | float(none) %}
-    {% set values=forecast_0 %}
-    {{ ('Rising' if values|sum/4 > current else 'Falling' if values|sum/4 < current else 'Steady') if current is not none and values|count==4 else none }}
-  availability: '{{ forecast_0 | count == 4 and is_number(state_attr(''weather.east_tamworth_hourly'',''temperature'')) }}'
-- name: Tamworth Airport Hourly Forecast Wind Speed Increasing
-  state: |-
-    {% set current = state_attr('weather.east_tamworth_hourly','wind_speed') | float(none) %}
-    {% set values=forecast_1 %}
-    {{ ('Increasing' if values|sum/4 > current else 'Decreasing' if values|sum/4 < current else 'Steady') if current is not none and values|count==4 else none }}
-  availability: '{{ forecast_1 | count == 4 and is_number(state_attr(''weather.east_tamworth_hourly'',''wind_speed'')) }}'
-- name: Outside Hourly Forecast Wind Speed Increasing
-  state: |-
-    {% set current = state_attr('weather.weatherflow_forecast_brisbane_st','wind_speed') | float(none) %}
-    {% set values=forecast_2 %}
-    {{ ('Increasing' if values|sum/4 > current else 'Decreasing' if values|sum/4 < current else 'Steady') if current is not none and values|count==4 else none }}
-  availability: '{{ forecast_2 | count == 4 and is_number(state_attr(''weather.weatherflow_forecast_brisbane_st'',''wind_speed''))
-    }}'
+  - name: Tamworth Airport Hourly Forecast Temperature Rising
+    state: |-
+      {% set current = state_attr('weather.east_tamworth_hourly','temperature') | float(none) %}
+      {% set values=forecast_0 %}
+      {{ ('Rising' if values|sum/4 > current else 'Falling' if values|sum/4 < current else 'Steady') if current is not none and values|count==4 else none }}
+    availability: '{{ forecast_0 | count == 4 and is_number(state_attr(''weather.east_tamworth_hourly'',''temperature'')) }}'
+  - name: Tamworth Airport Hourly Forecast Wind Speed Increasing
+    state: |-
+      {% set current = state_attr('weather.east_tamworth_hourly','wind_speed') | float(none) %}
+      {% set values=forecast_1 %}
+      {{ ('Increasing' if values|sum/4 > current else 'Decreasing' if values|sum/4 < current else 'Steady') if current is not none and values|count==4 else none }}
+    availability: '{{ forecast_1 | count == 4 and is_number(state_attr(''weather.east_tamworth_hourly'',''wind_speed'')) }}'
+  - name: Outside Hourly Forecast Wind Speed Increasing
+    state: |-
+      {% set current = state_attr('weather.weatherflow_forecast_brisbane_st','wind_speed') | float(none) %}
+      {% set values=forecast_2 %}
+      {{ ('Increasing' if values|sum/4 > current else 'Decreasing' if values|sum/4 < current else 'Steady') if current is not none and values|count==4 else none }}
+    availability: '{{ forecast_2 | count == 4 and is_number(state_attr(''weather.weatherflow_forecast_brisbane_st'',''wind_speed''))
+      }}'

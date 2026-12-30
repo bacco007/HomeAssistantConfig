@@ -20,8 +20,8 @@ fields:
     selector:
       entity:
         filter:
-        - domain: media_player
-          integration: sonos
+          - domain: media_player
+            integration: sonos
   volume:
     name: Volume
     description: Optional; 0 to 1, otherwise unchanged
@@ -33,69 +33,70 @@ fields:
         step: 0.01
         mode: box
 sequence:
-- variables:
-    requested_player: '{{ player | default(''media_player.office_sonos'', true) | string }}'
-    allowed_players:
-    - media_player.office_sonos
-    - media_player.bedroom_symfonisk
-    items: '{{ state_attr(''sensor.sonos_favorites'', ''items'') }}'
-    wanted: '{{ [favourite | default('''', true) | string] }}'
-    set_volume: '{{ volume is defined and volume is not none }}'
-- if:
-  - condition: template
-    value_template: '{{ requested_player not in allowed_players or not has_value(requested_player) }}'
-  then:
-  - stop: Requested Sonos speaker is not allowed or is unavailable
-    error: true
-- if:
-  - condition: template
-    value_template: '{{ not has_value(''sensor.sonos_favorites'') or items is not mapping or wanted[0] | trim == '''' }}'
-  then:
-  - stop: Sonos favourites are unavailable or no favourite was supplied
-    error: true
-- variables:
-    matches: "{% set ns = namespace(ids=[]) %}\n{% for media_id, name in items.items() %}\n  {% if name == wanted[0] %}\n    {% set ns.ids = ns.ids + [media_id] %}\n  {% endif %}\n{% endfor %}\n{{ ns.ids }}"
-- if:
-  - condition: template
-    value_template: '{{ matches | count != 1 }}'
-  then:
-  - stop: Favourite not found, or its title is ambiguous
-    error: true
-- variables:
-    resolved_id: '{{ matches[0] | string }}'
-- if:
-  - condition: template
-    value_template: '{{ not (resolved_id.startswith(''FV:'') or resolved_id.startswith(''SQ:'')) }}'
-  then:
-  - stop: Unsupported Sonos favourite ID
-    error: true
-- if:
-  - condition: template
-    value_template: '{{ set_volume and (volume | float(none) is none or not (0 <= volume | float(0) <= 1)) }}'
-  then:
-  - stop: Volume must be a number between 0 and 1
-    error: true
-- if:
-  - condition: template
-    value_template: '{{ set_volume }}'
-  then:
-  - action: media_player.volume_set
+  - variables:
+      requested_player: '{{ player | default(''media_player.office_sonos'', true) | string }}'
+      allowed_players:
+        - media_player.office_sonos
+        - media_player.bedroom_symfonisk
+      items: '{{ state_attr(''sensor.sonos_favorites'', ''items'') }}'
+      wanted: '{{ [favourite | default('''', true) | string] }}'
+      set_volume: '{{ volume is defined and volume is not none }}'
+  - if:
+      - condition: template
+        value_template: '{{ requested_player not in allowed_players or not has_value(requested_player) }}'
+    then:
+      - stop: Requested Sonos speaker is not allowed or is unavailable
+        error: true
+  - if:
+      - condition: template
+        value_template: '{{ not has_value(''sensor.sonos_favorites'') or items is not mapping or wanted[0] | trim == '''' }}'
+    then:
+      - stop: Sonos favourites are unavailable or no favourite was supplied
+        error: true
+  - variables:
+      matches: "{% set ns = namespace(ids=[]) %}\n{% for media_id, name in items.items() %}\n  {% if name == wanted[0] %}\n\
+        \    {% set ns.ids = ns.ids + [media_id] %}\n  {% endif %}\n{% endfor %}\n{{ ns.ids }}"
+  - if:
+      - condition: template
+        value_template: '{{ matches | count != 1 }}'
+    then:
+      - stop: Favourite not found, or its title is ambiguous
+        error: true
+  - variables:
+      resolved_id: '{{ matches[0] | string }}'
+  - if:
+      - condition: template
+        value_template: '{{ not (resolved_id.startswith(''FV:'') or resolved_id.startswith(''SQ:'')) }}'
+    then:
+      - stop: Unsupported Sonos favourite ID
+        error: true
+  - if:
+      - condition: template
+        value_template: '{{ set_volume and (volume | float(none) is none or not (0 <= volume | float(0) <= 1)) }}'
+    then:
+      - stop: Volume must be a number between 0 and 1
+        error: true
+  - if:
+      - condition: template
+        value_template: '{{ set_volume }}'
+    then:
+      - action: media_player.volume_set
+        target:
+          entity_id: '{{ requested_player }}'
+        data:
+          volume_level: '{{ volume | float }}'
+  - action: media_player.play_media
     target:
       entity_id: '{{ requested_player }}'
     data:
-      volume_level: '{{ volume | float }}'
-- action: media_player.play_media
-  target:
-    entity_id: '{{ requested_player }}'
-  data:
-    media_content_type: '{{ ''playlist'' if resolved_id.startswith(''SQ:'') else ''favorite_item_id'' }}'
-    media_content_id: '{{ wanted[0] if resolved_id.startswith(''SQ:'') else resolved_id }}'
-- if:
-  - condition: template
-    value_template: '{{ requested_player == ''media_player.office_sonos'' and has_value(''input_text.sonos_playlist_playing'') and (wanted[0] | length) <= (state_attr(''input_text.sonos_playlist_playing'', ''max'') | int(255)) }}'
-  then:
-  - action: input_text.set_value
-    target:
-      entity_id: input_text.sonos_playlist_playing
-    data:
-      value: '{{ wanted[0] }}'
+      media_content_type: '{{ ''playlist'' if resolved_id.startswith(''SQ:'') else ''favorite_item_id'' }}'
+      media_content_id: '{{ wanted[0] if resolved_id.startswith(''SQ:'') else resolved_id }}'
+  - if:
+      - condition: template
+        value_template: '{{ requested_player == ''media_player.office_sonos'' and has_value(''input_text.sonos_playlist_playing'') and (wanted[0] | length) <= (state_attr(''input_text.sonos_playlist_playing'', ''max'') | int(255)) }}'
+    then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.sonos_playlist_playing
+        data:
+          value: '{{ wanted[0] }}'

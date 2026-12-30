@@ -1,80 +1,80 @@
 ---
 type: vertical-stack
 cards:
-- type: custom:bubble-card
-  card_type: separator
-  name: Network ports & PoE
-  icon: mdi:ethernet-switch
-  styles: |-
-    .bubble-line {
-      background: var(--ha-card-background);
-      opacity: 1;
-    }
-- type: custom:tailwindcss-template-card
-  ignore_line_breaks: true
-  card_mod:
-    style: |
-      ha-card {
-        border: none !important;
-        box-shadow: none !important;
-        min-width: 0;
+  - type: custom:bubble-card
+    card_type: separator
+    name: Network ports & PoE
+    icon: mdi:ethernet-switch
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
       }
-  content: |-
-    {% from 'unifi.jinja' import get_unifi_devices,get_unifi_entity,get_unifi_ports,unifi_number,value %}
-    {% set discover = get_unifi_devices | as_function %}
-    {% set find = get_unifi_entity | as_function %}
-    {% set ports = get_unifi_ports | as_function %}
-    {% set num = unifi_number | as_function %}
-    {% set ns = namespace(groups=[],best=none) %}
-    {% for d in discover() if d.kind != 'wifi' %}
-      {% set rows = ports(d) %}
-      {% set poe = find(d,'sensor','Total PoE Power') %}
-      {% if rows or poe %}
-        {% set ns.groups=ns.groups+[dict(device=d,rows=rows,poe=poe)] %}
-        {% for r in rows %}
-          {% set rx=num(r.rx_rate) %}{% set tx=num(r.tx_rate) %}
-          {% if rx is not none and tx is not none and rx >= 0 and tx >= 0 %}
-            {% set rate=rx+tx %}
-            {% if ns.best is none or rate > ns.best.rate %}
-              {% set ns.best=dict(name=d.label,port=r.port,rate=rate) %}
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          border: none !important;
+          box-shadow: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% from 'unifi.jinja' import get_unifi_devices,get_unifi_entity,get_unifi_ports,unifi_number,value %}
+      {% set discover = get_unifi_devices | as_function %}
+      {% set find = get_unifi_entity | as_function %}
+      {% set ports = get_unifi_ports | as_function %}
+      {% set num = unifi_number | as_function %}
+      {% set ns = namespace(groups=[],best=none) %}
+      {% for d in discover() if d.kind != 'wifi' %}
+        {% set rows = ports(d) %}
+        {% set poe = find(d,'sensor','Total PoE Power') %}
+        {% if rows or poe %}
+          {% set ns.groups=ns.groups+[dict(device=d,rows=rows,poe=poe)] %}
+          {% for r in rows %}
+            {% set rx=num(r.rx_rate) %}{% set tx=num(r.tx_rate) %}
+            {% if rx is not none and tx is not none and rx >= 0 and tx >= 0 %}
+              {% set rate=rx+tx %}
+              {% if ns.best is none or rate > ns.best.rate %}
+                {% set ns.best=dict(name=d.label,port=r.port,rate=rate) %}
+              {% endif %}
             {% endif %}
-          {% endif %}
-        {% endfor %}
-      {% endif %}
-    {% endfor %}
-    <div class="p-2 flex flex-col gap-2">
-      {% if not ns.groups %}
-        <div class="text-xs opacity-75">No port or PoE sensors reported.</div>
-      {% else %}
-        {% if ns.best is not none and ns.best.rate > 0 %}
-          <div class="rounded-lg p-2" style="background:rgba(96,165,250,.08)">
-            <div class="text-xs opacity-75">Highest reported port traffic · RX + TX</div>
-            <div class="flex items-center justify-between gap-2 mt-1"><span class="text-sm font-medium">{{ ns.best.name|e }} · Port {{ ns.best.port }}</span><span class="text-sm font-semibold" style="color:#60a5fa">{{ '%.2f'|format(ns.best.rate) }} Mbit/s</span></div>
-          </div>
+          {% endfor %}
         {% endif %}
-        {% for group in ns.groups %}
-          <details class="rounded-lg p-2" style="background:rgba(128,128,128,.065);border:1px solid rgba(128,128,128,.10)">
-            <summary class="cursor-pointer text-sm font-semibold">
-              {{ group.device.label|e }} <span class="text-xs font-normal opacity-70">· {{ group.rows|count }} reported ports{% if group.poe %} · {{ value(group.poe,2) }} PoE{% endif %}</span>
-            </summary>
-            {% if group.rows %}
-              <div class="grid grid-cols-4 gap-1 mt-3 text-xs opacity-65 pb-1" style="grid-template-columns:minmax(28px,.65fr) minmax(0,1.4fr) minmax(0,1.4fr) minmax(0,.85fr)">
-                <span>Port</span><span class="text-right">RX</span><span class="text-right">TX</span><span class="text-right">PoE</span>
-              </div>
-              {% for r in group.rows %}
-                <div class="grid grid-cols-4 gap-1 py-2 items-center text-xs" style="grid-template-columns:minmax(28px,.65fr) minmax(0,1.4fr) minmax(0,1.4fr) minmax(0,.85fr);border-top:1px solid rgba(128,128,128,.12);font-variant-numeric:tabular-nums">
-                  <span class="font-semibold">{{ r.port }}</span>
-                  <div class="text-right min-w-0"><div class="font-semibold" style="color:#60a5fa">{{ value(r.rx_rate,2,'') }}</div><div class="opacity-65">{{ value(r.rx_total,1) }}</div></div>
-                  <div class="text-right min-w-0"><div class="font-semibold" style="color:#4ade80">{{ value(r.tx_rate,2,'') }}</div><div class="opacity-65">{{ value(r.tx_total,1) }}</div></div>
-                  <span class="text-right min-w-0">{{ value(r.poe,2) }}</span>
+      {% endfor %}
+      <div class="p-2 flex flex-col gap-2">
+        {% if not ns.groups %}
+          <div class="text-xs opacity-75">No port or PoE sensors reported.</div>
+        {% else %}
+          {% if ns.best is not none and ns.best.rate > 0 %}
+            <div class="rounded-lg p-2" style="background:rgba(96,165,250,.08)">
+              <div class="text-xs opacity-75">Highest reported port traffic · RX + TX</div>
+              <div class="flex items-center justify-between gap-2 mt-1"><span class="text-sm font-medium">{{ ns.best.name|e }} · Port {{ ns.best.port }}</span><span class="text-sm font-semibold" style="color:#60a5fa">{{ '%.2f'|format(ns.best.rate) }} Mbit/s</span></div>
+            </div>
+          {% endif %}
+          {% for group in ns.groups %}
+            <details class="rounded-lg p-2" style="background:rgba(128,128,128,.065);border:1px solid rgba(128,128,128,.10)">
+              <summary class="cursor-pointer text-sm font-semibold">
+                {{ group.device.label|e }} <span class="text-xs font-normal opacity-70">· {{ group.rows|count }} reported ports{% if group.poe %} · {{ value(group.poe,2) }} PoE{% endif %}</span>
+              </summary>
+              {% if group.rows %}
+                <div class="grid grid-cols-4 gap-1 mt-3 text-xs opacity-65 pb-1" style="grid-template-columns:minmax(28px,.65fr) minmax(0,1.4fr) minmax(0,1.4fr) minmax(0,.85fr)">
+                  <span>Port</span><span class="text-right">RX</span><span class="text-right">TX</span><span class="text-right">PoE</span>
                 </div>
-              {% endfor %}
-              <div class="text-xs opacity-65 mt-1">Top: Mbit/s · Bottom: cumulative GB</div>
-            {% else %}
-              <div class="text-xs opacity-65 mt-2">No per-port statistics reported.</div>
-            {% endif %}
-          </details>
-        {% endfor %}
-        <div class="text-xs opacity-65">Only reported ports are shown. Port counters are not summed across devices.</div>
-      {% endif %}
-    </div>
+                {% for r in group.rows %}
+                  <div class="grid grid-cols-4 gap-1 py-2 items-center text-xs" style="grid-template-columns:minmax(28px,.65fr) minmax(0,1.4fr) minmax(0,1.4fr) minmax(0,.85fr);border-top:1px solid rgba(128,128,128,.12);font-variant-numeric:tabular-nums">
+                    <span class="font-semibold">{{ r.port }}</span>
+                    <div class="text-right min-w-0"><div class="font-semibold" style="color:#60a5fa">{{ value(r.rx_rate,2,'') }}</div><div class="opacity-65">{{ value(r.rx_total,1) }}</div></div>
+                    <div class="text-right min-w-0"><div class="font-semibold" style="color:#4ade80">{{ value(r.tx_rate,2,'') }}</div><div class="opacity-65">{{ value(r.tx_total,1) }}</div></div>
+                    <span class="text-right min-w-0">{{ value(r.poe,2) }}</span>
+                  </div>
+                {% endfor %}
+                <div class="text-xs opacity-65 mt-1">Top: Mbit/s · Bottom: cumulative GB</div>
+              {% else %}
+                <div class="text-xs opacity-65 mt-2">No per-port statistics reported.</div>
+              {% endif %}
+            </details>
+          {% endfor %}
+          <div class="text-xs opacity-65">Only reported ports are shown. Port counters are not summed across devices.</div>
+        {% endif %}
+      </div>

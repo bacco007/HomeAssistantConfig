@@ -213,4 +213,3 @@ action:
       unit_of_measurement: °C
       icon: "mdi:thermometer"
       friendly_name: "[Weather] Weekly Minimum Temperature (Last Year)"
-

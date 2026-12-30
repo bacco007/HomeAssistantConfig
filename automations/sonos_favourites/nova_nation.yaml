@@ -4,13 +4,13 @@ description: Play Nova Nation on Sonos
 id: sonos_favourites_play_nova_nation
 mode: single
 triggers:
-- trigger: webhook
-  webhook_id: sonos_nova_nation
-  allowed_methods:
-  - POST
-  - PUT
-  local_only: true
+  - trigger: webhook
+    webhook_id: sonos_nova_nation
+    allowed_methods:
+      - POST
+      - PUT
+    local_only: true
 actions:
-- action: script.sonos_play_favourite
-  data:
-    favourite: Nova Nation
+  - action: script.sonos_play_favourite
+    data:
+      favourite: Nova Nation

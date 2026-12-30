@@ -2,7 +2,7 @@
 type: entities
 show_header_toggle: false
 entities:
-- entity: input_select.health_period
-  name: Measurement period
-- entity: input_datetime.health_progress_baseline
-  name: Progress baseline
+  - entity: input_select.health_period
+    name: Measurement period
+  - entity: input_datetime.health_progress_baseline
+    name: Progress baseline

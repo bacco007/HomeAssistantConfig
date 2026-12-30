@@ -19,8 +19,10 @@ sensor:
   - name: helper_daymonthstring
     unique_id: helper_daymonthstring
     state: >
-      {%- set months = ['January','February','March','April','May','June','July','August','September','October','November','December'] %}
-      {%- set days = ['1st','2nd','3rd','4th','5th','6th','7th','8th','9th','10th','11th','12th','13th','14th','15th','16th','17th','18th','19th','20th','21st','22nd','23rd','24th','25th','26th','27th','28th','29th','30th','31st' ] %}
+      {%- set months = ['January','February','March','April','May','June','July','August','September','October','November','December']
+      %}
+      {%- set days = ['1st','2nd','3rd','4th','5th','6th','7th','8th','9th','10th','11th','12th','13th','14th','15th','16th','17th','18th','19th','20th','21st','22nd','23rd','24th','25th','26th','27th','28th','29th','30th','31st'
+      ] %}
       {{ days[now().day-1] | string + ' ' + months[now().month-1]}}
 
   - name: helper_monthname
@@ -38,7 +40,8 @@ sensor:
     state: >
       {%- set this = now().replace(hour=0).replace(minute=0).replace(second=0).replace(microsecond=0) %}
       {%- set next = this.month + 1 if this.month + 1 <= 12 else 1 %}
-      {%- set last = this.replace(year=this.year + 1, month=1, day=1) if now().month == 12 else this.replace(month=next, day=1) %}
+      {%- set last = this.replace(year=this.year + 1, month=1, day=1) if now().month == 12 else this.replace(month=next, day=1)
+      %}
       {{ (last.date() - this.date()).days - 1 }}
     attributes:
       friendly_name: Days Remaining in Month

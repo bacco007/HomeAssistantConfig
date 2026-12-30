@@ -2,22 +2,22 @@
 # http://peterhajas.com/blog/in_bed_bayesian.html
 platform: bayesian
 name: tom_in_bed
-prior: 0.3 # Assumes 8hrs sleep
-probability_threshold: 0.85 # Trigger at 90% confidence
+prior: 0.3  # Assumes 8hrs sleep
+probability_threshold: 0.85  # Trigger at 90% confidence
 observations:
   - entity_id: person.thomas_baxter
-    prob_given_true: 0.4 # 40% Chance I'm asleep if I'm at home
+    prob_given_true: 0.4  # 40% Chance I'm asleep if I'm at home
     prob_given_false: 0.6
     platform: state
     to_state: home
   - entity_id: sensor.tbiphone17promax_battery_state
-    prob_given_true: 0.60 # 60% chance i'm asleep if phone is charging
-    prob_given_false: 0.4 # 10% chance i'm in bed if not charging
+    prob_given_true: 0.60  # 60% chance i'm asleep if phone is charging
+    prob_given_false: 0.4  # 10% chance i'm in bed if not charging
     platform: "state"
     to_state: "Charging"
   - entity_id: sensor.tbiphone17promax_battery_state
-    prob_given_true: 0.70 # 60% chance i'm asleep if phone is charging
-    prob_given_false: 0.1 # 10% chance i'm in bed if not charging
+    prob_given_true: 0.70  # 60% chance i'm asleep if phone is charging
+    prob_given_false: 0.1  # 10% chance i'm in bed if not charging
     platform: "state"
     to_state: "Full"
   - entity_id: light.bedroom_lamp

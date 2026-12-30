@@ -1,273 +1,273 @@
 # Stable upstream-driven standings. Keep all original unique IDs.
 ---
 sensor:
-- name: scoreboard_mlb_american_east
-  unique_id: scoreboard_mlb_american_east
-  state: '{{ states(''sensor.scoreboard_mlb'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_mlb'',''children''),[0,
-      ''children'', 0, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_mlb'')
-    and f(state_attr(''sensor.scoreboard_mlb'',''children''),[0, ''children'', 0, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_mlb_american_central
-  unique_id: scoreboard_mlb_american_central
-  state: '{{ states(''sensor.scoreboard_mlb'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_mlb'',''children''),[0,
-      ''children'', 1, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_mlb'')
-    and f(state_attr(''sensor.scoreboard_mlb'',''children''),[0, ''children'', 1, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_mlb_american_west
-  unique_id: scoreboard_mlb_american_west
-  state: '{{ states(''sensor.scoreboard_mlb'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_mlb'',''children''),[0,
-      ''children'', 2, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_mlb'')
-    and f(state_attr(''sensor.scoreboard_mlb'',''children''),[0, ''children'', 2, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_mlb_national_east
-  unique_id: scoreboard_mlb_national_east
-  state: '{{ states(''sensor.scoreboard_mlb'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_mlb'',''children''),[1,
-      ''children'', 0, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_mlb'')
-    and f(state_attr(''sensor.scoreboard_mlb'',''children''),[1, ''children'', 0, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_mlb_national_central
-  unique_id: scoreboard_mlb_national_central
-  state: '{{ states(''sensor.scoreboard_mlb'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_mlb'',''children''),[1,
-      ''children'', 1, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_mlb'')
-    and f(state_attr(''sensor.scoreboard_mlb'',''children''),[1, ''children'', 1, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_mlb_national_west
-  unique_id: scoreboard_mlb_national_west
-  state: '{{ states(''sensor.scoreboard_mlb'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_mlb'',''children''),[1,
-      ''children'', 2, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_mlb'')
-    and f(state_attr(''sensor.scoreboard_mlb'',''children''),[1, ''children'', 2, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_nhl_east_atlantic
-  unique_id: scoreboard_nhl_east_atlantic
-  state: '{{ states(''sensor.scoreboard_nhl'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhl'',''children''),[0,
-      ''children'', 0, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nhl'')
-    and f(state_attr(''sensor.scoreboard_nhl'',''children''),[0, ''children'', 0, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_nhl_east_metropolitan
-  unique_id: scoreboard_nhl_east_metropolitan
-  state: '{{ states(''sensor.scoreboard_nhl'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhl'',''children''),[0,
-      ''children'', 1, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nhl'')
-    and f(state_attr(''sensor.scoreboard_nhl'',''children''),[0, ''children'', 1, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_nhl_west_central
-  unique_id: scoreboard_nhl_west_central
-  state: '{{ states(''sensor.scoreboard_nhl'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhl'',''children''),[1,
-      ''children'', 0, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nhl'')
-    and f(state_attr(''sensor.scoreboard_nhl'',''children''),[1, ''children'', 0, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_nhl_west_pacific
-  unique_id: scoreboard_nhl_west_pacific
-  state: '{{ states(''sensor.scoreboard_nhl'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhl'',''children''),[1,
-      ''children'', 1, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nhl'')
-    and f(state_attr(''sensor.scoreboard_nhl'',''children''),[1, ''children'', 1, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_nhl_wildcard
-  unique_id: sensor.scoreboard_nhl_wildcard
-  state: '{{ states(''sensor.scoreboard_nhlwildcard'') }}'
-  attributes:
-    east_atlantic_top: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhlwildcard'',''overall''),[0,
-      ''children'', 0, ''standings'', ''entries'']) or []) }}'
-    east_metropolitan_top: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhlwildcard'',''overall''),[0,
-      ''children'', 1, ''standings'', ''entries'']) or []) }}'
-    east_wildcard: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhlwildcard'',''children''),[0,
-      ''standings'', ''entries'']) or [])[:2] }}'
-    east_hunt: |-
-      {% from 'sports_collection.jinja' import safe_entries %}{% set f=safe_entries|as_function %}
-      {% set rows=(f(state_attr('sensor.scoreboard_nhlwildcard','children'),[0, 'standings', 'entries']) or [])[2:] %}
-      {% set ns=namespace(teams=[]) %}
-      {% for team in rows if team is mapping %}
-        {% set stats=team.get('stats') or [] %}
-        {% set clincher=stats|select('mapping')|selectattr('name','defined')|selectattr('name','eq','clincher')|list|count>0 %}
-        {% if not clincher %}{% set ns.teams=ns.teams+[team] %}{% endif %}
-      {% endfor %}
-      {{ ns.teams }}
-    east_eliminated: |-
-      {% from 'sports_collection.jinja' import safe_entries %}{% set f=safe_entries|as_function %}
-      {% set rows=(f(state_attr('sensor.scoreboard_nhlwildcard','children'),[0, 'standings', 'entries']) or [])[2:] %}
-      {% set ns=namespace(teams=[]) %}
-      {% for team in rows if team is mapping %}
-        {% set stats=team.get('stats') or [] %}
-        {% set clincher=stats|select('mapping')|selectattr('name','defined')|selectattr('name','eq','clincher')|list|count>0 %}
-        {% if  clincher %}{% set ns.teams=ns.teams+[team] %}{% endif %}
-      {% endfor %}
-      {{ ns.teams }}
-    west_central_top: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhlwildcard'',''overall''),[1,
-      ''children'', 0, ''standings'', ''entries'']) or []) }}'
-    west_pacific_top: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhlwildcard'',''overall''),[1,
-      ''children'', 1, ''standings'', ''entries'']) or []) }}'
-    west_wildcard: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhlwildcard'',''children''),[1,
-      ''standings'', ''entries'']) or [])[:2] }}'
-    west_hunt: |-
-      {% from 'sports_collection.jinja' import safe_entries %}{% set f=safe_entries|as_function %}
-      {% set rows=(f(state_attr('sensor.scoreboard_nhlwildcard','children'),[1, 'standings', 'entries']) or [])[2:] %}
-      {% set ns=namespace(teams=[]) %}
-      {% for team in rows if team is mapping %}
-        {% set stats=team.get('stats') or [] %}
-        {% set clincher=stats|select('mapping')|selectattr('name','defined')|selectattr('name','eq','clincher')|list|count>0 %}
-        {% if not clincher %}{% set ns.teams=ns.teams+[team] %}{% endif %}
-      {% endfor %}
-      {{ ns.teams }}
-    west_eliminated: |-
-      {% from 'sports_collection.jinja' import safe_entries %}{% set f=safe_entries|as_function %}
-      {% set rows=(f(state_attr('sensor.scoreboard_nhlwildcard','children'),[1, 'standings', 'entries']) or [])[2:] %}
-      {% set ns=namespace(teams=[]) %}
-      {% for team in rows if team is mapping %}
-        {% set stats=team.get('stats') or [] %}
-        {% set clincher=stats|select('mapping')|selectattr('name','defined')|selectattr('name','eq','clincher')|list|count>0 %}
-        {% if  clincher %}{% set ns.teams=ns.teams+[team] %}{% endif %}
-      {% endfor %}
-      {{ ns.teams }}
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nhlwildcard'')
-    and f(state_attr(''sensor.scoreboard_nhlwildcard'',''overall''),[0, ''children'', 0, ''standings'', ''entries'']) is not none and f(state_attr(''sensor.scoreboard_nhlwildcard'',''overall''),[0,
-    ''children'', 1, ''standings'', ''entries'']) is not none and f(state_attr(''sensor.scoreboard_nhlwildcard'',''children''),[0, ''standings'',
-    ''entries'']) is not none and f(state_attr(''sensor.scoreboard_nhlwildcard'',''overall''),[1, ''children'', 0, ''standings'', ''entries''])
-    is not none and f(state_attr(''sensor.scoreboard_nhlwildcard'',''overall''),[1, ''children'', 1, ''standings'', ''entries'']) is not none
-    and f(state_attr(''sensor.scoreboard_nhlwildcard'',''children''),[1, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_nfl_afc_east
-  unique_id: scoreboard_nfl_afc_east
-  state: '{{ states(''sensor.scoreboard_nfl'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nfl'',''children''),[0,
-      ''children'', 0, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nfl'')
-    and f(state_attr(''sensor.scoreboard_nfl'',''children''),[0, ''children'', 0, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_nfl_afc_north
-  unique_id: scoreboard_nfl_afc_north
-  state: '{{ states(''sensor.scoreboard_nfl'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nfl'',''children''),[0,
-      ''children'', 1, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nfl'')
-    and f(state_attr(''sensor.scoreboard_nfl'',''children''),[0, ''children'', 1, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_nfl_afc_south
-  unique_id: scoreboard_nfl_afc_south
-  state: '{{ states(''sensor.scoreboard_nfl'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nfl'',''children''),[0,
-      ''children'', 2, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nfl'')
-    and f(state_attr(''sensor.scoreboard_nfl'',''children''),[0, ''children'', 2, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_nfl_afc_west
-  unique_id: scoreboard_nfl_afc_west
-  state: '{{ states(''sensor.scoreboard_nfl'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nfl'',''children''),[0,
-      ''children'', 3, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nfl'')
-    and f(state_attr(''sensor.scoreboard_nfl'',''children''),[0, ''children'', 3, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_nfl_nfc_east
-  unique_id: scoreboard_nfl_nfc_east
-  state: '{{ states(''sensor.scoreboard_nfl'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nfl'',''children''),[1,
-      ''children'', 0, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nfl'')
-    and f(state_attr(''sensor.scoreboard_nfl'',''children''),[1, ''children'', 0, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_nfl_nfc_north
-  unique_id: scoreboard_nfl_nfc_north
-  state: '{{ states(''sensor.scoreboard_nfl'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nfl'',''children''),[1,
-      ''children'', 1, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nfl'')
-    and f(state_attr(''sensor.scoreboard_nfl'',''children''),[1, ''children'', 1, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_nfl_nfc_south
-  unique_id: scoreboard_nfl_nfc_south
-  state: '{{ states(''sensor.scoreboard_nfl'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nfl'',''children''),[1,
-      ''children'', 2, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nfl'')
-    and f(state_attr(''sensor.scoreboard_nfl'',''children''),[1, ''children'', 2, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_nfl_nfc_west
-  unique_id: scoreboard_nfl_nfc_west
-  state: '{{ states(''sensor.scoreboard_nfl'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nfl'',''children''),[1,
-      ''children'', 3, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nfl'')
-    and f(state_attr(''sensor.scoreboard_nfl'',''children''),[1, ''children'', 3, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_nba_eastern_atlantic
-  unique_id: scoreboard_nba_eastern_atlantic
-  state: '{{ states(''sensor.scoreboard_nba'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nba'',''children''),[0,
-      ''children'', 0, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nba'')
-    and f(state_attr(''sensor.scoreboard_nba'',''children''),[0, ''children'', 0, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_nba_eastern_central
-  unique_id: scoreboard_nba_eastern_central
-  state: '{{ states(''sensor.scoreboard_nba'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nba'',''children''),[0,
-      ''children'', 1, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nba'')
-    and f(state_attr(''sensor.scoreboard_nba'',''children''),[0, ''children'', 1, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_nba_eastern_southeast
-  unique_id: scoreboard_nba_eastern_southeast
-  state: '{{ states(''sensor.scoreboard_nba'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nba'',''children''),[0,
-      ''children'', 2, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nba'')
-    and f(state_attr(''sensor.scoreboard_nba'',''children''),[0, ''children'', 2, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_nba_western_northwest
-  unique_id: scoreboard_nba_western_northwest
-  state: '{{ states(''sensor.scoreboard_nba'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nba'',''children''),[1,
-      ''children'', 0, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nba'')
-    and f(state_attr(''sensor.scoreboard_nba'',''children''),[1, ''children'', 0, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_nba_western_pacific
-  unique_id: scoreboard_nba_western_pacific
-  state: '{{ states(''sensor.scoreboard_nba'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nba'',''children''),[1,
-      ''children'', 1, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nba'')
-    and f(state_attr(''sensor.scoreboard_nba'',''children''),[1, ''children'', 1, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_nba_western_southwest
-  unique_id: scoreboard_nba_western_southwest
-  state: '{{ states(''sensor.scoreboard_nba'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nba'',''children''),[1,
-      ''children'', 2, ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nba'')
-    and f(state_attr(''sensor.scoreboard_nba'',''children''),[1, ''children'', 2, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_mls_eastern
-  unique_id: scoreboard_mls_eastern
-  state: '{{ states(''sensor.scoreboard_mls'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_mls'',''children''),[0,
-      ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_mls'')
-    and f(state_attr(''sensor.scoreboard_mls'',''children''),[0, ''standings'', ''entries'']) is not none }}'
-- name: scoreboard_mls_western
-  unique_id: scoreboard_mls_western
-  state: '{{ states(''sensor.scoreboard_mls'') }}'
-  attributes:
-    entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_mls'',''children''),[1,
-      ''standings'', ''entries'']) or []) }}'
-  availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_mls'')
-    and f(state_attr(''sensor.scoreboard_mls'',''children''),[1, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_mlb_american_east
+    unique_id: scoreboard_mlb_american_east
+    state: '{{ states(''sensor.scoreboard_mlb'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_mlb'',''children''),[0,
+        ''children'', 0, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_mlb'')
+      and f(state_attr(''sensor.scoreboard_mlb'',''children''),[0, ''children'', 0, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_mlb_american_central
+    unique_id: scoreboard_mlb_american_central
+    state: '{{ states(''sensor.scoreboard_mlb'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_mlb'',''children''),[0,
+        ''children'', 1, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_mlb'')
+      and f(state_attr(''sensor.scoreboard_mlb'',''children''),[0, ''children'', 1, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_mlb_american_west
+    unique_id: scoreboard_mlb_american_west
+    state: '{{ states(''sensor.scoreboard_mlb'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_mlb'',''children''),[0,
+        ''children'', 2, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_mlb'')
+      and f(state_attr(''sensor.scoreboard_mlb'',''children''),[0, ''children'', 2, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_mlb_national_east
+    unique_id: scoreboard_mlb_national_east
+    state: '{{ states(''sensor.scoreboard_mlb'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_mlb'',''children''),[1,
+        ''children'', 0, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_mlb'')
+      and f(state_attr(''sensor.scoreboard_mlb'',''children''),[1, ''children'', 0, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_mlb_national_central
+    unique_id: scoreboard_mlb_national_central
+    state: '{{ states(''sensor.scoreboard_mlb'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_mlb'',''children''),[1,
+        ''children'', 1, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_mlb'')
+      and f(state_attr(''sensor.scoreboard_mlb'',''children''),[1, ''children'', 1, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_mlb_national_west
+    unique_id: scoreboard_mlb_national_west
+    state: '{{ states(''sensor.scoreboard_mlb'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_mlb'',''children''),[1,
+        ''children'', 2, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_mlb'')
+      and f(state_attr(''sensor.scoreboard_mlb'',''children''),[1, ''children'', 2, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_nhl_east_atlantic
+    unique_id: scoreboard_nhl_east_atlantic
+    state: '{{ states(''sensor.scoreboard_nhl'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhl'',''children''),[0,
+        ''children'', 0, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nhl'')
+      and f(state_attr(''sensor.scoreboard_nhl'',''children''),[0, ''children'', 0, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_nhl_east_metropolitan
+    unique_id: scoreboard_nhl_east_metropolitan
+    state: '{{ states(''sensor.scoreboard_nhl'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhl'',''children''),[0,
+        ''children'', 1, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nhl'')
+      and f(state_attr(''sensor.scoreboard_nhl'',''children''),[0, ''children'', 1, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_nhl_west_central
+    unique_id: scoreboard_nhl_west_central
+    state: '{{ states(''sensor.scoreboard_nhl'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhl'',''children''),[1,
+        ''children'', 0, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nhl'')
+      and f(state_attr(''sensor.scoreboard_nhl'',''children''),[1, ''children'', 0, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_nhl_west_pacific
+    unique_id: scoreboard_nhl_west_pacific
+    state: '{{ states(''sensor.scoreboard_nhl'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhl'',''children''),[1,
+        ''children'', 1, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nhl'')
+      and f(state_attr(''sensor.scoreboard_nhl'',''children''),[1, ''children'', 1, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_nhl_wildcard
+    unique_id: sensor.scoreboard_nhl_wildcard
+    state: '{{ states(''sensor.scoreboard_nhlwildcard'') }}'
+    attributes:
+      east_atlantic_top: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhlwildcard'',''overall''),[0,
+        ''children'', 0, ''standings'', ''entries'']) or []) }}'
+      east_metropolitan_top: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhlwildcard'',''overall''),[0,
+        ''children'', 1, ''standings'', ''entries'']) or []) }}'
+      east_wildcard: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhlwildcard'',''children''),[0,
+        ''standings'', ''entries'']) or [])[:2] }}'
+      east_hunt: |-
+        {% from 'sports_collection.jinja' import safe_entries %}{% set f=safe_entries|as_function %}
+        {% set rows=(f(state_attr('sensor.scoreboard_nhlwildcard','children'),[0, 'standings', 'entries']) or [])[2:] %}
+        {% set ns=namespace(teams=[]) %}
+        {% for team in rows if team is mapping %}
+          {% set stats=team.get('stats') or [] %}
+          {% set clincher=stats|select('mapping')|selectattr('name','defined')|selectattr('name','eq','clincher')|list|count>0 %}
+          {% if not clincher %}{% set ns.teams=ns.teams+[team] %}{% endif %}
+        {% endfor %}
+        {{ ns.teams }}
+      east_eliminated: |-
+        {% from 'sports_collection.jinja' import safe_entries %}{% set f=safe_entries|as_function %}
+        {% set rows=(f(state_attr('sensor.scoreboard_nhlwildcard','children'),[0, 'standings', 'entries']) or [])[2:] %}
+        {% set ns=namespace(teams=[]) %}
+        {% for team in rows if team is mapping %}
+          {% set stats=team.get('stats') or [] %}
+          {% set clincher=stats|select('mapping')|selectattr('name','defined')|selectattr('name','eq','clincher')|list|count>0 %}
+          {% if  clincher %}{% set ns.teams=ns.teams+[team] %}{% endif %}
+        {% endfor %}
+        {{ ns.teams }}
+      west_central_top: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhlwildcard'',''overall''),[1,
+        ''children'', 0, ''standings'', ''entries'']) or []) }}'
+      west_pacific_top: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhlwildcard'',''overall''),[1,
+        ''children'', 1, ''standings'', ''entries'']) or []) }}'
+      west_wildcard: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nhlwildcard'',''children''),[1,
+        ''standings'', ''entries'']) or [])[:2] }}'
+      west_hunt: |-
+        {% from 'sports_collection.jinja' import safe_entries %}{% set f=safe_entries|as_function %}
+        {% set rows=(f(state_attr('sensor.scoreboard_nhlwildcard','children'),[1, 'standings', 'entries']) or [])[2:] %}
+        {% set ns=namespace(teams=[]) %}
+        {% for team in rows if team is mapping %}
+          {% set stats=team.get('stats') or [] %}
+          {% set clincher=stats|select('mapping')|selectattr('name','defined')|selectattr('name','eq','clincher')|list|count>0 %}
+          {% if not clincher %}{% set ns.teams=ns.teams+[team] %}{% endif %}
+        {% endfor %}
+        {{ ns.teams }}
+      west_eliminated: |-
+        {% from 'sports_collection.jinja' import safe_entries %}{% set f=safe_entries|as_function %}
+        {% set rows=(f(state_attr('sensor.scoreboard_nhlwildcard','children'),[1, 'standings', 'entries']) or [])[2:] %}
+        {% set ns=namespace(teams=[]) %}
+        {% for team in rows if team is mapping %}
+          {% set stats=team.get('stats') or [] %}
+          {% set clincher=stats|select('mapping')|selectattr('name','defined')|selectattr('name','eq','clincher')|list|count>0 %}
+          {% if  clincher %}{% set ns.teams=ns.teams+[team] %}{% endif %}
+        {% endfor %}
+        {{ ns.teams }}
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nhlwildcard'')
+      and f(state_attr(''sensor.scoreboard_nhlwildcard'',''overall''),[0, ''children'', 0, ''standings'', ''entries'']) is not none and f(state_attr(''sensor.scoreboard_nhlwildcard'',''overall''),[0,
+      ''children'', 1, ''standings'', ''entries'']) is not none and f(state_attr(''sensor.scoreboard_nhlwildcard'',''children''),[0, ''standings'',
+      ''entries'']) is not none and f(state_attr(''sensor.scoreboard_nhlwildcard'',''overall''),[1, ''children'', 0, ''standings'', ''entries''])
+      is not none and f(state_attr(''sensor.scoreboard_nhlwildcard'',''overall''),[1, ''children'', 1, ''standings'', ''entries'']) is not none
+      and f(state_attr(''sensor.scoreboard_nhlwildcard'',''children''),[1, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_nfl_afc_east
+    unique_id: scoreboard_nfl_afc_east
+    state: '{{ states(''sensor.scoreboard_nfl'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nfl'',''children''),[0,
+        ''children'', 0, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nfl'')
+      and f(state_attr(''sensor.scoreboard_nfl'',''children''),[0, ''children'', 0, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_nfl_afc_north
+    unique_id: scoreboard_nfl_afc_north
+    state: '{{ states(''sensor.scoreboard_nfl'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nfl'',''children''),[0,
+        ''children'', 1, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nfl'')
+      and f(state_attr(''sensor.scoreboard_nfl'',''children''),[0, ''children'', 1, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_nfl_afc_south
+    unique_id: scoreboard_nfl_afc_south
+    state: '{{ states(''sensor.scoreboard_nfl'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nfl'',''children''),[0,
+        ''children'', 2, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nfl'')
+      and f(state_attr(''sensor.scoreboard_nfl'',''children''),[0, ''children'', 2, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_nfl_afc_west
+    unique_id: scoreboard_nfl_afc_west
+    state: '{{ states(''sensor.scoreboard_nfl'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nfl'',''children''),[0,
+        ''children'', 3, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nfl'')
+      and f(state_attr(''sensor.scoreboard_nfl'',''children''),[0, ''children'', 3, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_nfl_nfc_east
+    unique_id: scoreboard_nfl_nfc_east
+    state: '{{ states(''sensor.scoreboard_nfl'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nfl'',''children''),[1,
+        ''children'', 0, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nfl'')
+      and f(state_attr(''sensor.scoreboard_nfl'',''children''),[1, ''children'', 0, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_nfl_nfc_north
+    unique_id: scoreboard_nfl_nfc_north
+    state: '{{ states(''sensor.scoreboard_nfl'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nfl'',''children''),[1,
+        ''children'', 1, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nfl'')
+      and f(state_attr(''sensor.scoreboard_nfl'',''children''),[1, ''children'', 1, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_nfl_nfc_south
+    unique_id: scoreboard_nfl_nfc_south
+    state: '{{ states(''sensor.scoreboard_nfl'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nfl'',''children''),[1,
+        ''children'', 2, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nfl'')
+      and f(state_attr(''sensor.scoreboard_nfl'',''children''),[1, ''children'', 2, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_nfl_nfc_west
+    unique_id: scoreboard_nfl_nfc_west
+    state: '{{ states(''sensor.scoreboard_nfl'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nfl'',''children''),[1,
+        ''children'', 3, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nfl'')
+      and f(state_attr(''sensor.scoreboard_nfl'',''children''),[1, ''children'', 3, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_nba_eastern_atlantic
+    unique_id: scoreboard_nba_eastern_atlantic
+    state: '{{ states(''sensor.scoreboard_nba'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nba'',''children''),[0,
+        ''children'', 0, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nba'')
+      and f(state_attr(''sensor.scoreboard_nba'',''children''),[0, ''children'', 0, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_nba_eastern_central
+    unique_id: scoreboard_nba_eastern_central
+    state: '{{ states(''sensor.scoreboard_nba'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nba'',''children''),[0,
+        ''children'', 1, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nba'')
+      and f(state_attr(''sensor.scoreboard_nba'',''children''),[0, ''children'', 1, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_nba_eastern_southeast
+    unique_id: scoreboard_nba_eastern_southeast
+    state: '{{ states(''sensor.scoreboard_nba'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nba'',''children''),[0,
+        ''children'', 2, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nba'')
+      and f(state_attr(''sensor.scoreboard_nba'',''children''),[0, ''children'', 2, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_nba_western_northwest
+    unique_id: scoreboard_nba_western_northwest
+    state: '{{ states(''sensor.scoreboard_nba'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nba'',''children''),[1,
+        ''children'', 0, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nba'')
+      and f(state_attr(''sensor.scoreboard_nba'',''children''),[1, ''children'', 0, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_nba_western_pacific
+    unique_id: scoreboard_nba_western_pacific
+    state: '{{ states(''sensor.scoreboard_nba'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nba'',''children''),[1,
+        ''children'', 1, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nba'')
+      and f(state_attr(''sensor.scoreboard_nba'',''children''),[1, ''children'', 1, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_nba_western_southwest
+    unique_id: scoreboard_nba_western_southwest
+    state: '{{ states(''sensor.scoreboard_nba'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_nba'',''children''),[1,
+        ''children'', 2, ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_nba'')
+      and f(state_attr(''sensor.scoreboard_nba'',''children''),[1, ''children'', 2, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_mls_eastern
+    unique_id: scoreboard_mls_eastern
+    state: '{{ states(''sensor.scoreboard_mls'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_mls'',''children''),[0,
+        ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_mls'')
+      and f(state_attr(''sensor.scoreboard_mls'',''children''),[0, ''standings'', ''entries'']) is not none }}'
+  - name: scoreboard_mls_western
+    unique_id: scoreboard_mls_western
+    state: '{{ states(''sensor.scoreboard_mls'') }}'
+    attributes:
+      entries: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ (f(state_attr(''sensor.scoreboard_mls'',''children''),[1,
+        ''standings'', ''entries'']) or []) }}'
+    availability: '{% from ''sports_collection.jinja'' import safe_entries %}{% set f=safe_entries|as_function %}{{ has_value(''sensor.scoreboard_mls'')
+      and f(state_attr(''sensor.scoreboard_mls'',''children''),[1, ''standings'', ''entries'']) is not none }}'

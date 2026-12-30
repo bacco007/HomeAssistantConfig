@@ -29,7 +29,6 @@ content: |-
     {% endif %}
   {% endfor %}
 
-
   <div
     class="sports-teams-container"
     style="

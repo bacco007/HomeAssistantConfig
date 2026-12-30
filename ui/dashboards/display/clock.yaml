@@ -4,11 +4,11 @@ path: clock
 icon: mdi:clock-outline
 type: panel
 cards:
-- type: custom:tbsh-display-panel
-  panel: clock
-  base_path: /tbsh-display
-  location: Tamworth
-  allow_rotation: true
-  display_settings: !include /config/ui/dashboards/display/common/display_settings.yaml
-  notifications: !include /config/ui/dashboards/display/common/notifications.yaml
-  entities: {}
+  - type: custom:tbsh-display-panel
+    panel: clock
+    base_path: /tbsh-display
+    location: Tamworth
+    allow_rotation: true
+    display_settings: !include /config/ui/dashboards/display/common/display_settings.yaml
+    notifications: !include /config/ui/dashboards/display/common/notifications.yaml
+    entities: {}

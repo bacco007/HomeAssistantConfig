@@ -61,7 +61,7 @@ content: |-
   {%- set pad = [0.1,(actual_max-actual_min)*0.09,actual_max|abs*0.015]|max -%}
   {%- set low = actual_min-pad -%}
   {%- set high = actual_max+pad -%}
-      
+
       <div style="display:grid;grid-template-columns:38px minmax(0,1fr);column-gap:5px">
         <div style="position:relative;height:134px;font-size:10px;color:var(--secondary-text-color);text-align:right">
   {%- for i in range(5) -%}

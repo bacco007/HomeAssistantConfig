@@ -4,13 +4,13 @@ description: Play BBC World Service News on Sonos
 id: sonos_favourites_play_bbc_world_service_news
 mode: single
 triggers:
-- trigger: webhook
-  webhook_id: sonos_bbc_world_service_news
-  allowed_methods:
-  - POST
-  - PUT
-  local_only: true
+  - trigger: webhook
+    webhook_id: sonos_bbc_world_service_news
+    allowed_methods:
+      - POST
+      - PUT
+    local_only: true
 actions:
-- action: script.sonos_play_favourite
-  data:
-    favourite: BBC World Service News
+  - action: script.sonos_play_favourite
+    data:
+      favourite: BBC World Service News

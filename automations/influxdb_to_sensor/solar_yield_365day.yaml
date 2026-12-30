@@ -66,4 +66,3 @@ action:
       unit_of_measurement: kWh
       friendly_name: Solar - 365 Day - Yield - Avg
       icon: "mdi:solar-power"
-

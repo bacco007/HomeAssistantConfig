@@ -54,9 +54,8 @@ cards:
               action: navigate
               navigation_path: /tbsh-browser/solar-system
       - type: markdown
-        content: "**Battery** · GoodWe / ZeroHero
-
-          Daily and ledger values are estimates; incomplete collection periods are not full-day totals."
+        content: "**Battery** · GoodWe / ZeroHero\nDaily and ledger values are estimates; incomplete collection periods are\
+          \ not full-day totals."
       - type: custom:layout-card
         layout_type: custom:grid-layout
         layout:

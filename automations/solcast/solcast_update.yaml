@@ -8,7 +8,7 @@ condition:
   - condition: state
     entity_id: binary_sensor.connected_wan
     state: "on"
-  - condition: sun # only run between sunrise and sunset
+  - condition: sun  # only run between sunrise and sunset
     before: sunset
     after: sunrise
 action:

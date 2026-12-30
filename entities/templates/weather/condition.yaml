@@ -17,10 +17,8 @@ sensor:
         {% set ns=namespace(p=none) %}
         {% for e,p in [('weather.weatherflow_forecast_brisbane_st','WeatherFlow (Forecast)'),('weather.east_tamworth','BoM'),('weather.pirateweather','Pirate Weather'),('weather.forecast_home','MET'),('weather.north_tamworth','WillyWeather')] %}
         {% if has_value(e) %}{% set ns.p=p %}{% break %}{% endif %}{% endfor %}{{ ns.p }}
-    availability:
-      "{{ has_value('weather.weatherflow_forecast_brisbane_st') or has_value('weather.east_tamworth')
-      or has_value('weather.pirateweather') or has_value('weather.forecast_home') or has_value('weather.north_tamworth')
-      }}"
+    availability: "{{ has_value('weather.weatherflow_forecast_brisbane_st') or has_value('weather.east_tamworth') or has_value('weather.pirateweather')\
+      \ or has_value('weather.forecast_home') or has_value('weather.north_tamworth') }}"
   - name: "[Weather] Condition Today"
     unique_id: weather_condition_today
     icon: mdi:weather-partly-snowy-rainy

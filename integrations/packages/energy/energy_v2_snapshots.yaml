@@ -9,8 +9,7 @@ template:
         state: '{{ (states(''sensor.goodwe_battery_state_of_charge'') | float(0)) }}'
         unit_of_measurement: '%'
         state_class: measurement
-        availability: '{{ is_number(states(''sensor.goodwe_battery_state_of_charge''))
-          }}'
+        availability: '{{ is_number(states(''sensor.goodwe_battery_state_of_charge'')) }}'
         attributes:
           date: '{{ now().date().isoformat() }}'
   - triggers:
@@ -22,8 +21,7 @@ template:
         state: '{{ (states(''sensor.goodwe_battery_state_of_charge'') | float(0)) }}'
         unit_of_measurement: '%'
         state_class: measurement
-        availability: '{{ is_number(states(''sensor.goodwe_battery_state_of_charge''))
-          }}'
+        availability: '{{ is_number(states(''sensor.goodwe_battery_state_of_charge'')) }}'
         attributes:
           date: '{{ now().date().isoformat() }}'
   - triggers:
@@ -35,8 +33,7 @@ template:
         state: '{{ (states(''sensor.goodwe_battery_state_of_charge'') | float(0)) }}'
         unit_of_measurement: '%'
         state_class: measurement
-        availability: '{{ is_number(states(''sensor.goodwe_battery_state_of_charge''))
-          }}'
+        availability: '{{ is_number(states(''sensor.goodwe_battery_state_of_charge'')) }}'
         attributes:
           date: '{{ now().date().isoformat() }}'
   - triggers:
@@ -48,8 +45,7 @@ template:
         state: '{{ (states(''sensor.goodwe_battery_state_of_charge'') | float(0)) }}'
         unit_of_measurement: '%'
         state_class: measurement
-        availability: '{{ is_number(states(''sensor.goodwe_battery_state_of_charge''))
-          }}'
+        availability: '{{ is_number(states(''sensor.goodwe_battery_state_of_charge'')) }}'
         attributes:
           date: '{{ now().date().isoformat() }}'
   - triggers:
@@ -61,8 +57,7 @@ template:
         state: '{{ (states(''sensor.goodwe_battery_state_of_charge'') | float(0)) }}'
         unit_of_measurement: '%'
         state_class: measurement
-        availability: '{{ is_number(states(''sensor.goodwe_battery_state_of_charge''))
-          }}'
+        availability: '{{ is_number(states(''sensor.goodwe_battery_state_of_charge'')) }}'
         attributes:
           date: '{{ now().date().isoformat() }}'
   - triggers:
@@ -71,12 +66,10 @@ template:
     sensor:
       - name: Energy Forecast Snapshot Solcast
         unique_id: energy_forecast_snapshot_solcast
-        state: '{{ (states(''sensor.solcast_pv_forecast_forecast_today'') | float(0))
-          }}'
+        state: '{{ (states(''sensor.solcast_pv_forecast_forecast_today'') | float(0)) }}'
         unit_of_measurement: kWh
         state_class: measurement
-        availability: '{{ is_number(states(''sensor.solcast_pv_forecast_forecast_today''))
-          }}'
+        availability: '{{ is_number(states(''sensor.solcast_pv_forecast_forecast_today'')) }}'
         attributes:
           date: '{{ now().date().isoformat() }}'
   - triggers:

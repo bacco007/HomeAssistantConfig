@@ -4,13 +4,13 @@ description: Play ABC Radio Sydney on Sonos
 id: sonos_favourites_play_abc_radio_sydney
 mode: single
 triggers:
-- trigger: webhook
-  webhook_id: sonos_abc_radio_sydney
-  allowed_methods:
-  - POST
-  - PUT
-  local_only: true
+  - trigger: webhook
+    webhook_id: sonos_abc_radio_sydney
+    allowed_methods:
+      - POST
+      - PUT
+    local_only: true
 actions:
-- action: script.sonos_play_favourite
-  data:
-    favourite: ABC Radio Sydney
+  - action: script.sonos_play_favourite
+    data:
+      favourite: ABC Radio Sydney

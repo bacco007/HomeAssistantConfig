@@ -217,9 +217,8 @@ sensor:
       {{ result.value is not none }}
   - name: "[Weather] Dew Point Depression"
     unique_id: weather_dew_point_depression
-    state:
-      "{% set t=states('sensor.weather_temperature')|float(none) %}{% set d=states('sensor.weather_dew_point')|float(none)
-      %}{{ (t-d)|round(1) if t is not none and d is not none else none }}"
+    state: "{% set t=states('sensor.weather_temperature')|float(none) %}{% set d=states('sensor.weather_dew_point')|float(none)\
+      \ %}{{ (t-d)|round(1) if t is not none and d is not none else none }}"
     unit_of_measurement: °C
     state_class: measurement
     attributes:

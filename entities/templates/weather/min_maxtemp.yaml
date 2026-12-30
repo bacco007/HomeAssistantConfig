@@ -14,9 +14,7 @@ action:
       source: "{{ states('sensor.weather_temperature')|float(none) }}"
       day: "{{ now().date().isoformat() }}"
       stamp: "{{ now().isoformat() }}"
-      is_local:
-        "{{ state_attr('sensor.weather_temperature','source_entity')=='sensor.st_00056115_temperature'
-        }}"
+      is_local: "{{ state_attr('sensor.weather_temperature','source_entity')=='sensor.st_00056115_temperature' }}"
 sensor:
   - name: "[Weather] Temperature Today Maximum"
     unique_id: weather_today_max_temp

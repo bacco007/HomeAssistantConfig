@@ -7,7 +7,8 @@ weather_storm_approaching:
     {%- if is_number(dist) -%}
     There is a {{ states('sensor.weather_precipitation_type') }} storm
     {%- if dist >= 1 %} {{ dist|int(0) }} {{ 'kilometer' if dist|int(0) == 1 else 'kilometers' }} away
-    {%- if has_value('sensor.weather_storm_full_direction') %}, approaching from the {{ states('sensor.weather_storm_full_direction') }} {% endif -%}.
+    {%- if has_value('sensor.weather_storm_full_direction') %}, approaching from the {{ states('sensor.weather_storm_full_direction') }}
+    {% endif -%}.
     {%- else %} in the immediate vicinity.
     {%- endif -%}
     {%- endif -%}

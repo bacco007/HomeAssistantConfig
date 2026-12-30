@@ -1,13 +1,13 @@
 ---
 # Defaults for this dashboard. Per-user, per-browser overrides use browser local storage.
-density: comfortable     # comfortable, compact, distance
-edge_clearance: 0        # optional right-edge clearance in CSS px (0–48)
-appearance: auto        # auto (sun.sun), day, night
+density: comfortable  # comfortable, compact, distance
+edge_clearance: 0  # optional right-edge clearance in CSS px (0–48)
+appearance: auto  # auto (sun.sun), day, night
 sun_entity: sun.sun
 # Used only when the sun entity is unavailable (HA local time).
 night_start: "21:00"
 night_end: "06:00"
-privacy: false          # hides health locally; NOT an access-control setting
+privacy: false  # hides health locally; NOT an access-control setting
 scheduled_rotation: true
 auto_rotate: false
 clock_style: words

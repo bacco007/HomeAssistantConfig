@@ -1,96 +1,96 @@
 ---
 type: vertical-stack
 cards:
-- type: custom:bubble-card
-  card_type: separator
-  name: Wi-Fi & network clients
-  icon: mdi:wifi
-  styles: |-
-    .bubble-line {
-      background: var(--ha-card-background);
-      opacity: 1;
-    }
-- type: custom:tailwindcss-template-card
-  ignore_line_breaks: true
-  card_mod:
-    style: |
-      ha-card {
-        border: none !important;
-        box-shadow: none !important;
-        min-width: 0;
+  - type: custom:bubble-card
+    card_type: separator
+    name: Wi-Fi & network clients
+    icon: mdi:wifi
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
       }
-  content: |-
-    {% from 'unifi.jinja' import get_unifi_devices,get_unifi_entity,unifi_number,value %}
-    {% set discover = get_unifi_devices | as_function %}
-    {% set find = get_unifi_entity | as_function %}
-    {% set num = unifi_number | as_function %}
-    {% set devices=discover() %}
-    {% set networks=devices|selectattr('kind','eq','wifi')|list %}
-    {% set aps=devices|selectattr('kind','in',['gateway','ap'])|list %}
-    {% set ns=namespace(total=0,known=0) %}
-    {% for d in networks %}
-      {% set n=num(find(d,'sensor','Connected clients')) %}
-      {% if n is not none %}{% set ns.total=ns.total+n %}{% set ns.known=ns.known+1 %}{% endif %}
-    {% endfor %}
-    <div class="p-2 flex flex-col gap-2">
-      <div class="rounded-lg p-2" style="background:rgba(96,165,250,.075)">
-        <div class="flex items-center justify-between gap-2"><span class="text-xs opacity-75">Clients by reported SSID</span><span class="text-xl font-semibold">{{ ns.total|int if ns.known else '—' }}</span></div>
-        {% if ns.known != networks|count %}<div class="text-xs opacity-65">{{ ns.known }} of {{ networks|count }} networks reporting</div>{% endif %}
-      </div>
-      {% if not networks %}<div class="text-xs opacity-75">No Wi-Fi networks discovered.</div>{% endif %}
+  - type: custom:tailwindcss-template-card
+    ignore_line_breaks: true
+    card_mod:
+      style: |
+        ha-card {
+          border: none !important;
+          box-shadow: none !important;
+          min-width: 0;
+        }
+    content: |-
+      {% from 'unifi.jinja' import get_unifi_devices,get_unifi_entity,unifi_number,value %}
+      {% set discover = get_unifi_devices | as_function %}
+      {% set find = get_unifi_entity | as_function %}
+      {% set num = unifi_number | as_function %}
+      {% set devices=discover() %}
+      {% set networks=devices|selectattr('kind','eq','wifi')|list %}
+      {% set aps=devices|selectattr('kind','in',['gateway','ap'])|list %}
+      {% set ns=namespace(total=0,known=0) %}
       {% for d in networks %}
-        {% set e=find(d,'sensor','Connected clients') %}
-        {% set n=num(e) %}
-        {% set switches=d.entities|select('match','^switch[.]')|list %}
-        {% set st=states(switches[0]) if switches|count==1 else 'unknown' %}
-        <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.065)">
-          <div class="flex items-center justify-between gap-2">
-            <div class="min-w-0"><div class="text-sm font-semibold">{{ d.label|e }}</div><div class="text-xs" style="color:{{ '#4ade80' if st=='on' else 'var(--secondary-text-color)' }}">{{ 'Enabled' if st=='on' else 'Disabled' if st=='off' else 'Status unknown' }}</div></div>
-            <span class="text-lg font-semibold">{{ value(e,0,'') }}</span>
-          </div>
-          {% if n is not none and ns.total > 0 %}
-            <div style="height:5px;border-radius:3px;margin-top:6px;background:rgba(128,128,128,.15);overflow:hidden"><div style="height:100%;width:{{ [[n/ns.total*100,0]|max,100]|min }}%;background:{{ '#60a5fa' if st=='on' else 'var(--secondary-text-color)' }}"></div></div>
-          {% endif %}
+        {% set n=num(find(d,'sensor','Connected clients')) %}
+        {% if n is not none %}{% set ns.total=ns.total+n %}{% set ns.known=ns.known+1 %}{% endif %}
+      {% endfor %}
+      <div class="p-2 flex flex-col gap-2">
+        <div class="rounded-lg p-2" style="background:rgba(96,165,250,.075)">
+          <div class="flex items-center justify-between gap-2"><span class="text-xs opacity-75">Clients by reported SSID</span><span class="text-xl font-semibold">{{ ns.total|int if ns.known else '—' }}</span></div>
+          {% if ns.known != networks|count %}<div class="text-xs opacity-65">{{ ns.known }} of {{ networks|count }} networks reporting</div>{% endif %}
         </div>
-      {% endfor %}
-      <div class="text-xs font-semibold opacity-75 mt-1">Access point radio health</div>
-      {% for d in aps %}
-        {% set r24=find(d,'sensor','Wi-Fi 2.4 GHz TX retries') %}
-        {% set r5=find(d,'sensor','Wi-Fi 5 GHz TX retries') %}
-        {% if r24 or r5 %}
-          <div class="rounded-lg p-2" style="background:rgba(128,128,128,.065)">
-            {% set local=find(d,'sensor','Device wireless clients') or (find(d,'sensor','Wireless clients') if d.kind=='ap' else none) %}
+        {% if not networks %}<div class="text-xs opacity-75">No Wi-Fi networks discovered.</div>{% endif %}
+        {% for d in networks %}
+          {% set e=find(d,'sensor','Connected clients') %}
+          {% set n=num(e) %}
+          {% set switches=d.entities|select('match','^switch[.]')|list %}
+          {% set st=states(switches[0]) if switches|count==1 else 'unknown' %}
+          <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.065)">
             <div class="flex items-center justify-between gap-2">
-              <div class="text-sm font-semibold">{{ d.label|e }}</div>
-              {% if local %}<div class="text-xs opacity-75">{{ value(local,0,'') }} associated</div>{% endif %}
+              <div class="min-w-0"><div class="text-sm font-semibold">{{ d.label|e }}</div><div class="text-xs" style="color:{{ '#4ade80' if st=='on' else 'var(--secondary-text-color)' }}">{{ 'Enabled' if st=='on' else 'Disabled' if st=='off' else 'Status unknown' }}</div></div>
+              <span class="text-lg font-semibold">{{ value(e,0,'') }}</span>
             </div>
-            <div class="grid grid-cols-2 gap-2 mt-2">
-              {% for band,e in [('2.4 GHz',r24),('5 GHz',r5)] %}
-                {% set n=num(e) %}
-                {% set channel=find(d,'sensor','Wi-Fi '~band~' channel') %}
-                {% set width=find(d,'sensor','Wi-Fi '~band~' channel width') %}
-                <div class="rounded-md p-2" style="background:rgba(128,128,128,.07)">
-                  <div class="text-xs opacity-75">{{ band }}</div>
-                  <div class="text-lg font-semibold" style="color:{{ '#f87171' if n is not none and n>=30 else '#fbbf24' if n is not none and n>=20 else 'var(--primary-text-color)' }}">{{ value(e,1) }}</div>
-                  <div class="text-xs opacity-65">TX retries</div>
-                  {% if channel or width %}<div class="text-xs opacity-70 mt-1">{% if channel %}Ch {{ value(channel,0,'') }}{% endif %}{% if width %} · {{ value(width,0) }}{% endif %}</div>{% endif %}
-                </div>
-              {% endfor %}
-            </div>
+            {% if n is not none and ns.total > 0 %}
+              <div style="height:5px;border-radius:3px;margin-top:6px;background:rgba(128,128,128,.15);overflow:hidden"><div style="height:100%;width:{{ [[n/ns.total*100,0]|max,100]|min }}%;background:{{ '#60a5fa' if st=='on' else 'var(--secondary-text-color)' }}"></div></div>
+            {% endif %}
           </div>
-        {% endif %}
-      {% endfor %}
-      <div class="text-xs opacity-65">TX retries are not packet loss. Amber ≥20%, red ≥30% are display thresholds.</div>
-    </div>
-- type: entities
-  show_header_toggle: false
-  state_color: true
-  entities:
-  - entity: switch.wifi_baxter_wi_fi_wifi_baxter_wi_fi
-    name: Baxter Wi-Fi
-  - entity: switch.wifi_iot_wifi_iot
-    name: IoT
-  - entity: switch.wifi_test_wifi_test
-    name: Test
-  - entity: switch.wifi_unifi_identity_wifi_unifi_identity
-    name: UniFi Identity
+        {% endfor %}
+        <div class="text-xs font-semibold opacity-75 mt-1">Access point radio health</div>
+        {% for d in aps %}
+          {% set r24=find(d,'sensor','Wi-Fi 2.4 GHz TX retries') %}
+          {% set r5=find(d,'sensor','Wi-Fi 5 GHz TX retries') %}
+          {% if r24 or r5 %}
+            <div class="rounded-lg p-2" style="background:rgba(128,128,128,.065)">
+              {% set local=find(d,'sensor','Device wireless clients') or (find(d,'sensor','Wireless clients') if d.kind=='ap' else none) %}
+              <div class="flex items-center justify-between gap-2">
+                <div class="text-sm font-semibold">{{ d.label|e }}</div>
+                {% if local %}<div class="text-xs opacity-75">{{ value(local,0,'') }} associated</div>{% endif %}
+              </div>
+              <div class="grid grid-cols-2 gap-2 mt-2">
+                {% for band,e in [('2.4 GHz',r24),('5 GHz',r5)] %}
+                  {% set n=num(e) %}
+                  {% set channel=find(d,'sensor','Wi-Fi '~band~' channel') %}
+                  {% set width=find(d,'sensor','Wi-Fi '~band~' channel width') %}
+                  <div class="rounded-md p-2" style="background:rgba(128,128,128,.07)">
+                    <div class="text-xs opacity-75">{{ band }}</div>
+                    <div class="text-lg font-semibold" style="color:{{ '#f87171' if n is not none and n>=30 else '#fbbf24' if n is not none and n>=20 else 'var(--primary-text-color)' }}">{{ value(e,1) }}</div>
+                    <div class="text-xs opacity-65">TX retries</div>
+                    {% if channel or width %}<div class="text-xs opacity-70 mt-1">{% if channel %}Ch {{ value(channel,0,'') }}{% endif %}{% if width %} · {{ value(width,0) }}{% endif %}</div>{% endif %}
+                  </div>
+                {% endfor %}
+              </div>
+            </div>
+          {% endif %}
+        {% endfor %}
+        <div class="text-xs opacity-65">TX retries are not packet loss. Amber ≥20%, red ≥30% are display thresholds.</div>
+      </div>
+  - type: entities
+    show_header_toggle: false
+    state_color: true
+    entities:
+      - entity: switch.wifi_baxter_wi_fi_wifi_baxter_wi_fi
+        name: Baxter Wi-Fi
+      - entity: switch.wifi_iot_wifi_iot
+        name: IoT
+      - entity: switch.wifi_test_wifi_test
+        name: Test
+      - entity: switch.wifi_unifi_identity_wifi_unifi_identity
+        name: UniFi Identity

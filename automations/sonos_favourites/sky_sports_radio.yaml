@@ -4,13 +4,13 @@ description: Play Sky Sports Radio on Sonos
 id: sonos_favourites_play_sky_sports_radio
 mode: single
 triggers:
-- trigger: webhook
-  webhook_id: sonos_sky_sports_radio
-  allowed_methods:
-  - POST
-  - PUT
-  local_only: true
+  - trigger: webhook
+    webhook_id: sonos_sky_sports_radio
+    allowed_methods:
+      - POST
+      - PUT
+    local_only: true
 actions:
-- action: script.sonos_play_favourite
-  data:
-    favourite: Sky Sports Radio
+  - action: script.sonos_play_favourite
+    data:
+      favourite: Sky Sports Radio

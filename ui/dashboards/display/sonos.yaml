@@ -4,16 +4,16 @@ path: sonos
 icon: mdi:speaker-multiple
 type: panel
 cards:
-- type: custom:tbsh-display-panel
-  panel: sonos
-  base_path: /tbsh-display
-  location: Tamworth
-  allow_rotation: true
-  rotate_seconds: 45
-  display_settings: !include /config/ui/dashboards/display/common/display_settings.yaml
-  notifications: !include /config/ui/dashboards/display/common/notifications.yaml
-  favorite_logos: !include /config/ui/dashboards/display/common/sonos_favorite_logos.yaml
-  entities:
-    speaker_bedroom: media_player.bedroom_symfonisk
-    speaker_office: media_player.office_sonos
-    favorites: sensor.sonos_favorites
+  - type: custom:tbsh-display-panel
+    panel: sonos
+    base_path: /tbsh-display
+    location: Tamworth
+    allow_rotation: true
+    rotate_seconds: 45
+    display_settings: !include /config/ui/dashboards/display/common/display_settings.yaml
+    notifications: !include /config/ui/dashboards/display/common/notifications.yaml
+    favorite_logos: !include /config/ui/dashboards/display/common/sonos_favorite_logos.yaml
+    entities:
+      speaker_bedroom: media_player.bedroom_symfonisk
+      speaker_office: media_player.office_sonos
+      favorites: sensor.sonos_favorites
