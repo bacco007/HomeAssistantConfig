@@ -4,7 +4,7 @@ binary_sensor:
     unique_id: waqi_air_quality_alert
     icon: mdi:smog
     state: >
-      {{ states('sensor.waqi_aqi_risk_level') in ['Very Unhealthy','Unhealthy','Unhealthy Sensitive Groups','Moderate']
+      {{ states('sensor.waqi_aqi_risk_level') in ['Hazardous','Very Unhealthy','Unhealthy','Unhealthy Sensitive Groups','Moderate']
           and is_state('input_boolean.alerts_weather','on') }}
     availability: "{{ has_value('sensor.waqi_aqi_risk_level') }}"
 
@@ -16,28 +16,28 @@ sensor:
     state_class: measurement
     unit_of_measurement: AQI
     state: "{{ states('sensor.waqi_tamworth_north_west_slopes')|float('unknown') }}"
-    availability: "{{ is_number(states('sensor.waqi_tamworth_north_west_slopes')) }}"
+    availability: "{{ is_number(states('sensor.waqi_tamworth_north_west_slopes')) and states('sensor.waqi_tamworth_north_west_slopes') | float(-1) >= 0 }}"
     attributes:
       category: waqi
       risk_level: >
         {% set level = states('sensor.waqi_tamworth_north_west_slopes')|float(-1) %}
-        {%- if level < 51 %} Good
-        {%- elif level < 101 %} Moderate
-        {%- elif level < 151 %} Unhealthy Sensitive Groups
-        {%- elif level < 201 %} Unhealthy
-        {%- elif level < 301 %} Very Unhealthy
-        {%- elif level == -1 %} Not Recorded
+        {%- if level < 0 %} Not Recorded
+        {%- elif level <= 50 %} Good
+        {%- elif level <= 100 %} Moderate
+        {%- elif level <= 150 %} Unhealthy Sensitive Groups
+        {%- elif level <= 200 %} Unhealthy
+        {%- elif level <= 300 %} Very Unhealthy
         {%- else %} Hazardous
         {%- endif %}
       dominant_pollutant: "{{state_attr('sensor.waqi_tamworth_north_west_slopes', 'dominantpol')}}"
       aqi_rgb_color: >
         {% set level = states('sensor.waqi_tamworth_north_west_slopes')|float(-1) %}
-        {%- if level < 51 %} "0, 153, 102"
-        {%- elif level < 101 %} "255, 222, 51"
-        {%- elif level < 151 %} "255, 153, 51"
-        {%- elif level < 201 %} "204, 0, 51"
-        {%- elif level < 301 %} "102, 0, 153"
-        {%- elif level == -1 %} "192, 192, 192"
+        {%- if level < 0 %} "192, 192, 192"
+        {%- elif level <= 50 %} "0, 153, 102"
+        {%- elif level <= 100 %} "255, 222, 51"
+        {%- elif level <= 150 %} "255, 153, 51"
+        {%- elif level <= 200 %} "204, 0, 51"
+        {%- elif level <= 300 %} "102, 0, 153"
         {%- else %} "126, 0, 35"
         {%- endif %}
 
@@ -45,15 +45,8 @@ sensor:
     unique_id: waqi_aqi_risk_level
     icon: mdi:smog
     state: >
-      {% set level = states('sensor.waqi_air_quality_index')|int(-1) %}
-      {%- if level < 51 %} Good
-      {%- elif level < 101 %} Moderate
-      {%- elif level < 101 %} Unhealthy Sensitive Groups
-      {%- elif level < 201 %} Unhealthy
-      {%- elif level < 301 %} Very Unhealthy
-      {%- else %} Hazardous
-      {%- endif %}
-    availability: "{{ is_number(states('sensor.waqi_air_quality_index')) }}"
+      {{ state_attr('sensor.waqi_air_quality_index', 'risk_level') }}
+    availability: "{{ has_value('sensor.waqi_air_quality_index') and state_attr('sensor.waqi_air_quality_index','risk_level') in ['Good','Moderate','Unhealthy Sensitive Groups','Unhealthy','Very Unhealthy','Hazardous'] }}"
     attributes:
       category: waqi
 

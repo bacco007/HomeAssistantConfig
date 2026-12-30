@@ -60,6 +60,26 @@ cards:
         {% else %}<div class="text-xs opacity-75">Details unavailable</div>{% endif %}
       {%- endmacro %}
       <div class="p-2">
+      {% set reg='sensor.home_assistant_entity_registry' %}
+      {% set ok=has_value(reg) and not state_attr(reg,'error') and state_attr(reg,'registry_ok') is not sameas false %}
+      {% set registered=state_attr(reg,'total_entities')|int(none) if ok else none %}
+      {% set labelled=state_attr(reg,'labelled_entities')|int(none) if ok else none %}
+      {% set nlabels=state_attr(reg,'total_labels')|int(none) if ok else none %}
+      {% set labels_ok=state_attr(reg,'label_registry_ok') %}
+      {% if registered is not none and registered>=0 %}
+        <div class="rounded-lg p-3 mb-2" style="background:rgba(96,165,250,.085)">
+          <div class="flex justify-between gap-2">
+            <div><div class="text-xs opacity-75">Entities with direct labels</div><div class="text-xl font-bold" style="color:#60a5fa">{{ num(labelled) }} <span class="text-xs font-normal opacity-75">/ {{ num(registered) }}</span></div></div>
+            <div class="text-right"><div class="text-xs opacity-75">Labels defined</div><div class="text-xl font-semibold">{{ num(nlabels) if labels_ok is sameas true or (labels_ok is not sameas false and nlabels is not none and nlabels>0) else '—' }}</div></div>
+          </div>
+          {% if labelled is not none and registered>0 and 0<=labelled<=registered %}
+            <div class="rounded overflow-hidden mt-2" style="height:5px;background:rgba(128,128,128,.12)"><div style="height:100%;width:{{ 100*labelled/registered }}%;background:#60a5fa"></div></div>
+            <div class="text-xs opacity-75 mt-1">{{ (100*labelled/registered)|round(1) }}% directly labelled. Device/area labels and repeated assignments are separate.</div>
+          {% endif %}
+        </div>
+      {% else %}
+        <div class="text-xs opacity-75 mb-2">Registry coverage unavailable; existing label details shown below.</div>
+      {% endif %}
       {% set data=state_attr('sensor.ha_labels_usage','labels_usage') %}
       {% if data is sequence and data is not string and data is not mapping %}
       <table class="w-full text-xs"><thead class="opacity-65"><tr><th class="text-left">Label</th><th class="text-right">Entities</th><th class="text-right">Devices</th><th class="text-right">Total</th></tr></thead><tbody>

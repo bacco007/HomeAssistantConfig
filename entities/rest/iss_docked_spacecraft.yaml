@@ -1,6 +1,6 @@
 ---
 resource: https://corquaid.github.io/international-space-station-APIs/JSON/iss-docked-spacecraft.json
-scan_interval: 300
+scan_interval: 3600
 sensor:
   name: iss_dockedspacecraft
   unique_id: iss_dockedspacecraft

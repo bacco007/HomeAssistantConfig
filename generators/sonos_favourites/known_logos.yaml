@@ -1,7 +1,7 @@
 ---
 # Station labels are matched to sensor.sonos_favorites.items (case insensitive).
 # Images are existing local assets, not bundled.
-92.9: /local/radioicons/92_9.png
+92.9 Tamworth: /local/radioicons/92_9_Tamworth.png
 ABC New England North West: /local/radioicons/abc_new_england_north_west.png
 ABC News: /local/radioicons/abc_news.png
 ABC Radio National (Sydney, NSW): /local/radioicons/abc_radio_national_sydney_nsw.png

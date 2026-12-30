@@ -244,6 +244,11 @@ recorder:
       - sensor.goodwe_total_load
       - sensor.goodwe_total_pv_generation
       - sensor.goodwe_work_mode
+      - sensor.goodwe_house_consumption
+      - sensor.goodwe_house_load
+      - sensor.goodwe_active_power
+      - sensor.goodwe_meter_total_energy_import_cost
+      - sensor.goodwe_meter_total_energy_export_compensation
 
       # Weather and rainfall
       - sensor.rainfall_all_time_max_10m

@@ -1,6 +1,8 @@
 ---
 sensor:
   unique_id: count_yaml_files
-  name: "Count YAML Files"
-  command: find /config/ -name '*.yaml' -not -path "./custom_components/*" | wc -l
+  name: Count YAML Files
+  command: python3 /config/bin/count_config_yaml.py files
   unit_of_measurement: Files
+  scan_interval: 86400
+  command_timeout: 120

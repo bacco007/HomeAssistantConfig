@@ -20,55 +20,55 @@ cards:
           min-width: 0;
         }
     content: |-
-      {% macro val(e, places=1, factor=1, unit=none) -%}
-        {% set n=states(e)|float(none) %}
-        {% set u=state_attr(e,'unit_of_measurement') if unit is none else unit %}
-        {% if n is not none %}{{ ('%.'~places~'f')|format(n*factor) }}{% if u %}<span class="text-xs font-normal opacity-75"> {{ u|e }}</span>{% endif %}
-        {% elif has_value(e) %}{{ states(e)|replace('_',' ')|e }}
-        {% else %}—{% endif %}
+      {% set reg='sensor.home_assistant_entity_registry' %}
+      {% set error=state_attr(reg,'error') %}
+      {% set registry_ok=has_value(reg) and not error and state_attr(reg,'registry_ok') is not sameas false %}
+      {% set total=state_attr(reg,'total_entities')|int(none) if registry_ok else none %}
+      {% set valid=registry_ok and total is not none and total>=0 %}
+      {% macro number(x) -%}
+        {% set n=x|int(none) %}
+        {{ '{:,}'.format(n) if n is not none and n>=0 else '—' }}
       {%- endmacro %}
-      {% macro tile(label,e,icon,color='#60a5fa',places=1,factor=1,unit=none) -%}
+      {% macro tile(label,value,icon,colour='#60a5fa') -%}
         <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.075)">
-          <div class="text-xs flex items-center gap-1" style="color:var(--secondary-text-color)"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:17px;color:{{ color }};flex-shrink:0"></ha-icon>{{ label }}</div>
-          <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ color }};overflow-wrap:anywhere">{{ val(e,places,factor,unit) }}</div>
+          <div class="text-xs flex items-center gap-1 opacity-75"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:16px;color:{{ colour }};flex-shrink:0"></ha-icon>{{ label }}</div>
+          <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ colour }}">{{ number(value) }}</div>
         </div>
       {%- endmacro %}
-      {% macro row(label,e,places=1,factor=1,unit=none) -%}
-        <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ val(e,places,factor,unit) }}</span></div>
+      {% macro row(label,value) -%}
+        <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ number(value) }}</span></div>
       {%- endmacro %}
-      {% macro clock(e,fmt='%H:%M') -%}
-        {% set d=as_datetime(states(e),none) if has_value(e) else none %}{{ as_local(d).strftime(fmt) if d is not none else '—' }}
-      {%- endmacro %}
-      {% macro dt(v,fmt='%H:%M') -%}
-        {% set d=as_datetime(v,none) %}{% if d is not none %}{{ (as_local(d) if d.tzinfo is not none else d).strftime(fmt) }}{% endif %}
-      {%- endmacro %}
-      {% macro num(v,p=0,suffix='') -%}
-        {% set n=v|float(none) %}{{ (('%.'~p~'f')|format(n))~suffix if n is not none else '—' }}
-      {%- endmacro %}
-      {% macro heading(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
-
-      {% macro chip(text,color) -%}<span class="rounded-md px-2 py-0.5 text-xs font-medium" style="background:rgba(128,128,128,.09);color:{{ color }}">{{ text|e }}</span>{%- endmacro %}
+      {% macro title(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
       {% macro link(label,path) -%}<a href="{{ path }}" style="color:#60a5fa;font-size:12px;text-decoration:none">{{ label }} ↗</a>{%- endmacro %}
-      {% macro list_strings(e,key,limit=12) -%}
-        {% set items=state_attr(e,key) %}
-        {% if not has_value(e) %}<div class="text-xs opacity-75">Source unavailable</div>
-        {% elif items is sequence and items is not string and items is not mapping %}
-          {% for item in items[:limit] %}
-            <div class="text-xs py-1.5 break-words" style="border-bottom:1px solid rgba(128,128,128,.11)">{{ item|string|e }}</div>
-          {% else %}<div class="text-xs opacity-70">No details reported</div>{% endfor %}
-          {% if items|count>limit %}<div class="text-xs opacity-65 mt-1">Showing {{ limit }} of {{ items|count }}</div>{% endif %}
-        {% else %}<div class="text-xs opacity-75">Details unavailable</div>{% endif %}
-      {%- endmacro %}
+      {% macro notice(label) -%}<div class="rounded-lg p-2 text-xs" style="background:rgba(251,191,36,.08);color:#fbbf24">{{ label|e }}</div>{%- endmacro %}
       <div class="p-2">
-      {% set data=state_attr('sensor.ha_domains_entity_count','details') %}
-      {% if data is sequence and data is not string and data is not mapping %}
-      {% set ns=namespace(rows=[]) %}
-      {% for r in data if r is mapping %}{% set n=r.get('count')|int(none) %}{% if r.get('domain') and n is not none and n>=0 %}{% set ns.rows=ns.rows+[{'domain':r.get('domain'),'count':n}] %}{% endif %}{% endfor %}
-      {% set total=state_attr('sensor.ha_domains_entity_count','total_entities')|int(none) %}
-      {% for r in (ns.rows|sort(attribute='count',reverse=true))[:12] %}
-      <div class="py-1.5"><div class="flex justify-between text-xs"><span>{{ r.get('domain')|replace('_',' ')|title|e }}</span><span class="font-semibold">{{ r.get('count') }}{% if total is not none and total>0 %} <span class="opacity-65 font-normal">({{ (r.get('count')*100/total)|round(1) }}%)</span>{% endif %}</span></div>
-      {% if total is not none and total>0 %}<div style="height:4px;background:rgba(128,128,128,.12);border-radius:3px;overflow:hidden" class="mt-1"><div style="height:100%;background:#2dd4bf;width:{{ [100,100*r.get('count')/total]|min }}%"></div></div>{% endif %}</div>
-      {% else %}<div class="text-xs opacity-70">No domain records</div>{% endfor %}
-      <div class="text-xs opacity-65 mt-2">{{ ns.rows|count }} domain records · Top 12 shown</div>
-      {% else %}<div class="text-xs opacity-75">Domain details unavailable</div>{% endif %}
+        {% set data=state_attr(reg,'domain_counts') if valid else none %}
+        {% if valid and data is mapping %}
+          {% set ns=namespace(rows=[],sum=0) %}
+          {% for name,value in data|dictsort %}
+            {% set n=value|int(none) %}
+            {% if n is not none and n>=0 %}{% set ns.rows=ns.rows+[{'name':name,'n':n}] %}{% set ns.sum=ns.sum+n %}{% endif %}
+          {% endfor %}
+          {% set ranked=ns.rows|sort(attribute='n',reverse=true) %}
+          <div class="flex justify-between gap-2 items-baseline mb-2">
+            <div><div class="text-xs opacity-75">Registered entities</div><div class="text-xl font-bold">{{ number(total) }}</div></div>
+            <div class="text-right"><div class="text-xs opacity-75">Domains</div><div class="text-lg font-semibold">{{ number(data|count) }}</div></div>
+          </div>
+          {% if ns.sum!=total or ranked|count!=data|count %}{{ notice('Domain counts do not reconcile with the registry total.') }}{% endif %}
+          {% for r in ranked[:12] %}
+            <div class="py-1.5">
+              <div class="flex justify-between gap-2 text-xs"><span>{{ r.name|replace('_',' ')|title|e }}</span><span class="font-semibold">{{ number(r.n) }}{% if total>0 and r.n<=total and ns.sum==total %} <span class="opacity-65 font-normal">({{ (100*r.n/total)|round(1) }}%)</span>{% endif %}</span></div>
+              {% if total>0 and ns.sum==total %}<div class="rounded overflow-hidden mt-1" style="height:5px;background:rgba(128,128,128,.12)"><div style="height:100%;width:{{ 100*r.n/total }}%;background:#2dd4bf"></div></div>{% endif %}
+            </div>
+          {% else %}<div class="text-xs opacity-75">No domain records.</div>{% endfor %}
+          {% if ranked|count>12 %}
+            {% set other=(ranked[12:]|sum(attribute='n')) %}
+            <div class="flex justify-between gap-2 text-xs py-1.5 opacity-75"><span>Other {{ ranked|count-12 }} domains</span><span>{{ number(other) }}</span></div>
+          {% endif %}
+          <div class="text-xs opacity-65 mt-2">Includes disabled registry entries. Shares are based on registered entities, not live states.</div>
+        {% else %}
+          {{ notice('Registry domain counts unavailable.') }}
+          {% if error %}<div class="text-xs mt-1 break-words">{{ error|string|truncate(180,true)|e }}</div>{% endif %}
+        {% endif %}
+        <div class="flex justify-end mt-2">{{ link('Entity registry','/config/entities') }}</div>
       </div>

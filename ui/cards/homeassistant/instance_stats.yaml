@@ -20,62 +20,87 @@ cards:
           min-width: 0;
         }
     content: |-
-      {% macro val(e, places=1, factor=1, unit=none) -%}
-        {% set n=states(e)|float(none) %}
-        {% set u=state_attr(e,'unit_of_measurement') if unit is none else unit %}
-        {% if n is not none %}{{ ('%.'~places~'f')|format(n*factor) }}{% if u %}<span class="text-xs font-normal opacity-75"> {{ u|e }}</span>{% endif %}
-        {% elif has_value(e) %}{{ states(e)|replace('_',' ')|e }}
-        {% else %}—{% endif %}
+      {% set reg='sensor.home_assistant_entity_registry' %}
+      {% set error=state_attr(reg,'error') %}
+      {% set registry_ok=has_value(reg) and not error and state_attr(reg,'registry_ok') is not sameas false %}
+      {% set total=state_attr(reg,'total_entities')|int(none) if registry_ok else none %}
+      {% set valid=registry_ok and total is not none and total>=0 %}
+      {% macro number(x) -%}
+        {% set n=x|int(none) %}
+        {{ '{:,}'.format(n) if n is not none and n>=0 else '—' }}
       {%- endmacro %}
-      {% macro tile(label,e,icon,color='#60a5fa',places=1,factor=1,unit=none) -%}
+      {% macro tile(label,value,icon,colour='#60a5fa') -%}
         <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.075)">
-          <div class="text-xs flex items-center gap-1" style="color:var(--secondary-text-color)"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:17px;color:{{ color }};flex-shrink:0"></ha-icon>{{ label }}</div>
-          <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ color }};overflow-wrap:anywhere">{{ val(e,places,factor,unit) }}</div>
+          <div class="text-xs flex items-center gap-1 opacity-75"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:16px;color:{{ colour }};flex-shrink:0"></ha-icon>{{ label }}</div>
+          <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ colour }}">{{ number(value) }}</div>
         </div>
       {%- endmacro %}
-      {% macro row(label,e,places=1,factor=1,unit=none) -%}
-        <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ val(e,places,factor,unit) }}</span></div>
+      {% macro row(label,value) -%}
+        <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ number(value) }}</span></div>
       {%- endmacro %}
-      {% macro clock(e,fmt='%H:%M') -%}
-        {% set d=as_datetime(states(e),none) if has_value(e) else none %}{{ as_local(d).strftime(fmt) if d is not none else '—' }}
-      {%- endmacro %}
-      {% macro dt(v,fmt='%H:%M') -%}
-        {% set d=as_datetime(v,none) %}{% if d is not none %}{{ (as_local(d) if d.tzinfo is not none else d).strftime(fmt) }}{% endif %}
-      {%- endmacro %}
-      {% macro num(v,p=0,suffix='') -%}
-        {% set n=v|float(none) %}{{ (('%.'~p~'f')|format(n))~suffix if n is not none else '—' }}
-      {%- endmacro %}
-      {% macro heading(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
-
-      {% macro chip(text,color) -%}<span class="rounded-md px-2 py-0.5 text-xs font-medium" style="background:rgba(128,128,128,.09);color:{{ color }}">{{ text|e }}</span>{%- endmacro %}
+      {% macro title(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
       {% macro link(label,path) -%}<a href="{{ path }}" style="color:#60a5fa;font-size:12px;text-decoration:none">{{ label }} ↗</a>{%- endmacro %}
-      {% macro list_strings(e,key,limit=12) -%}
-        {% set items=state_attr(e,key) %}
-        {% if not has_value(e) %}<div class="text-xs opacity-75">Source unavailable</div>
-        {% elif items is sequence and items is not string and items is not mapping %}
-          {% for item in items[:limit] %}
-            <div class="text-xs py-1.5 break-words" style="border-bottom:1px solid rgba(128,128,128,.11)">{{ item|string|e }}</div>
-          {% else %}<div class="text-xs opacity-70">No details reported</div>{% endfor %}
-          {% if items|count>limit %}<div class="text-xs opacity-65 mt-1">Showing {{ limit }} of {{ items|count }}</div>{% endif %}
-        {% else %}<div class="text-xs opacity-75">Details unavailable</div>{% endif %}
-      {%- endmacro %}
+      {% macro notice(label) -%}<div class="rounded-lg p-2 text-xs" style="background:rgba(251,191,36,.08);color:#fbbf24">{{ label|e }}</div>{%- endmacro %}
       <div class="p-2">
-      <div class="grid grid-cols-2 gap-2 mt-2">
-      {{ tile("Entities","sensor.entities","mdi:shape-outline","#60a5fa",0,1,none) }}
-      {{ tile("Sensors","sensor.sensors","mdi:eye-outline","#2dd4bf",0,1,none) }}
-      {{ tile("Devices","sensor.devices","mdi:devices","#a78bfa",0,1,none) }}
-      {{ tile("Integrations","sensor.integrations","mdi:puzzle","#60a5fa",0,1,none) }}
-      {{ tile("Custom integrations","sensor.custom_integrations","mdi:puzzle-outline","#fbbf24",0,1,none) }}
-      {{ tile("Automations","sensor.automations","mdi:robot-outline","#4ade80",0,1,none) }}
-      </div>
-      {% set all=states('sensor.entities')|int(none) %}
-      {% set sensors=states('sensor.sensors')|int(none) %}
-      {% if all is not none and all>0 and sensors is not none %}
-      <div class="text-xs opacity-75 mt-2">Sensors represent {{ (100*sensors/all)|round(1) }}% of reported entities</div>
-      <div style="height:5px;background:rgba(128,128,128,.12);border-radius:4px;overflow:hidden" class="mt-1"><div style="height:100%;width:{{ [100,100*sensors/all]|min }}%;background:#2dd4bf"></div></div>{% endif %}
-      {{ heading("Configuration size") }}{{ row("YAML files","sensor.count_yaml_files",0,1,none) }}
-      {{ row("YAML lines","sensor.count_yaml_lines",0,1,none) }}
-      {{ row("Areas","sensor.areas",0,1,none) }}
-      {{ row("Scripts","sensor.scripts",0,1,none) }}
-      {{ row("Labels","sensor.ha_labels_usage",0,1,none) }}
+        {% if valid %}
+          {% set enabled=state_attr(reg,'enabled_entities')|int(none) %}
+          {% set disabled=state_attr(reg,'disabled_entities')|int(none) %}
+          {% set hidden=state_attr(reg,'hidden_entities')|int(none) %}
+          {% set domains=state_attr(reg,'domain_counts') %}
+          {% set devices=state_attr(reg,'total_devices')|int(none) %}
+          {% set areas=state_attr(reg,'total_areas')|int(none) %}
+          {% set labels=state_attr(reg,'total_labels')|int(none) %}
+          {% set device_ok=state_attr(reg,'device_registry_ok') %}
+          {% set area_ok=state_attr(reg,'area_registry_ok') %}
+          {% set label_ok=state_attr(reg,'label_registry_ok') %}
+          <div class="rounded-lg p-3" style="background:rgba(96,165,250,.085)">
+            <div class="flex justify-between items-baseline gap-2">
+              <div><div class="text-xs opacity-75">Registered entities</div><div class="text-3xl font-bold" style="color:#60a5fa">{{ number(total) }}</div></div>
+              <div class="text-right"><div class="text-xs opacity-75">Disabled</div><div class="text-lg font-semibold">{{ ((100*disabled/total)|round(1))~'%' if total>0 and disabled is not none and 0<=disabled<=total else '—' }}</div></div>
+            </div>
+            {% if total>0 and enabled is not none and disabled is not none and enabled>=0 and disabled>=0 and enabled+disabled==total %}
+              <div class="flex rounded overflow-hidden mt-3" style="height:7px;background:rgba(128,128,128,.12)">
+                <div style="width:{{ 100*enabled/total }}%;background:#2dd4bf"></div>
+                <div style="width:{{ 100*disabled/total }}%;background:#fbbf24"></div>
+              </div>
+            {% elif enabled is not none and disabled is not none and enabled+disabled!=total %}
+              <div class="mt-2">{{ notice('Enabled and disabled totals do not reconcile.') }}</div>
+            {% endif %}
+            <div class="flex justify-between text-xs mt-2"><span style="color:#2dd4bf">{{ number(enabled) }} enabled</span><span style="color:#fbbf24">{{ number(disabled) }} disabled</span></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2 mt-2">
+            {{ tile('Registered sensors',domains.get('sensor',0) if domains is mapping else none,'mdi:eye-outline','#2dd4bf') }}
+            {{ tile('Registered devices',devices if device_ok is sameas true or (device_ok is not sameas false and devices is not none and devices>0) else none,'mdi:devices','#a78bfa') }}
+            {{ tile('Entity platforms',state_attr(reg,'total_integrations'),'mdi:puzzle') }}
+            {{ tile('Hidden entities',hidden,'mdi:eye-off-outline','#a78bfa') }}
+          </div>
+          {{ title('Organisation') }}
+          {{ row('Areas',areas if area_ok is sameas true or (area_ok is not sameas false and areas is not none and areas>0) else none) }}
+          {{ row('Labels',labels if label_ok is sameas true or (label_ok is not sameas false and labels is not none and labels>0) else none) }}
+          {{ row('Directly labelled entities',state_attr(reg,'labelled_entities')) }}
+          {{ row('Entities without device',state_attr(reg,'entities_without_device')) }}
+          {% if state_attr(reg,'entities_without_effective_area') is not none %}
+            {{ row('No assigned or inherited area',state_attr(reg,'entities_without_effective_area')) }}
+          {% else %}
+            {{ row('No direct entity area',state_attr(reg,'entities_without_area')) }}
+          {% endif %}
+          <div class="text-xs opacity-65 mt-1">Hidden entities may also be disabled. Helpers and virtual entities may legitimately have no device or area.</div>
+        {% else %}
+          {{ notice('Registry data unavailable. Existing instance counters are shown below.') }}
+          {% if error %}<div class="text-xs mt-1 break-words">{{ error|string|truncate(180,true)|e }}</div>{% endif %}
+        {% endif %}
+        {{ title('Existing instance counters') }}
+        <div class="grid grid-cols-2 gap-2">
+          {{ tile('Reported entities',states('sensor.entities'),'mdi:shape-outline') }}
+          {{ tile('Reported sensors',states('sensor.sensors'),'mdi:eye-outline','#2dd4bf') }}
+          {{ tile('Integrations',states('sensor.integrations'),'mdi:puzzle') }}
+          {{ tile('Custom integrations',states('sensor.custom_integrations'),'mdi:puzzle-outline','#a78bfa') }}
+        </div>
+        {{ title('Configuration size') }}
+        {{ row('Automations',states('sensor.automations')) }}
+        {{ row('Scripts',states('sensor.scripts')) }}
+        {{ row('YAML files',states('sensor.count_yaml_files')) }}
+        {{ row('YAML lines',states('sensor.count_yaml_lines')) }}
+        <div class="text-xs opacity-65 mt-2">Registry includes disabled registrations; existing counters can have a different scope. Sorted platform counts are not the number of loaded config entries.</div>
+        <div class="flex justify-between mt-2">{{ link('Entities','/config/entities') }}{{ link('Devices','/config/devices') }}</div>
       </div>

@@ -1,9 +1,9 @@
 ---
 resource: https://corquaid.github.io/international-space-station-APIs/JSON/people-in-space.json
-scan_interval: 300
+scan_interval: 3600
 sensor:
-  name: iss_dockedspacecraft
-  unique_id: iss_dockedspacecraft
+  name: iss_people_in_space
+  unique_id: iss_people_in_space
   value_template: "{{ value_json.number }}"
   icon: mdi:space-station
   state_class: measurement
@@ -13,5 +13,6 @@ sensor:
     - expedition_url
     - expedition_image
     - expedition_start_date
+    - expedition_end_date
     - expeditionn_end_date
     - people

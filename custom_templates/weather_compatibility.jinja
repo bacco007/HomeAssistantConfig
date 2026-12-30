@@ -1,0 +1,31 @@
+{# Compatibility entities read the central forecast cache, not the weather API. #}
+{% macro daily_rows(rows, today, count, returns) %}
+  {%- set ns=namespace(result={}) %}
+  {%- if rows is iterable and rows is not mapping and rows is not string %}
+    {%- for row in rows if row is mapping %}
+      {%- set stamp=as_datetime(row.get('datetime'),none) %}
+      {%- if stamp is not none %}
+        {%- set date = stamp.date() if row.datetime is string and row.datetime|length==10 else as_local(stamp).date() %}
+        {%- set offset=(date-today).days %}
+        {%- if 0<=offset<count and (offset|string) not in ns.result %}
+          {%- set ns.result=dict(ns.result, **{(offset|string):row}) %}
+        {%- endif %}
+      {%- endif %}
+    {%- endfor %}
+  {%- endif %}
+  {%- do returns(ns.result) %}
+{% endmacro %}
+
+{% macro hourly_values(rows, field, current, count, lookback, returns) %}
+  {%- set ns=namespace(items=[]) %}
+  {%- if rows is iterable and rows is not mapping and rows is not string %}
+    {%- for row in rows if row is mapping %}
+      {%- set stamp=as_timestamp(row.get('datetime'),none) %}
+      {%- if stamp is not none and stamp>=current-lookback %}
+        {%- set ns.items=ns.items+[{'stamp':stamp,'value':row.get(field)|float(none)}] %}
+      {%- endif %}
+    {%- endfor %}
+  {%- endif %}
+  {%- set values=(ns.items|sort(attribute='stamp')|unique(attribute='stamp')|list)[:count] | map(attribute='value') | list %}
+  {%- do returns(values if values|count==count and none not in values else []) %}
+{% endmacro %}

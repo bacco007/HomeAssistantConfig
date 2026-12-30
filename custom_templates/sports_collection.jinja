@@ -1,0 +1,106 @@
+{# Shared collector helpers. No global states iteration and no per-minute templates. #}
+{% macro event_timestamp(value, returns) %}
+  {%- set stamp = as_timestamp(value, none) %}
+  {%- if value is string and value | length == 10 %}
+    {%- set day = as_datetime(value, none) %}
+    {%- if day is not none %}
+      {%- set stamp = as_timestamp(today_at('00:00') + timedelta(days=(day.date() - now().date()).days), none) %}
+    {%- endif %}
+  {%- endif %}
+  {%- do returns(stamp) %}
+{% endmacro %}
+
+{% macro normalise(agenda, requested, current, horizon, limit, returns) %}
+  {%- set timestamp = event_timestamp | as_function %}
+  {%- set ns = namespace(result={}) %}
+  {%- for calendar in requested %}
+    {%- set data = agenda.get(calendar) if agenda is mapping else none %}
+    {%- set raw = data.get('events') if data is mapping else none %}
+    {%- set rows = namespace(items=[]) %}
+    {%- if raw is iterable and raw is not mapping and raw is not string %}
+      {%- for event in raw if event is mapping %}
+        {%- set start = timestamp(event.get('start')) %}
+        {%- set end = timestamp(event.get('end')) %}
+        {%- if start is not none and end is not none and end > current and start < horizon %}
+          {%- set row = dict(event, summary=(event.get('summary') or 'Untitled event') | string,
+                              location=(event.get('location') or 'No Location') | string) %}
+          {%- set rows.items = rows.items + [{'sort': start, 'row': row, 'end': end}] %}
+        {%- endif %}
+      {%- endfor %}
+      {%- set ordered = rows.items | sort(attribute='sort') | list %}
+      {%- set last = ordered | sort(attribute='end') | last | default(none) %}
+      {%- set result = {'ok': true, 'count': ordered | count,
+          'last': last.row.end if last is not none else none,
+          'events': (ordered[:limit] if limit > 0 else ordered) | map(attribute='row') | list} %}
+    {%- else %}
+      {%- set result = {'ok': false, 'count': 0, 'last': none, 'events': []} %}
+    {%- endif %}
+    {%- set ns.result = dict(ns.result, **{calendar: result}) %}
+  {%- endfor %}
+  {%- do returns(ns.result) %}
+{% endmacro %}
+
+{% macro title_text(value, options={}) %}
+  {%- set value = value | string %}
+  {%- if 'remove' in options %}{% set value = value | replace(options.remove, '') %}{% endif %}
+  {%- if 'part' in options %}
+    {%- set value = value.split(' - ')[options.part] | default(value) %}
+  {%- endif %}
+  {%- if options.get('strip_symbols', false) %}
+    {%- set value = value | regex_replace(find="[^-\\w\\d\\s!?,.:;']", replace='', ignorecase=False) %}
+  {%- endif %}
+  {{- value | trim or 'Untitled event' -}}
+{% endmacro %}
+
+{% macro event_time(event, current) %}
+  {%- from 'easy_time.jinja' import easy_relative_time %}
+  {%- set timestamp = event_timestamp | as_function %}
+  {%- set start = timestamp(event.start) %}
+  {%- set days = (start - current) / 86400 %}
+  {%- if start <= current %}
+    In progress ({{ start | timestamp_custom('%a %H:%M') }})
+  {%- elif event.start is string and event.start | length == 10 %}
+    {{ start | timestamp_custom('%a %d/%m') }} · All day
+  {%- else %}
+    {{ easy_relative_time(start, 'day, hour, minute') }} ({{ start | timestamp_custom('%a %H:%M' if days < 6 else '%d/%m %H:%M') }})
+  {%- endif %}
+{% endmacro %}
+
+{% macro fixture_summary(rows, current, options, returns) %}
+  {%- set timestamp = event_timestamp | as_function %}
+  {%- set formatted = namespace(result={}) %}
+  {%- for index, key in [(0,'nextevent'),(1,'afterevent')] %}
+    {%- if rows | count > index %}
+      {%- set event = rows[index] %}
+      {%- set desc = title_text(event.summary, options.get('description' if index == 0 else 'after_description', {})) | trim %}
+      {%- set attrs = {key ~ '_timeto': ((timestamp(event.start)-current) / 86400) | round(0),
+                       key ~ '_desc': desc, key ~ '_locn': event.location,
+                       key ~ '_time': event_time(event,current) | trim} %}
+    {%- else %}
+      {%- set attrs = {key ~ '_timeto': -999, key ~ '_desc': 'No Event Scheduled',
+                       key ~ '_locn': 'No Event Scheduled', key ~ '_time': 'No Event Scheduled'} %}
+    {%- endif %}
+    {%- set formatted.result = dict(formatted.result, **attrs) %}
+  {%- endfor %}
+  {%- set label = 'Nothing Scheduled' %}
+  {%- if rows %}
+    {%- set event = rows[0] %}
+    {%- set location = event.location.split(', ')[0] if options.get('short_location') else event.location %}
+    {%- set label = title_text(event.summary, options.get('state_title',{})) ~ ' @ ' ~ location ~ ' - ' ~ event_time(event,current) | trim %}
+  {%- endif %}
+  {%- do returns(dict(formatted.result, state=label[:250])) %}
+{% endmacro %}
+
+{% macro safe_entries(source, path, returns) %}
+  {%- set ns = namespace(value=source) %}
+  {%- for key in path %}
+    {%- if key is string and ns.value is mapping %}
+      {%- set ns.value = ns.value.get(key) %}
+    {%- elif key is number and ns.value is sequence and ns.value is not string and ns.value is not mapping and ns.value | length > key %}
+      {%- set ns.value = ns.value[key] %}
+    {%- else %}
+      {%- set ns.value = none %}
+    {%- endif %}
+  {%- endfor %}
+  {%- do returns(ns.value if ns.value is sequence and ns.value is not string and ns.value is not mapping else none) %}
+{% endmacro %}

@@ -1,7 +1,7 @@
 ---
 resource: https://site.web.api.espn.com/apis/v2/sports/racing/f1/standings?region=us&lang=en&contentorigin=espn&seasontype=2&group=1&sort=points:desc
 sensor:
-  name: scoreboard_f1_driver
+  name: scoreboard_f1_constructor
   value_template: "{{ now() }}"
   json_attributes_path: "$.[0]['standings']"
   json_attributes:

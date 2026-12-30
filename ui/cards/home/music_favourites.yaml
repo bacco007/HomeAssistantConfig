@@ -47,7 +47,7 @@ title-card:
       </div>
 
       <div class="text-xs opacity-50">
-        31 favourites
+        30 favourites
       </div>
 
     </div>
@@ -95,7 +95,7 @@ cards:
       action: perform-action
       perform_action: script.sonos_play_favourite
       data:
-        favourite: '92.9'
+        favourite: 92.9 Tamworth
     hold_action:
       action: none
     double_tap_action:
@@ -128,7 +128,7 @@ cards:
             max-width: 100%;
             overflow: hidden;
           }
-    content: '92.9'
+    picture: /local/radioicons/92_9_Tamworth.png
   - type: template
     tap_action:
       action: perform-action
@@ -224,7 +224,7 @@ cards:
     double_tap_action:
       action: none
     card_mod: *id001
-    content: Double J Sydney
+    picture: /local/radioicons/double_j_sydney.png
   - type: template
     tap_action:
       action: perform-action
@@ -296,7 +296,7 @@ cards:
     double_tap_action:
       action: none
     card_mod: *id001
-    content: Hauraki
+    picture: /local/radioicons/radio_hauraki.png
   - type: template
     tap_action:
       action: perform-action
@@ -356,7 +356,7 @@ cards:
     double_tap_action:
       action: none
     card_mod: *id001
-    content: Radio X Classic Rock
+    picture: /local/radioicons/radio_x_classic_rock.png
   - type: template
     tap_action:
       action: perform-action
@@ -368,7 +368,7 @@ cards:
     double_tap_action:
       action: none
     card_mod: *id001
-    content: Sky Sports Radio
+    picture: /local/radioicons/sky_sports_radio.png
   - type: template
     tap_action:
       action: perform-action
@@ -381,18 +381,6 @@ cards:
       action: none
     card_mod: *id001
     picture: /local/radioicons/tamworth_s_88_9fm.png
-  - type: template
-    tap_action:
-      action: perform-action
-      perform_action: script.sonos_play_favourite
-      data:
-        favourite: Test
-    hold_action:
-      action: none
-    double_tap_action:
-      action: none
-    card_mod: *id001
-    picture: /local/radioicons/playlists.png
   - type: template
     tap_action:
       action: perform-action

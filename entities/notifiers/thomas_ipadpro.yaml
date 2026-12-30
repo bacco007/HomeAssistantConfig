@@ -1,6 +1,6 @@
 ---
 # https://www.home-assistant.io/integrations/notify.group/
 platform: group
-name: thomas_iphone
+name: thomas_ipadpro
 services:
   - service: mobile_app_tbipadprom4

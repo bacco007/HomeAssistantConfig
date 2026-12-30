@@ -80,8 +80,45 @@ cards:
       <div class="text-xs opacity-65 mt-2">The two monitors can use different filters and update times. A none state can be legitimate; do not add these totals.</div>
       <details class="mt-2"><summary class="text-sm font-medium py-1">Unavailable entity sample</summary>{{ list_strings('sensor.unavailable_entities','entity_id',12) }}</details>
       <details class="mt-2"><summary class="text-sm font-medium py-1">Unknown entity sample</summary>{{ list_strings(e,'unknown',12) }}</details>
+      {{ heading('Registry state coverage') }}
+      {% set reg='sensor.home_assistant_entity_registry' %}
+      {% set ok=has_value(reg) and not state_attr(reg,'error') and state_attr(reg,'registry_ok') is not sameas false %}
+      {% set live=state_attr(reg,'live_states_ok') %}
+      {% if ok and live is sameas true %}
+        {% set bad=state_attr(reg,'unavailable_counts') %}
+        {% set unknown=state_attr(reg,'unknown_counts') %}
+        <div class="grid grid-cols-2 gap-2">
+          {% for name,key,colour in [('Unavailable','unavailable_entities','#f87171'),('Unknown','unknown_entities','#fbbf24'),('No live state','enabled_entities_without_state','#94a3b8'),('Live, not registered','live_unregistered_entities','#94a3b8')] %}
+            <div class="rounded-lg p-2" style="background:rgba(128,128,128,.075)"><div class="text-xs opacity-75">{{ name }}</div><div class="text-lg font-semibold" style="color:{{ colour }}">{{ num(state_attr(reg,key)) }}</div></div>
+          {% endfor %}
+        </div>
+        {% if bad is mapping and unknown is mapping %}
+          {% set ns=namespace(rows=[]) %}
+          {% for name in (bad.keys()|list + unknown.keys()|list)|unique|list %}
+            {% set u=bad.get(name,0)|int(0) %}{% set k=unknown.get(name,0)|int(0) %}
+            {% if u>0 or k>0 %}{% set ns.rows=ns.rows+[{'name':name,'u':u,'k':k,'n':u+k}] %}{% endif %}
+          {% endfor %}
+          {% if ns.rows %}
+            {{ heading('Most state issues by platform') }}
+            <table class="w-full text-xs"><thead class="opacity-65"><tr><th class="text-left">Platform</th><th class="text-right">Unavailable</th><th class="text-right">Unknown</th></tr></thead><tbody>
+            {% for r in (ns.rows|sort(attribute='n',reverse=true))[:8] %}
+              <tr style="border-bottom:1px solid rgba(128,128,128,.1)"><td class="py-1.5">{{ r.name|replace('_',' ')|title|e }}</td><td class="text-right" style="color:#f87171">{{ r.u }}</td><td class="text-right" style="color:#fbbf24">{{ r.k }}</td></tr>
+            {% endfor %}
+            </tbody></table>
+            {% if ns.rows|count>8 %}<div class="text-xs opacity-65">Top 8 of {{ ns.rows|count }} affected platforms.</div>{% endif %}
+          {% else %}<div class="text-xs opacity-75 mt-2">No unavailable or unknown registered enabled entities reported.</div>{% endif %}
+        {% endif %}
+        <div class="text-xs opacity-65 mt-2">Enabled registry entries only. Missing live state and unregistered live entities are separate categories, not necessarily faults.</div>
+      {% else %}
+        <div class="rounded-lg p-2 text-xs" style="background:rgba(251,191,36,.08);color:#fbbf24">
+          {% if not ok %}Registry snapshot unavailable.
+          {% elif live is sameas false %}Registry live-state snapshot unavailable or disabled.
+          {% else %}Registry collector does not verify live-state fetch success; raw zero counts are not used.{% endif %}
+          {% set detail=state_attr(reg,'live_state_error') %}{% if detail %}<div class="mt-1 break-words">{{ detail|string|truncate(180,true)|e }}</div>{% endif %}
+        </div>
+      {% endif %}
       {{ heading('Watchman') }}
       {{ row("Missing entities","sensor.watchman_missing_entities",0,1,none) }}
-      {{ row("Missing services","sensor.watchman_missing_services",0,1,none) }}<div class="text-xs opacity-65 mt-2">Watchman currently reports unknown in the audit. No missing-data assumption is made.</div>
+      {{ row("Missing services","sensor.watchman_missing_services",0,1,none) }}
       <div class="mt-2">{{ link('Entity registry','/config/entities') }}</div>
       </div>
