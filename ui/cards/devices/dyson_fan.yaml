@@ -29,7 +29,8 @@ cards:
       action: more-info
     features:
       - type: fan-speed
-  - type: custom:tailwindcss-template-card
+  - type: custom:tailwind-template-card
+    parse_jinja: true
     ignore_line_breaks: true
     card_mod:
       style: |-

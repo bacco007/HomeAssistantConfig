@@ -10,7 +10,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple
 
 from unifi_official_api import UniFiAuthenticationError, UniFiResponseError
-from unifi_official_api.network.models import device_id_is_mac
+from unifi_official_api.network.models import device_id_is_mac, parse_port_metrics
 
 from custom_components.unifi_insights.const import (
     SCAN_INTERVAL_DEVICE,
@@ -432,7 +432,10 @@ async def async_process_device(
     Process a single device and its stats.
 
     If ``clients_by_uplink`` is provided, clients for this device are looked up
-    directly; otherwise falls back to scanning the ``clients`` list.
+    directly; otherwise falls back to scanning the ``clients`` list. Port
+    metrics are parsed from ``legacy_device`` when it is a non-empty dict; a
+    per-device ``get_port_metrics()`` request is made only when that record is
+    missing or empty.
     """
     device_id: str = device_dict.get("id", "")
     device_name = device_dict.get("name", device_id)
@@ -470,6 +473,8 @@ async def async_process_device(
 
         async def _fetch_port_metrics(target_site: str, target_mac: str) -> Any | None:
             try:
+                if isinstance(legacy_device, dict) and legacy_device:
+                    return parse_port_metrics(legacy_device)
                 async with semaphore or nullcontext():
                     return await network_client.devices.get_port_metrics(
                         target_site, target_mac
@@ -481,8 +486,11 @@ async def async_process_device(
                 )
                 return None
 
-        # Run v1 statistics and legacy port metrics concurrently under the
-        # shared leaf-read semaphore; MAC-keyed devices have no v1 UUID.
+        # Run v1 statistics and legacy port metrics concurrently; MAC-keyed
+        # devices have no v1 UUID. Port metrics come from the site's
+        # /stat/device record when present and only fall back to a per-device
+        # request under the shared leaf-read semaphore when it is missing or
+        # empty.
         fetch_v1 = not device_id_is_mac(device_dict)
         coros: list[Coroutine[Any, Any, Any]] = []
         if fetch_v1:

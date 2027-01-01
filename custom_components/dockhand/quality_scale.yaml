@@ -253,7 +253,7 @@ rules:
   test-coverage:
     status: done
     comment: >
-      Pytest suite (pytest-homeassistant-custom-component) covering the API
+      Pytest suite (pytest-homeassistant) covering the API
       client, config and options flows, coordinators, every platform and
       entity class, device registration and cleanup, manual device removal,
       registry and config-entry migrations (including downgrades), system

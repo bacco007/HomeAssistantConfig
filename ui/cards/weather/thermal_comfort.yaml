@@ -10,8 +10,110 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.brisbane_st_wind_chill
+      - sensor.st_00056115_dew_point
+      - sensor.st_00056115_feels_like
+      - sensor.st_00056115_wet_bulb_temperature
+      - sensor.weather_dewpoint_level
+      - sensor.weather_temperature_level
+      - sensor.weatherflow_forecast_absolute_humidity
+      - sensor.weatherflow_forecast_delta_t
+      - sensor.weatherflow_forecast_heat_index
+      - sensor.weatherflow_forecast_wet_bulb_globe_temperature
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-reading]'
+        type: text
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+
+          const d=this.dataset, id=d.reading, n=num(id);
+          if (!available(id)) return '—';
+          if (d.kind==='state') return raw(id).replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
+          if(n===null || (d.nonnegative==='true' && n<0)) return '—';
+          const value=n*Number(d.factor||1);
+          if(!Number.isFinite(value))return '—';
+          const u=d.unit ?? attributesFor(id).unit_of_measurement ?? '';
+          return (d.signed==='true' && value>0?'+':'')+value.toFixed(Number(d.decimals||'1'))+(u?' '+u:'');
+    content: |-
+      <div class="@container p-2 min-w-0 space-y-2">
+      <div class="grid grid-cols-2 @lg:grid-cols-3 gap-2">
+      <button type="button" data-entity="sensor.st_00056115_feels_like" aria-label="Feels like details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs flex items-center gap-1 opacity-75">
+      <ha-icon icon="mdi:thermometer" style="--mdc-icon-size:17px;color:#f87171;flex-shrink:0"></ha-icon>Feels like</div>
+      <div class="text-lg mt-1 leading-tight">
+      <span class="font-semibold tabular-nums" style="color:#f87171;overflow-wrap:anywhere" data-reading="sensor.st_00056115_feels_like" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.weatherflow_forecast_heat_index" aria-label="Heat index details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs flex items-center gap-1 opacity-75">
+      <ha-icon icon="mdi:thermometer-alert" style="--mdc-icon-size:17px;color:#fbbf24;flex-shrink:0"></ha-icon>Heat index</div>
+      <div class="text-lg mt-1 leading-tight">
+      <span class="font-semibold tabular-nums" style="color:#fbbf24;overflow-wrap:anywhere" data-reading="sensor.weatherflow_forecast_heat_index" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.st_00056115_wet_bulb_temperature" aria-label="Wet bulb details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs flex items-center gap-1 opacity-75">
+      <ha-icon icon="mdi:water-thermometer" style="--mdc-icon-size:17px;color:#2dd4bf;flex-shrink:0"></ha-icon>Wet bulb</div>
+      <div class="text-lg mt-1 leading-tight">
+      <span class="font-semibold tabular-nums" style="color:#2dd4bf;overflow-wrap:anywhere" data-reading="sensor.st_00056115_wet_bulb_temperature" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.weatherflow_forecast_wet_bulb_globe_temperature" aria-label="WBGT estimate details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs flex items-center gap-1 opacity-75">
+      <ha-icon icon="mdi:weather-sunny-alert" style="--mdc-icon-size:17px;color:#fbbf24;flex-shrink:0"></ha-icon>WBGT estimate</div>
+      <div class="text-lg mt-1 leading-tight">
+      <span class="font-semibold tabular-nums" style="color:#fbbf24;overflow-wrap:anywhere" data-reading="sensor.weatherflow_forecast_wet_bulb_globe_temperature" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.st_00056115_dew_point" aria-label="Dew point details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs flex items-center gap-1 opacity-75">
+      <ha-icon icon="mdi:water-percent" style="--mdc-icon-size:17px;color:#60a5fa;flex-shrink:0"></ha-icon>Dew point</div>
+      <div class="text-lg mt-1 leading-tight">
+      <span class="font-semibold tabular-nums" style="color:#60a5fa;overflow-wrap:anywhere" data-reading="sensor.st_00056115_dew_point" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.weatherflow_forecast_absolute_humidity" aria-label="Absolute humidity details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs flex items-center gap-1 opacity-75">
+      <ha-icon icon="mdi:water" style="--mdc-icon-size:17px;color:#2dd4bf;flex-shrink:0"></ha-icon>Absolute humidity</div>
+      <div class="text-lg mt-1 leading-tight">
+      <span class="font-semibold tabular-nums" style="color:#2dd4bf;overflow-wrap:anywhere" data-reading="sensor.weatherflow_forecast_absolute_humidity" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span></div>
+      </button>
+      </div>
+      <button type="button" data-entity="sensor.weather_dewpoint_level" aria-label="Dew point perception details" class="w-full flex flex-wrap justify-between items-baseline gap-2 text-left py-1.5 focus-visible:outline cursor-pointer" style="border:0;background:none;border-top:1px solid rgba(128,128,128,.12);color:inherit">
+      <span class="text-sm opacity-75">Dew point perception</span>
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.weather_dewpoint_level" data-decimals="1" data-factor="1" data-kind="state" data-nonnegative="false" data-signed="false">—</span>
+      </button>
+      <button type="button" data-entity="sensor.weather_temperature_level" aria-label="Temperature level details" class="w-full flex flex-wrap justify-between items-baseline gap-2 text-left py-1.5 focus-visible:outline cursor-pointer" style="border:0;background:none;border-top:1px solid rgba(128,128,128,.12);color:inherit">
+      <span class="text-sm opacity-75">Temperature level</span>
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.weather_temperature_level" data-decimals="1" data-factor="1" data-kind="state" data-nonnegative="false" data-signed="false">—</span>
+      </button>
+      <button type="button" data-entity="sensor.weatherflow_forecast_delta_t" aria-label="Delta T details" class="w-full flex flex-wrap justify-between items-baseline gap-2 text-left py-1.5 focus-visible:outline cursor-pointer" style="border:0;background:none;border-top:1px solid rgba(128,128,128,.12);color:inherit">
+      <span class="text-sm opacity-75">Delta T</span>
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.weatherflow_forecast_delta_t" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span>
+      </button>
+      <button type="button" data-entity="sensor.brisbane_st_wind_chill" aria-label="Wind chill details" class="w-full flex flex-wrap justify-between items-baseline gap-2 text-left py-1.5 focus-visible:outline cursor-pointer" style="border:0;background:none;border-top:1px solid rgba(128,128,128,.12);color:inherit">
+      <span class="text-sm opacity-75">Wind chill</span>
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.brisbane_st_wind_chill" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span>
+      </button>
+      <div class="text-xs opacity-65 mt-2">Measured and derived comfort metrics; not health or exposure advice.</div>
+      </div>
     card_mod:
       style: |-
         ha-card {
@@ -19,46 +121,3 @@ cards:
           border: none !important;
           min-width: 0;
         }
-    content: |-
-      {% macro val(e, places=1, factor=1, unit=none) -%}
-        {% set n=states(e)|float(none) %}
-        {% set u=state_attr(e,'unit_of_measurement') if unit is none else unit %}
-        {% if n is not none %}{{ ('%.'~places~'f')|format(n*factor) }}{% if u %}<span class="text-xs font-normal opacity-75"> {{ u|e }}</span>{% endif %}
-        {% elif has_value(e) %}{{ states(e)|replace('_',' ')|e }}
-        {% else %}—{% endif %}
-      {%- endmacro %}
-      {% macro tile(label,e,icon,color='#60a5fa',places=1,factor=1,unit=none) -%}
-        <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.075)">
-          <div class="text-xs flex items-center gap-1" style="color:var(--secondary-text-color)"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:17px;color:{{ color }};flex-shrink:0"></ha-icon>{{ label }}</div>
-          <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ color }};overflow-wrap:anywhere">{{ val(e,places,factor,unit) }}</div>
-        </div>
-      {%- endmacro %}
-      {% macro row(label,e,places=1,factor=1,unit=none) -%}
-        <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ val(e,places,factor,unit) }}</span></div>
-      {%- endmacro %}
-      {% macro clock(e,fmt='%H:%M') -%}
-        {% set d=as_datetime(states(e),none) if has_value(e) else none %}{{ as_local(d).strftime(fmt) if d is not none else '—' }}
-      {%- endmacro %}
-      {% macro dt(v,fmt='%H:%M') -%}
-        {% set d=as_datetime(v,none) %}{% if d is not none %}{{ (as_local(d) if d.tzinfo is not none else d).strftime(fmt) }}{% endif %}
-      {%- endmacro %}
-      {% macro num(v,p=0,suffix='') -%}
-        {% set n=v|float(none) %}{{ (('%.'~p~'f')|format(n))~suffix if n is not none else '—' }}
-      {%- endmacro %}
-      {% macro heading(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
-      {% macro weather_icon(c) -%}
-        {{ {'sunny':'mdi:weather-sunny','clear-night':'mdi:weather-night','partlycloudy':'mdi:weather-partly-cloudy','cloudy':'mdi:weather-cloudy','rainy':'mdi:weather-rainy','pouring':'mdi:weather-pouring','lightning-rainy':'mdi:weather-lightning-rainy','lightning':'mdi:weather-lightning','fog':'mdi:weather-fog','windy':'mdi:weather-windy','hail':'mdi:weather-hail','snowy':'mdi:weather-snowy'}.get(c,'mdi:weather-cloudy') }}
-      {%- endmacro %}
-      <div class="p-2">
-      <div class="grid grid-cols-2 gap-2 mt-2">
-      {{ tile("Feels like","sensor.st_00056115_feels_like","mdi:thermometer","#f87171",1,1,none) }}
-      {{ tile("Heat index","sensor.weatherflow_forecast_heat_index","mdi:thermometer-alert","#fbbf24",1,1,none) }}
-      {{ tile("Wet bulb","sensor.st_00056115_wet_bulb_temperature","mdi:water-thermometer","#2dd4bf",1,1,none) }}
-      {{ tile("WBGT","sensor.weatherflow_forecast_wet_bulb_globe_temperature","mdi:weather-sunny-alert","#fbbf24",1,1,none) }}
-      {{ tile("Dew point","sensor.st_00056115_dew_point","mdi:water-percent","#60a5fa",1,1,none) }}
-      {{ tile("Absolute humidity","sensor.weatherflow_forecast_absolute_humidity","mdi:water","#2dd4bf",1,1,none) }}
-      </div>{{ row("Dew point perception","sensor.weather_dewpoint_level",1,1,none) }}
-      {{ row("Temperature level","sensor.weather_temperature_level",1,1,none) }}
-      {{ row("Delta T","sensor.weatherflow_forecast_delta_t",1,1,none) }}
-      {{ row("Wind chill","sensor.brisbane_st_wind_chill",1,1,none) }}<div class="text-xs opacity-65 mt-2">Measured and derived comfort metrics, not health or exposure advice.</div>
-      </div>

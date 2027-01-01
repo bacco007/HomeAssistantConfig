@@ -18,7 +18,6 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import DockhandConfigEntry, tags
 from .const import (
-    CONF_API_URL,
     CONF_ENABLE_IMAGES,
     CONF_ENABLE_NETWORKS,
     CONF_ENABLE_RESOURCE_STATS,
@@ -115,7 +114,7 @@ async def async_setup_entry(
     update_coordinator: DockhandUpdateCoordinator | None = (
         entry.runtime_data.update_coordinator
     )
-    base_url: str = entry.data.get(CONF_API_URL, "")
+    base_url = entry.runtime_data.link_url
 
     def _opt(key: str, default: Any) -> Any:
         return entry.options.get(key, default)
@@ -1487,10 +1486,11 @@ class DockhandContainerVulnerabilitySensor(BaseFastContainerSensor):
         )
 
     @callback
+    @override
     def async_entity_id_changed(self, old_entity_id: str) -> None:
         # Nothing is keyed on entity_id: rename in place (HA 2026.11+), as
         # event.py explains.
-        super().async_entity_id_changed(old_entity_id)  # type: ignore[misc, unused-ignore]
+        super().async_entity_id_changed(old_entity_id)
 
     def _slow_env(self) -> dict:
         return _coordinator_env(self._slow_coordinator.data, self._env_id)

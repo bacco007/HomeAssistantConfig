@@ -1,0 +1,26 @@
+generate_review:
+  fields:
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: health_coach
+    kind:
+      required: false
+      default: sleep
+      selector:
+        select:
+          translation_key: review_kind
+          options:
+            - sleep
+            - day
+            - weekly
+    notify:
+      required: false
+      selector:
+        boolean:
+    dry_run:
+      required: false
+      default: false
+      selector:
+        boolean:

@@ -1,0 +1,55 @@
+---
+type: custom:tailwind-template-card
+parse_jinja: false
+entities:
+  - sensor.opennem_nsw_renewable_percentage
+  - sensor.opennem_nsw_data_age
+  - sensor.opennem_nsw_generation
+  - sensor.opennem_nsw_battery_net_output
+  - sensor.opennem_nem_renewable_percentage
+  - sensor.opennem_nem_battery_net_output
+  - sensor.opennem_nsw_coal_generation
+  - sensor.opennem_nsw_gas_generation
+  - sensor.opennem_nsw_solar_total
+  - sensor.opennem_nsw_wind_generation
+  - sensor.opennem_nsw_hydro_generation
+  - sensor.opennem_nsw_bioenergy_generation
+bindings:
+  - selector: '[data-body]'
+    type: html
+    bind: |
+      return (() => {
+        const raw=id=>hass.states[id]?.state;
+        const attr=(id,k)=>hass.states[id]?.attributes?.[k];
+        const num=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&v.trim()!==''&&Number.isFinite(Number(v))?Number(v):null;
+        const n=id=>num(raw(id));
+        const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        const fmt=(v,d=1)=>v===null?'—':v.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});
+        const cents=v=>v===null?'—':fmt(v*100)+'¢/kWh';
+        const mw=v=>v===null?'—':Math.abs(v)>=1000?fmt(v/1000,2)+' GW':fmt(v,0)+' MW';
+        const pct=v=>v===null?'—':fmt(v)+'%';
+        const available=id=>!['unknown','unavailable',''].includes(String(raw(id)??''));
+        const note=v=>'<div style="color:var(--secondary-text-color);font-size:12px;line-height:1.4">'+esc(v)+'</div>';
+        const title=(v,sub='')=>'<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:12px"><strong style="font-size:16px">'+esc(v)+'</strong>'+(sub?note(sub):'')+'</div>';
+        const tile=(label,value,colour='var(--primary-text-color)',sub='')=>'<div style="background:rgba(128,128,128,.07);border:1px solid var(--divider-color);border-radius:10px;padding:11px;min-width:0">'+note(label)+'<div style="font-size:23px;font-weight:700;line-height:1.35;color:'+colour+';overflow-wrap:anywhere">'+esc(value)+'</div>'+(sub?note(sub):'')+'</div>';
+        const grid=(html,min=130)=>'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,'+min+'px),1fr));gap:8px">'+html+'</div>';
+        const badge=(s,c)=>'<span style="display:inline-block;padding:5px 8px;border-radius:7px;border:1px solid '+c+'55;color:'+c+';font-size:12px;background:'+c+'10">'+esc(s)+'</span>';
+        const priceColour=p=>p===null?'var(--secondary-text-color)':p<0?'#4ade80':p>=1?'#fb7185':p>=.5?'#fbbf24':'#60a5fa';
+        const tz=hass.config?.time_zone||'Australia/Sydney';
+        const time=t=>new Intl.DateTimeFormat('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(t*1000));
+        const date=t=>new Intl.DateTimeFormat('en-AU',{timeZone:tz,weekday:'short',day:'numeric',month:'short'}).format(new Date(t*1000));
+
+        const kinds=[['Coal','coal_generation','#94a3b8'],['Gas','gas_generation','#fb923c'],['Solar','solar_total','#fbbf24'],['Wind','wind_generation','#38bdf8'],['Hydro','hydro_generation','#818cf8'],['Bioenergy','bioenergy_generation','#4ade80']];
+        const data=kinds.map(([label,k,c])=>({label,v:n('sensor.opennem_nsw_'+k),c}));
+        const highest=Math.max(1,...data.map(r=>Math.max(0,r.v??0)));
+        const bar=r=>'<div style="margin:9px 0"><div style="display:flex;justify-content:space-between;font-size:13px;gap:8px"><span>'+esc(r.label)+'</span><strong>'+esc(mw(r.v))+'</strong></div><div style="height:7px;background:rgba(128,128,128,.14);border-radius:6px;overflow:hidden;margin-top:5px">'+(r.v===null?'':'<div style="height:100%;background:'+r.c+';width:'+Math.min(100,Math.max(0,r.v)/highest*100)+'%"></div>')+'</div></div>';
+        const battery=v=>v===null?'—':v===0?'Idle':mw(Math.abs(v))+(v<0?' charging':' discharging');
+        const age=n('sensor.opennem_nsw_data_age');
+        return title('NSW generation mix','OpenNEM')+
+         grid(tile('Reported generation',mw(n('sensor.opennem_nsw_generation')))+tile('Renewable share',pct(n('sensor.opennem_nsw_renewable_percentage')),'#4ade80'))+
+         data.map(bar).join('')+
+         grid(tile('NSW grid batteries',battery(n('sensor.opennem_nsw_battery_net_output')),'#a78bfa')+
+         tile('NEM renewable share',pct(n('sensor.opennem_nem_renewable_percentage')),'#4ade80','NEM batteries: '+battery(n('sensor.opennem_nem_battery_net_output'))),150)+
+         '<div style="margin-top:8px">'+note((age===null||age<0?'Source age unknown':fmt(age,0)+' min since source data')+' · bars relative to largest listed output; battery output is separate.')+'</div>';
+      })();
+content: <div class="p-3 min-w-0" data-body>Loading data…</div>

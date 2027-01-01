@@ -10,8 +10,255 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.flightradar24_airport_dewpoint
+      - sensor.flightradar24_airport_humidity
+      - sensor.flightradar24_airport_pressure
+      - sensor.flightradar24_airport_sky_condition
+      - sensor.flightradar24_airport_temperature
+      - sensor.flightradar24_airport_visibility
+      - sensor.flightradar24_airport_wind_direction
+      - sensor.flightradar24_airport_wind_speed
+      - sensor.tamworth_airport_dew_point
+      - sensor.tamworth_airport_gust_speed_kilometre
+      - sensor.tamworth_airport_humidity
+      - sensor.tamworth_airport_max_temp
+      - sensor.tamworth_airport_min_temp
+      - sensor.tamworth_airport_rain_since_9am
+      - sensor.tamworth_airport_temp
+      - sensor.tamworth_airport_temp_feels_like
+      - sensor.tamworth_airport_wind_direction
+      - sensor.tamworth_airport_wind_speed_kilometre
+      - sensor.time
+      - sensor.ystw_metar_feed
+      - sensor.ystw_taf_feed
+    bindings:
+      - selector: '[data-observations]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => {
+            if(!usable(v))return null;
+            const num=numeric(v);
+            if(num!==null)return num>0&&num<8.64e15?(num<1e11?num*1000:num):null;
+            const t=typeof v==='string'?Date.parse(v):NaN;return Number.isFinite(t)&&t>0?t:null;
+          };
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const tz=hass.config?.time_zone||'Australia/Sydney';
+          const day = v => {const t=timestamp(v);if(t===null)return '';try{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(t).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;}catch{return '';}};
+          const hm = v => {const t=timestamp(v);if(t===null)return '—';try{return new Intl.DateTimeFormat('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t);}catch{return '—';}};
+          const list = (id,k) => {const a=get(id,k);return Array.isArray(a)?a.filter(object):null;};
+          const first = (...v) => v.find(usable)??'—';
+          const joined = (...v) => v.filter(usable).join(' · ');
+          const valueUnit = (v,u,d=0) => numeric(v)===null?'—':fmt(v,d)+(u?' '+u:'');
+          const val = (id,u,d=0) => valueUnit(raw(id),attributesFor(id).unit_of_measurement||u,d);
+          const textRow = (label,details,right='',colour=BLUE) => box('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(label)+'</strong>'+ (details?note(details):'')+'</div><strong style="text-align:right;min-width:0;overflow-wrap:anywhere;color:'+colour+'">'+esc(right)+'</strong></div>');
+          const linkOk = v => typeof v==='string'&&/^https?:\/\//i.test(v);
+
+          const fr='sensor.flightradar24_airport_visibility', met='sensor.ystw_metar_feed';
+          const ma=attributesFor(met), dt=timestamp(ma.obsTime), ft=timestamp(get(fr,'observation_time'));
+          const direct=raw(met)==='ready'&&ma.icaoId==='YSTW'&&dt!==null&&dt<=Date.now()&&usable(ma.rawOb)&&(!usable(get(fr,'metar'))||ft===null||ft>Date.now()||dt>=ft||Date.now()-dt<=5400000);
+          const report=direct?ma.rawOb:get(fr,'metar'),stamp=timestamp(direct?ma.obsTime:get(fr,'observation_time'));
+          const mins=stamp===null?null:(Date.now()-stamp)/60000;
+          const gust=usable(report)?String(report).match(/\b(?:\d{3}|VRB)\d{2,3}G(\d{2,3})KT\b/):null;
+          const vis=usable(report)&&/\b(?:9999|CAVOK)\b/.test(report)?'10 km or more':direct?(usable(ma.visib)?String(ma.visib)+' SM':'—'):val(fr,'km',1);
+          let out=heading(direct?'METAR · Aviation Weather Center':'METAR · FlightRadar24')+
+          box('<div style="font-size:25px;font-weight:700;color:'+BLUE+'">'+esc(direct?valueUnit(ma.temp,'°C',1):val('sensor.flightradar24_airport_temperature','°C',1))+'</div>'+note(direct?first(ma.fltCat,ma.wxString):first(raw('sensor.flightradar24_airport_sky_condition')))+row('Observation',localTime(stamp))+ (mins===null||mins<0?notice('Observation time unavailable'):note(fmt(mins)+' minutes old'))+(mins!==null&&mins>90?notice('METAR is more than 90 minutes old'):''))+
+          grid([tile('Visibility',vis),tile('QNH',direct?valueUnit(ma.altim,'hPa'):val('sensor.flightradar24_airport_pressure','hPa')),tile('Wind',direct?joined(valueUnit(ma.wspd,'kt'),usable(ma.wdir)?(numeric(ma.wdir)!==null?String(ma.wdir)+'°':ma.wdir):null):joined(val('sensor.flightradar24_airport_wind_speed','km/h'),val('sensor.flightradar24_airport_wind_direction','°'))),tile('Gust',direct&&nn(ma.wgst)!==null?valueUnit(ma.wgst,'kt'):gust?valueUnit(gust[1],'kt'):'—'),tile('Dew point',direct?valueUnit(ma.dewp,'°C',1):val('sensor.flightradar24_airport_dewpoint','°C',1)),...(direct?[]:[tile('Humidity',val('sensor.flightradar24_airport_humidity','%'))])],2);
+          out+=heading('BoM · Tamworth Airport')+grid([['Temperature','sensor.tamworth_airport_temp','°C'],['Feels like','sensor.tamworth_airport_temp_feels_like','°C'],['Humidity','sensor.tamworth_airport_humidity','%'],['Dew point','sensor.tamworth_airport_dew_point','°C'],['Wind','sensor.tamworth_airport_wind_speed_kilometre','km/h'],['Gust','sensor.tamworth_airport_gust_speed_kilometre','km/h'],['Rain since 9am','sensor.tamworth_airport_rain_since_9am','mm']].map(([l,id,u])=>tile(l,val(id,u,1))),2);
+          return out+row('BoM wind direction',first(raw('sensor.tamworth_airport_wind_direction')))+row('Reported min / max',joined(val('sensor.tamworth_airport_min_temp','°C',1),val('sensor.tamworth_airport_max_temp','°C',1)));
+      - selector: '[data-metar]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => {
+            if(!usable(v))return null;
+            const num=numeric(v);
+            if(num!==null)return num>0&&num<8.64e15?(num<1e11?num*1000:num):null;
+            const t=typeof v==='string'?Date.parse(v):NaN;return Number.isFinite(t)&&t>0?t:null;
+          };
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const tz=hass.config?.time_zone||'Australia/Sydney';
+          const day = v => {const t=timestamp(v);if(t===null)return '';try{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(t).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;}catch{return '';}};
+          const hm = v => {const t=timestamp(v);if(t===null)return '—';try{return new Intl.DateTimeFormat('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t);}catch{return '—';}};
+          const list = (id,k) => {const a=get(id,k);return Array.isArray(a)?a.filter(object):null;};
+          const first = (...v) => v.find(usable)??'—';
+          const joined = (...v) => v.filter(usable).join(' · ');
+          const valueUnit = (v,u,d=0) => numeric(v)===null?'—':fmt(v,d)+(u?' '+u:'');
+          const val = (id,u,d=0) => valueUnit(raw(id),attributesFor(id).unit_of_measurement||u,d);
+          const textRow = (label,details,right='',colour=BLUE) => box('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(label)+'</strong>'+ (details?note(details):'')+'</div><strong style="text-align:right;min-width:0;overflow-wrap:anywhere;color:'+colour+'">'+esc(right)+'</strong></div>');
+          const linkOk = v => typeof v==='string'&&/^https?:\/\//i.test(v);
+
+          const m='sensor.ystw_metar_feed',f='sensor.flightradar24_airport_visibility',a=attributesFor(m);
+          const dt=timestamp(a.obsTime),ft=timestamp(get(f,'observation_time'));
+          const direct=raw(m)==='ready'&&a.icaoId==='YSTW'&&dt!==null&&dt<=Date.now()&&usable(a.rawOb)&&(!usable(get(f,'metar'))||ft===null||ft>Date.now()||dt>=ft||Date.now()-dt<=5400000),report=direct?a.rawOb:get(f,'metar');
+          return usable(report)?note((direct?'Aviation Weather Center':'FlightRadar24')+' · '+localTime(direct?a.obsTime:get(f,'observation_time')))+box('<div style="font-family:monospace;overflow-wrap:anywhere">'+esc(report)+'</div>'):note('METAR unavailable');
+      - selector: '[data-taf]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => {
+            if(!usable(v))return null;
+            const num=numeric(v);
+            if(num!==null)return num>0&&num<8.64e15?(num<1e11?num*1000:num):null;
+            const t=typeof v==='string'?Date.parse(v):NaN;return Number.isFinite(t)&&t>0?t:null;
+          };
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const tz=hass.config?.time_zone||'Australia/Sydney';
+          const day = v => {const t=timestamp(v);if(t===null)return '';try{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(t).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;}catch{return '';}};
+          const hm = v => {const t=timestamp(v);if(t===null)return '—';try{return new Intl.DateTimeFormat('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t);}catch{return '—';}};
+          const list = (id,k) => {const a=get(id,k);return Array.isArray(a)?a.filter(object):null;};
+          const first = (...v) => v.find(usable)??'—';
+          const joined = (...v) => v.filter(usable).join(' · ');
+          const valueUnit = (v,u,d=0) => numeric(v)===null?'—':fmt(v,d)+(u?' '+u:'');
+          const val = (id,u,d=0) => valueUnit(raw(id),attributesFor(id).unit_of_measurement||u,d);
+          const textRow = (label,details,right='',colour=BLUE) => box('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(label)+'</strong>'+ (details?note(details):'')+'</div><strong style="text-align:right;min-width:0;overflow-wrap:anywhere;color:'+colour+'">'+esc(right)+'</strong></div>');
+          const linkOk = v => typeof v==='string'&&/^https?:\/\//i.test(v);
+
+          const id='sensor.ystw_taf_feed',a=attributesFor(id);
+          if(raw(id)!=='ready'||a.icaoId!=='YSTW'||!usable(a.rawTAF))return notice('TAF unavailable');
+          const end=timestamp(a.validTimeTo),start=timestamp(a.validTimeFrom),issued=timestamp(a.issueTime);
+          return row('Issued',localTime(a.issueTime))+row('Valid from',localTime(a.validTimeFrom))+row('Valid to',localTime(a.validTimeTo))+(issued===null||start===null||end===null||start>=end?notice('Forecast validity unavailable'):issued>Date.now()?notice('Future issue time'):Date.now()>=end?notice('Forecast validity has ended'):Date.now()<start?notice('Forecast validity has not started'):'')+box('<div style="font-family:monospace;white-space:pre-wrap;overflow-wrap:anywhere">'+esc(a.rawTAF)+'</div>');
     card_mod:
       style: |
         ha-card {
@@ -19,45 +266,14 @@ cards:
           border: none !important;
           min-width: 0;
         }
-    content: |-
-      {% set vid = 'sensor.flightradar24_airport_visibility' %}
-      {% set raw = state_attr(vid,'metar') %}
-      {% set ob = state_attr(vid,'observation_time') %}
-      {% set n = ob | float(none) %}
-      {% set obs = n / 1000 if n is not none and n > 100000000000 else n if n is not none else as_timestamp(ob,none) %}
-      {% set raw_ok = raw is string and raw | trim != '' %}
-      {% set age = (as_timestamp(now())-obs)/60 if obs is not none and obs > 0 else none %}
-      {% set temp = states('sensor.flightradar24_airport_temperature') | float(none) %}
-      {% set local = states('sensor.tamworth_airport_temp') | float(none) %}
-      {% set dew = states('sensor.flightradar24_airport_dewpoint') | float(none) %}
-      {% set hum = states('sensor.flightradar24_airport_humidity') | float(none) %}
-      {% set qnh = states('sensor.flightradar24_airport_pressure') | float(none) %}
-      {% set direction = states('sensor.flightradar24_airport_wind_direction') | int(none) %}
-      {% set wind = states('sensor.flightradar24_airport_wind_speed') | float(none) %}
-      {% set vis = states(vid) | float(none) %}
-      {% set rain = states('sensor.tamworth_airport_rain_since_9am') | float(none) %}
-      {% set sky = states('sensor.flightradar24_airport_sky_condition') if has_value('sensor.flightradar24_airport_sky_condition') else none %}
-      {% set gust = namespace(value=none) %}
-      {% if raw_ok %}{% for token in raw.split() if token.endswith('KT') and 'G' in token %}{% set gust.value = token.split('G')[-1][:-2] | int(none) %}{% endfor %}{% endif %}
-      <div class="p-2">
-        <div class="flex items-center gap-3 rounded-xl p-3" style="background:rgba(96,165,250,.08)">
-          <ha-icon icon="mdi:weather-partly-cloudy" style="--mdc-icon-size:36px;color:#60a5fa;flex-shrink:0"></ha-icon>
-          <div class="flex-1 min-w-0"><div class="text-2xl font-bold leading-tight">{{ ('%.1f' | format(temp)) ~ '°C' if temp is not none else ('%.1f' | format(local)) ~ '°C' if local is not none else '—' }}</div><div class="text-xs opacity-75">{{ sky | e if sky and temp is not none else 'Airport observation' if local is not none and temp is none else 'Airport weather' }}</div></div>
-          <div class="text-right text-xs opacity-75">{% if age is not none and age >= 0 %}METAR<br><span style="color:{{ '#fbbf24' if age > 90 else 'var(--secondary-text-color)' }}">{{ age | int }} min old</span>{% elif not raw_ok %}No METAR{% endif %}</div>
-        </div>
-        {% set metrics = [
-          {'label':'Wind','icon':'mdi:weather-windy','value':(('%.0f' | format(wind)) ~ ' km/h') if wind is not none else none,'sub':(direction | string ~ '°' if direction is not none else '') ~ (' · Gust ' ~ gust.value ~ ' kt' if gust.value is not none else '')},
-          {'label':'Visibility','icon':'mdi:eye-outline','value':'10 km or more' if raw_ok and ('9999' in raw.split() or 'CAVOK' in raw.split()) else ('%.1f' | format(vis)) ~ ' km' if vis is not none else none},
-          {'label':'QNH','icon':'mdi:gauge','value':('%.0f' | format(qnh)) ~ ' hPa' if qnh is not none else none},
-          {'label':'Dew point','icon':'mdi:water-percent','value':('%.1f' | format(dew)) ~ '°C' if dew is not none else none},
-          {'label':'Humidity','icon':'mdi:water-percent','value':('%.0f' | format(hum)) ~ '%' if hum is not none else none},
-          {'label':'Rain since 9am','icon':'mdi:weather-rainy','value':('%.1f' | format(rain)) ~ ' mm' if rain is not none else none}
-        ] %}
-        <div class="grid grid-cols-2 gap-2 mt-2">
-        {% for m in metrics if m.value is not none %}
-          <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.06)"><div class="flex items-center gap-1 text-xs opacity-70"><ha-icon icon="{{ m.icon }}" style="--mdc-icon-size:15px"></ha-icon>{{ m.label }}</div><div class="text-sm font-semibold mt-1">{{ m.value }}</div>{% if m.get('sub') %}<div class="text-xs opacity-65">{{ m.sub }}</div>{% endif %}</div>
-        {% endfor %}
-        </div>
-        {% if raw_ok %}<details class="mt-2"><summary class="text-xs font-semibold" style="cursor:pointer">Raw METAR{% if obs is not none and obs > 0 %} · {{ obs | timestamp_custom('%d %b %H:%M',true) }}{% endif %}</summary><div class="text-xs mt-1" style="font-family:monospace;overflow-wrap:anywhere">{{ raw | e }}</div></details>{% endif %}
-        <div class="text-xs opacity-55 mt-2">FlightRadar24 observations · local airport rain{% if temp is none and local is not none %} and temperature fallback{% endif %}. Informational only, not for flight planning.</div>
+    content: |
+      <div style="padding:8px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums">
+      <div data-observations>Waiting for data…</div>
+      <details style="margin-top:6px"><summary style="font-size:12px;font-weight:550;padding:6px 0;cursor:pointer">Raw METAR</summary>
+      <div data-metar>Waiting for data…</div>
+      </details>
+      <details style="margin-top:6px"><summary style="font-size:12px;font-weight:550;padding:6px 0;cursor:pointer">Terminal area forecast (TAF)</summary>
+      <div data-taf>Waiting for data…</div>
+      </details>
+      <div style="font-size:11px;opacity:.72;margin:6px 0">Informational only; not for flight planning.</div>
       </div>

@@ -1,0 +1,7 @@
+---
+# No initial value; prevent duplicate scheduled alarms during a reload or restart.
+alarm_last_scheduled_day:
+  name: "[Alarm Clock] Last Scheduled Day"
+  icon: mdi:calendar-check
+  min: 0
+  max: 10

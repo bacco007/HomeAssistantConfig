@@ -17,8 +17,8 @@ card:
         border: none !important;
       }
   title-card:
-    type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+    type: custom:tailwind-template-card
+    parse_jinja: false
     card_mod:
       style: |
         ha-card {

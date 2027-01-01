@@ -2979,6 +2979,29 @@
           "street_number": "Vaša hišna številka."
         }
       },
+      "args_randwick_nsw_gov_au": {
+        "title": "Configure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "address": "Naslov"
+        },
+        "data_description": {
+          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
+          "address": "Vaš celoten naslov."
+        }
+      },
+      "reconfigure_randwick_nsw_gov_au": {
+        "title": "Reconfigure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "address": "Naslov"
+        },
+        "data_description": {
+          "address": "Vaš celoten naslov."
+        }
+      },
       "args_recyclesmart_com": {
         "title": "Configure Source",
         "description": "Configure your service provider. {howto}More details: {docs_url}.",
@@ -4322,6 +4345,7 @@
         "data": {
           "calendar_title": "Calendar Title",
           "hausnummer": "Hišna številka",
+          "kundennummer": "Šifra stranke",
           "ort": "Mesto",
           "strasse": "Ulica"
         },
@@ -4338,6 +4362,7 @@
         "data": {
           "calendar_title": "Calendar Title",
           "hausnummer": "Hišna številka",
+          "kundennummer": "Šifra stranke",
           "ort": "Mesto",
           "strasse": "Ulica"
         },
@@ -9454,6 +9479,29 @@
           "street_name": "Ime vaše ulice."
         }
       },
+      "args_valdegaronne_fr": {
+        "title": "Configure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "municipality": "Občina"
+        },
+        "data_description": {
+          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
+          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika."
+        }
+      },
+      "reconfigure_valdegaronne_fr": {
+        "title": "Reconfigure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "municipality": "Občina"
+        },
+        "data_description": {
+          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika."
+        }
+      },
       "args_ics": {
         "title": "Configure Source",
         "description": "Configure your service provider. {howto}More details: {docs_url}.",
@@ -13456,10 +13504,12 @@
         "description": "Configure your service provider. {howto}More details: {docs_url}.",
         "data": {
           "calendar_title": "Calendar Title",
+          "house_number": "Hišna številka",
           "street": "Ulica"
         },
         "data_description": {
           "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
+          "house_number": "Vaša hišna številka.",
           "street": "Ime vaše ulice."
         }
       },
@@ -13468,9 +13518,11 @@
         "description": "Configure your service provider. {howto}More details: {docs_url}.",
         "data": {
           "calendar_title": "Calendar Title",
+          "house_number": "Hišna številka",
           "street": "Ulica"
         },
         "data_description": {
+          "house_number": "Vaša hišna številka.",
           "street": "Ime vaše ulice."
         }
       },
@@ -16943,29 +16995,6 @@
         },
         "data_description": {}
       },
-      "args_stadt_ansbach_de": {
-        "title": "Configure Source",
-        "description": "Configure your service provider. {howto}More details: {docs_url}.",
-        "data": {
-          "calendar_title": "Calendar Title",
-          "street": "Ulica"
-        },
-        "data_description": {
-          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
-          "street": "Ime vaše ulice."
-        }
-      },
-      "reconfigure_stadt_ansbach_de": {
-        "title": "Reconfigure Source",
-        "description": "Configure your service provider. {howto}More details: {docs_url}.",
-        "data": {
-          "calendar_title": "Calendar Title",
-          "street": "Ulica"
-        },
-        "data_description": {
-          "street": "Ime vaše ulice."
-        }
-      },
       "args_ics_p_42_net_de": {
         "title": "Configure Source",
         "description": "Configure your service provider. {howto}More details: {docs_url}.",
@@ -17009,6 +17038,29 @@
           "year_field": "Year Field"
         },
         "data_description": {}
+      },
+      "args_stadt_ansbach_de": {
+        "title": "Configure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "street": "Ulica"
+        },
+        "data_description": {
+          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
+          "street": "Ime vaše ulice."
+        }
+      },
+      "reconfigure_stadt_ansbach_de": {
+        "title": "Reconfigure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "street": "Ulica"
+        },
+        "data_description": {
+          "street": "Ime vaše ulice."
+        }
       },
       "args_bad_wildungen_de": {
         "title": "Configure Source",
@@ -19233,33 +19285,6 @@
           "street": "Ime vaše ulice."
         }
       },
-      "args_balkom_hu": {
-        "title": "Configure Source",
-        "description": "Configure your service provider. {howto}More details: {docs_url}.",
-        "data": {
-          "calendar_title": "Calendar Title",
-          "district": "Naselje",
-          "municipality": "Občina"
-        },
-        "data_description": {
-          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
-          "district": "Vaše naselje ali del občine.",
-          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika."
-        }
-      },
-      "reconfigure_balkom_hu": {
-        "title": "Reconfigure Source",
-        "description": "Configure your service provider. {howto}More details: {docs_url}.",
-        "data": {
-          "calendar_title": "Calendar Title",
-          "district": "Naselje",
-          "municipality": "Občina"
-        },
-        "data_description": {
-          "district": "Vaše naselje ali del občine.",
-          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika."
-        }
-      },
       "args_bfhullkft_hu": {
         "title": "Configure Source",
         "description": "Configure your service provider. {howto}More details: {docs_url}.",
@@ -19291,16 +19316,45 @@
           "street": "Ime vaše ulice."
         }
       },
+      "args_balkom_hu": {
+        "title": "Configure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "district": "Naselje",
+          "municipality": "Občina"
+        },
+        "data_description": {
+          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
+          "district": "Vaše naselje ali del občine.",
+          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika."
+        }
+      },
+      "reconfigure_balkom_hu": {
+        "title": "Reconfigure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "district": "Naselje",
+          "municipality": "Občina"
+        },
+        "data_description": {
+          "district": "Vaše naselje ali del občine.",
+          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika."
+        }
+      },
       "args_collectviridis_hu": {
         "title": "Configure Source",
         "description": "Configure your service provider. {howto}More details: {docs_url}.",
         "data": {
           "calendar_title": "Calendar Title",
+          "district": "Naselje",
           "municipality": "Občina",
           "street": "Ulica"
         },
         "data_description": {
           "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
+          "district": "Vaše naselje ali del občine.",
           "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika.",
           "street": "Ime vaše ulice."
         }
@@ -19310,10 +19364,12 @@
         "description": "Configure your service provider. {howto}More details: {docs_url}.",
         "data": {
           "calendar_title": "Calendar Title",
+          "district": "Naselje",
           "municipality": "Občina",
           "street": "Ulica"
         },
         "data_description": {
+          "district": "Vaše naselje ali del občine.",
           "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika.",
           "street": "Ime vaše ulice."
         }
@@ -19376,6 +19432,33 @@
           "street": "Ime vaše ulice."
         }
       },
+      "args_dkkozuzemi_hu": {
+        "title": "Configure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "district": "Naselje",
+          "street": "Ulica"
+        },
+        "data_description": {
+          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
+          "district": "Vaše naselje ali del občine.",
+          "street": "Ime vaše ulice."
+        }
+      },
+      "reconfigure_dkkozuzemi_hu": {
+        "title": "Reconfigure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "district": "Naselje",
+          "street": "Ulica"
+        },
+        "data_description": {
+          "district": "Vaše naselje ali del občine.",
+          "street": "Ime vaše ulice."
+        }
+      },
       "args_dunanett_hu": {
         "title": "Configure Source",
         "description": "Configure your service provider. {howto}More details: {docs_url}.",
@@ -19427,31 +19510,6 @@
         "data_description": {
           "district": "Vaše naselje ali del občine.",
           "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika.",
-          "street": "Ime vaše ulice."
-        }
-      },
-      "args_fkf_bo_hu": {
-        "title": "Configure Source",
-        "description": "Configure your service provider. {howto}More details: {docs_url}.",
-        "data": {
-          "calendar_title": "Calendar Title",
-          "ssl_verify": "Ssl Verify",
-          "street": "Ulica"
-        },
-        "data_description": {
-          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
-          "street": "Ime vaše ulice."
-        }
-      },
-      "reconfigure_fkf_bo_hu": {
-        "title": "Reconfigure Source",
-        "description": "Configure your service provider. {howto}More details: {docs_url}.",
-        "data": {
-          "calendar_title": "Calendar Title",
-          "ssl_verify": "Ssl Verify",
-          "street": "Ulica"
-        },
-        "data_description": {
           "street": "Ime vaše ulice."
         }
       },
@@ -19517,6 +19575,31 @@
           "street": "Ime vaše ulice."
         }
       },
+      "args_godihulladek_hu": {
+        "title": "Configure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "green_bin_volume": "Prostornina zabojnika za zeleni odrez (litri)",
+          "street": "Ulica"
+        },
+        "data_description": {
+          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
+          "street": "Ime vaše ulice."
+        }
+      },
+      "reconfigure_godihulladek_hu": {
+        "title": "Reconfigure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "green_bin_volume": "Prostornina zabojnika za zeleni odrez (litri)",
+          "street": "Ulica"
+        },
+        "data_description": {
+          "street": "Ime vaše ulice."
+        }
+      },
       "args_inno_szolnok_hu": {
         "title": "Configure Source",
         "description": "Configure your service provider. {howto}More details: {docs_url}.",
@@ -19549,11 +19632,13 @@
         "description": "Configure your service provider. {howto}More details: {docs_url}.",
         "data": {
           "calendar_title": "Calendar Title",
-          "municipality": "Občina"
+          "municipality": "Občina",
+          "street": "Ulica"
         },
         "data_description": {
           "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
-          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika."
+          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika.",
+          "street": "Ime vaše ulice."
         }
       },
       "reconfigure_khg_hu": {
@@ -19561,10 +19646,12 @@
         "description": "Configure your service provider. {howto}More details: {docs_url}.",
         "data": {
           "calendar_title": "Calendar Title",
-          "municipality": "Občina"
+          "municipality": "Občina",
+          "street": "Ulica"
         },
         "data_description": {
-          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika."
+          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika.",
+          "street": "Ime vaše ulice."
         }
       },
       "args_kisalfoldikhk_hu": {
@@ -19710,6 +19797,62 @@
           "street": "Ime vaše ulice."
         }
       },
+      "args_fkf_bo_hu": {
+        "title": "Configure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "ssl_verify": "Ssl Verify",
+          "street": "Ulica"
+        },
+        "data_description": {
+          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
+          "street": "Ime vaše ulice."
+        }
+      },
+      "reconfigure_fkf_bo_hu": {
+        "title": "Reconfigure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "ssl_verify": "Ssl Verify",
+          "street": "Ulica"
+        },
+        "data_description": {
+          "street": "Ime vaše ulice."
+        }
+      },
+      "args_mohu_agglomeracio_hu": {
+        "title": "Configure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "district": "Naselje",
+          "municipality": "Občina",
+          "street": "Ulica"
+        },
+        "data_description": {
+          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
+          "district": "Vaše naselje ali del občine.",
+          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika.",
+          "street": "Ime vaše ulice."
+        }
+      },
+      "reconfigure_mohu_agglomeracio_hu": {
+        "title": "Reconfigure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "district": "Naselje",
+          "municipality": "Občina",
+          "street": "Ulica"
+        },
+        "data_description": {
+          "district": "Vaše naselje ali del občine.",
+          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika.",
+          "street": "Ime vaše ulice."
+        }
+      },
       "args_mohumiskolc_hu": {
         "title": "Configure Source",
         "description": "Configure your service provider. {howto}More details: {docs_url}.",
@@ -19739,6 +19882,33 @@
           "district": "Vaše naselje ali del občine.",
           "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika.",
           "street": "Ime vaše ulice."
+        }
+      },
+      "args_mtksz_hu": {
+        "title": "Configure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "district": "Naselje",
+          "municipality": "Občina"
+        },
+        "data_description": {
+          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
+          "district": "Vaše naselje ali del občine.",
+          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika."
+        }
+      },
+      "reconfigure_mtksz_hu": {
+        "title": "Reconfigure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "district": "Naselje",
+          "municipality": "Občina"
+        },
+        "data_description": {
+          "district": "Vaše naselje ali del občine.",
+          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika."
         }
       },
       "args_nhszszolnok_hu": {
@@ -19890,10 +20060,16 @@
         "description": "Configure your service provider. {howto}More details: {docs_url}.",
         "data": {
           "calendar_title": "Calendar Title",
-          "url": "URL"
+          "district": "Naselje",
+          "municipality": "Občina",
+          "street": "Ulica",
+          "url": "Url"
         },
         "data_description": {
-          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used."
+          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
+          "district": "Vaše naselje ali del občine.",
+          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika.",
+          "street": "Ime vaše ulice."
         }
       },
       "reconfigure_stkh_hu": {
@@ -19901,9 +20077,16 @@
         "description": "Configure your service provider. {howto}More details: {docs_url}.",
         "data": {
           "calendar_title": "Calendar Title",
-          "url": "URL"
+          "district": "Naselje",
+          "municipality": "Občina",
+          "street": "Ulica",
+          "url": "Url"
         },
-        "data_description": {}
+        "data_description": {
+          "district": "Vaše naselje ali del občine.",
+          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika.",
+          "street": "Ime vaše ulice."
+        }
       },
       "args_szegedihulladek_hu": {
         "title": "Configure Source",
@@ -20145,6 +20328,60 @@
           "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika."
         }
       },
+      "args_zalaispa_hu": {
+        "title": "Configure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "district": "Naselje",
+          "municipality": "Občina"
+        },
+        "data_description": {
+          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
+          "district": "Vaše naselje ali del občine.",
+          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika."
+        }
+      },
+      "reconfigure_zalaispa_hu": {
+        "title": "Reconfigure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "district": "Naselje",
+          "municipality": "Občina"
+        },
+        "data_description": {
+          "district": "Vaše naselje ali del občine.",
+          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika."
+        }
+      },
+      "args_zhk_hu": {
+        "title": "Configure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "municipality": "Občina",
+          "street": "Ulica"
+        },
+        "data_description": {
+          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
+          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika.",
+          "street": "Ime vaše ulice."
+        }
+      },
+      "reconfigure_zhk_hu": {
+        "title": "Reconfigure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "municipality": "Občina",
+          "street": "Ulica"
+        },
+        "data_description": {
+          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika.",
+          "street": "Ime vaše ulice."
+        }
+      },
       "args_zkn_hu": {
         "title": "Configure Source",
         "description": "Configure your service provider. {howto}More details: {docs_url}.",
@@ -20178,33 +20415,6 @@
           "house_number": "Vaša hišna številka.",
           "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika.",
           "street": "Ime vaše ulice."
-        }
-      },
-      "args_zalaispa_hu": {
-        "title": "Configure Source",
-        "description": "Configure your service provider. {howto}More details: {docs_url}.",
-        "data": {
-          "calendar_title": "Calendar Title",
-          "district": "Naselje",
-          "municipality": "Občina"
-        },
-        "data_description": {
-          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
-          "district": "Vaše naselje ali del občine.",
-          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika."
-        }
-      },
-      "reconfigure_zalaispa_hu": {
-        "title": "Reconfigure Source",
-        "description": "Configure your service provider. {howto}More details: {docs_url}.",
-        "data": {
-          "calendar_title": "Calendar Title",
-          "district": "Naselje",
-          "municipality": "Občina"
-        },
-        "data_description": {
-          "district": "Vaše naselje ali del občine.",
-          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika."
         }
       },
       "args_zoldvolgy_hu": {
@@ -23982,6 +24192,30 @@
           "street_number": "Vaša hišna številka."
         }
       },
+      "args_ekostela_pl": {
+        "title": "Configure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "area": "Območje",
+          "municipality": "Občina",
+          "weekday": "Weekday"
+        },
+        "data_description": {
+          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used."
+        }
+      },
+      "reconfigure_ekostela_pl": {
+        "title": "Reconfigure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "area": "Območje",
+          "municipality": "Občina",
+          "weekday": "Weekday"
+        },
+        "data_description": {}
+      },
       "args_eko_tom_pl": {
         "title": "Configure Source",
         "description": "Configure your service provider. {howto}More details: {docs_url}.",
@@ -24280,6 +24514,45 @@
         },
         "data_description": {}
       },
+      "args_kiedyodpady_pl": {
+        "title": "Configure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "building_type": "Building Type",
+          "city": "Mesto",
+          "lookahead_days": "Lookahead Days",
+          "municipality": "Občina",
+          "number": "Hišna številka",
+          "street": "Ulica"
+        },
+        "data_description": {
+          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
+          "city": "Vaše mesto ali kraj.",
+          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika.",
+          "number": "Vaša hišna številka.",
+          "street": "Ime vaše ulice."
+        }
+      },
+      "reconfigure_kiedyodpady_pl": {
+        "title": "Reconfigure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "building_type": "Building Type",
+          "city": "Mesto",
+          "lookahead_days": "Lookahead Days",
+          "municipality": "Občina",
+          "number": "Hišna številka",
+          "street": "Ulica"
+        },
+        "data_description": {
+          "city": "Vaše mesto ali kraj.",
+          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika.",
+          "number": "Vaša hišna številka.",
+          "street": "Ime vaše ulice."
+        }
+      },
       "args_tamax_koniusza_pl": {
         "title": "Configure Source",
         "description": "Configure your service provider. {howto}More details: {docs_url}.",
@@ -24350,43 +24623,6 @@
           "area": "Območje"
         },
         "data_description": {}
-      },
-      "args_kiedyodpady_pl": {
-        "title": "Configure Source",
-        "description": "Configure your service provider. {howto}More details: {docs_url}.",
-        "data": {
-          "calendar_title": "Calendar Title",
-          "city": "Mesto",
-          "lookahead_days": "Lookahead Days",
-          "municipality": "Občina",
-          "number": "Hišna številka",
-          "street": "Ulica"
-        },
-        "data_description": {
-          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
-          "city": "Vaše mesto ali kraj.",
-          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika.",
-          "number": "Vaša hišna številka.",
-          "street": "Ime vaše ulice."
-        }
-      },
-      "reconfigure_kiedyodpady_pl": {
-        "title": "Reconfigure Source",
-        "description": "Configure your service provider. {howto}More details: {docs_url}.",
-        "data": {
-          "calendar_title": "Calendar Title",
-          "city": "Mesto",
-          "lookahead_days": "Lookahead Days",
-          "municipality": "Občina",
-          "number": "Hišna številka",
-          "street": "Ulica"
-        },
-        "data_description": {
-          "city": "Vaše mesto ali kraj.",
-          "municipality": "Ime vaše občine, kot je prikazano na spletni strani ponudnika.",
-          "number": "Vaša hišna številka.",
-          "street": "Ime vaše ulice."
-        }
       },
       "args_tamax_lelow_pl": {
         "title": "Configure Source",
@@ -27158,6 +27394,33 @@
         },
         "data_description": {
           "address": "Vaš celoten naslov."
+        }
+      },
+      "args_ueab_se": {
+        "title": "Configure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "address": "Naslov",
+          "city": "Mesto"
+        },
+        "data_description": {
+          "calendar_title": "A more readable, or user-friendly, name for the waste calendar. If nothing is provided, the name returned by the source will be used.",
+          "address": "Vaš celoten naslov.",
+          "city": "Vaše mesto ali kraj."
+        }
+      },
+      "reconfigure_ueab_se": {
+        "title": "Reconfigure Source",
+        "description": "Configure your service provider. {howto}More details: {docs_url}.",
+        "data": {
+          "calendar_title": "Calendar Title",
+          "address": "Naslov",
+          "city": "Mesto"
+        },
+        "data_description": {
+          "address": "Vaš celoten naslov.",
+          "city": "Vaše mesto ali kraj."
         }
       },
       "args_uppsalavatten_se": {
@@ -38161,6 +38424,9 @@
           "action": "Dejanje",
           "types": "Vrste odpadkov",
           "kind": "Vrsta senzorja"
+        },
+        "data_description": {
+          "language": "Dokler je nastavljena predloga stanja po meri, nadomesti besedilo stanja in jezik ne vpliva na ta senzor."
         }
       },
       "sensor_advanced": {
@@ -38170,6 +38436,9 @@
           "value_template": "Predloga stanja po meri",
           "date_template": "Predloga datuma po meri",
           "color": "Barva (#RRGGBB; prazno = privzeto)"
+        },
+        "data_description": {
+          "value_template": "Dokler je nastavljena predloga stanja po meri, nadomesti besedilo stanja in jezik ne vpliva na ta senzor."
         }
       },
       "waste_types": {

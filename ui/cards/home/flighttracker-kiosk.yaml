@@ -24,7 +24,7 @@ cards:
     cards:
       - type: custom:bubble-card
         card_type: button
-        entity: sensor.flighttracker_aircraft_total
+        entity: sensor.adsb_aircraft_count
         button_type: state
         name: Current (ADS-B)
       - type: custom:bubble-card

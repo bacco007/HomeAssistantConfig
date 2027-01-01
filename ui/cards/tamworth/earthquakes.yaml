@@ -5,9 +5,8 @@ cards:
     card_type: separator
     name: Earthquakes
     icon: mdi:pulse
-    styles: |-
-      .bubble-line { background: var(--ha-card-background); opacity: 1; }
-  - type: custom:tailwindcss-template-card
+    styles: '.bubble-line { background: var(--ha-card-background); opacity: 1; }'
+  - type: custom:tailwind-template-card
     ignore_line_breaks: true
     content: |-
       {% set ns = namespace(rows=[]) %}
@@ -33,3 +32,4 @@ cards:
         {% endif %}
         <a href="https://earthquake.usgs.gov/earthquakes/map/" target="_blank" rel="noopener noreferrer" style="display:block;margin-top:8px;color:var(--primary-color);font-size:12px">USGS earthquake map ↗</a>
       </div>
+    parse_jinja: true

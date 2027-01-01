@@ -1,0 +1,37 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Welches Land?",
+        "data": {
+          "country": "Land"
+        }
+      },
+      "region": {
+        "title": "Welche Region?",
+        "description": "Manche Feiertage gelten nur in einzelnen Regionen, und auch die Schulferien sind oft verschieden. Ohne Region siehst du nur die landesweiten Feiertage.",
+        "data": {
+          "region": "Region für Feiertage",
+          "school_region": "Region für Schulferien"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "dayoffpilot.com hat nicht geantwortet. Bitte versuche es noch einmal."
+    },
+    "abort": {
+      "already_configured": "Dieser Ort ist schon eingerichtet.",
+      "cannot_connect": "dayoffpilot.com hat nicht geantwortet. Bitte versuche es später noch einmal."
+    }
+  },
+  "entity": {
+    "calendar": {
+      "public_holidays": {
+        "name": "Feiertage"
+      },
+      "school_holidays": {
+        "name": "Schulferien"
+      }
+    }
+  }
+}

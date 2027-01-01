@@ -10,8 +10,22 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
+  - type: history-graph
+    title: Dish connectivity · 24 hours
+    hours_to_show: 24
+    entities:
+      - entity: binary_sensor.starlink_connectivity
+        name: Internet connectivity
+      - entity: sensor.starlink_roof_connection_state
+        name: Dish connection state
+    card_mod:
+      style: |
+        ha-card {
+          box-shadow: none !important;
+          border: none !important;
+        }
   - type: custom:statistics-graph-chart-card
-    card_header: Ping drop rate (%)
+    card_header: Signal quality (%) · 5-min samples
     hours_to_show: 168
     group_by: date
     height: 145
@@ -21,10 +35,10 @@ cards:
     animate_graph: false
     state_layout: horizontal
     entities:
-      - entity: sensor.starlink_ping_drop_rate
-        name: Daily average
+      - entity: sensor.starlink_sample_signal
+        name: Daily mean
         aggregate_func: avg
-        color: "#f87171"
+        color: '#4ade80'
         decimals: 1
         show_state: false
         show_trend_icon: false
@@ -33,10 +47,10 @@ cards:
           - min
           - avg
           - max
-      - entity: sensor.starlink_ping_drop_rate
-        name: Daily maximum
-        aggregate_func: max
-        color: "#fbbf24"
+      - entity: sensor.starlink_sample_signal
+        name: Lowest sample
+        aggregate_func: min
+        color: '#fbbf24'
         decimals: 1
         show_state: false
         show_trend_icon: false
@@ -47,7 +61,7 @@ cards:
           - max
     annotations: []
   - type: custom:statistics-graph-chart-card
-    card_header: Dish power (W)
+    card_header: Obstruction (%) · 5-min samples
     hours_to_show: 168
     group_by: date
     height: 145
@@ -57,11 +71,119 @@ cards:
     animate_graph: false
     state_layout: horizontal
     entities:
-      - entity: sensor.starlink_power
-        name: Daily average
+      - entity: sensor.starlink_sample_obstruction
+        name: Daily mean
         aggregate_func: avg
-        color: "#60a5fa"
+        color: '#60a5fa'
+        decimals: 2
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+      - entity: sensor.starlink_sample_obstruction
+        name: Highest sample
+        aggregate_func: max
+        color: '#fbbf24'
+        decimals: 2
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+    annotations: []
+  - type: custom:statistics-graph-chart-card
+    card_header: Ping loss (%) · 5-min samples
+    hours_to_show: 168
+    group_by: date
+    height: 145
+    show_grid: false
+    show_y2_axis: false
+    show_now_line: false
+    animate_graph: false
+    state_layout: horizontal
+    entities:
+      - entity: sensor.starlink_sample_loss
+        name: Daily mean
+        aggregate_func: avg
+        color: '#c4b5fd'
+        decimals: 2
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+      - entity: sensor.starlink_sample_loss
+        name: Highest sample
+        aggregate_func: max
+        color: '#f87171'
+        decimals: 2
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+    annotations: []
+  - type: custom:statistics-graph-chart-card
+    card_header: Dish power (W) · 5-min samples
+    hours_to_show: 168
+    group_by: date
+    height: 145
+    show_grid: false
+    show_y2_axis: false
+    show_now_line: false
+    animate_graph: false
+    state_layout: horizontal
+    entities:
+      - entity: sensor.starlink_sample_power
+        name: Daily mean
+        aggregate_func: avg
+        color: '#60a5fa'
         decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+    annotations: []
+  - type: custom:statistics-graph-chart-card
+    card_header: GPS satellites · 72 hours
+    hours_to_show: 72
+    group_by: hour
+    height: 160
+    show_grid: false
+    show_y2_axis: false
+    show_now_line: false
+    animate_graph: false
+    state_layout: horizontal
+    entities:
+      - entity: sensor.starlink_roof_gps_satellites
+        name: Hourly mean
+        aggregate_func: avg
+        color: '#60a5fa'
+        decimals: 1
+        show_state: false
+        show_trend_icon: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+      - entity: sensor.starlink_roof_gps_satellites
+        name: Hourly minimum
+        aggregate_func: min
+        color: '#fbbf24'
+        decimals: 0
         show_state: false
         show_trend_icon: false
         show_in_legend: true

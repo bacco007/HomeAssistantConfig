@@ -9,186 +9,82 @@ cards:
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
-  - type: grid
-    columns: 1
-    square: false
-    style: |
-      ha-card {
-        background-color: var(--card-background-color);
-        padding: 2px;
-        box-shadow: none;
       }
-    cards:
-      - square: false
-        columns: 3
-        type: grid
-        cards:
-          - type: custom:mushroom-legacy-template-card
-            secondary: Home
-            primary: |
-              {{ states(config.entity) }} Hrs
-            layout: horizontal
-            icon: mdi:bed
-            entity: sensor.historystats_tom_home
-            icon_color: red
-            tap_action:
-              action: none
-          - type: custom:mushroom-legacy-template-card
-            secondary: Work
-            primary: |
-              {{ states(config.entity) }} Hrs
-            layout: horizontal
-            icon: mdi:briefcase
-            entity: sensor.historystats_tom_work
-            icon_color: green
-            tap_action:
-              action: none
-          - type: custom:mushroom-legacy-template-card
-            secondary: Away
-            primary: |
-              {{ states(config.entity) }} Hrs
-            layout: horizontal
-            icon: mdi:map-marker
-            entity: sensor.historystats_tom_away
-            icon_color: blue
-            tap_action:
-              action: none
-      - type: custom:tabbed-card
-        options: {}
-        styles:
-          "--mdc-theme-primary": var(--accent-color)
-          "--mdc-tab-text-label-color-default": var(--rgb-state-default-color)
-          "--mdc-typography-button-font-size": 12px
-          "--mdc-tab-stacked-height": 30px
-        tabs:
-          - attributes:
-              label: 7 Days
-              isMinWidthIndicator: true
-            card:
-              type: custom:plotly-graph
-              card_mod:
-                style: |
-                  ha-card {
-                    background-color: var(--background-color);
-                    border: 0;
-                    box-shadow: none;
-                  }
-              hours_to_show: 7d
-              entities:
-                - entity: sensor.historystats_tom_home
-                  name: Home
-                  texttemplate: <b>%{y:,.1f}</b>
-                  line:
-                    color: red
-                  legendgroup: 1
-                - entity: sensor.historystats_tom_work
-                  name: Work
-                  texttemplate: <b>%{y:,.1f}</b>
-                  line:
-                    color: green
-                  legendgroup: 2
-                - entity: sensor.historystats_tom_away
-                  name: Away
-                  texttemplate: <b>%{y:,.1f}</b>
-                  line:
-                    color: blue
-                  legendgroup: 3
-              refresh_interval: auto
-              defaults:
-                entity:
-                  connectgaps: true
-                  show_value: true
-                  filters:
-                    - force_numeric
-                    - resample: 1h
-                  line:
-                    width: 3
-                    color: rgba(255,155,255, 0.8)
-                    shape: spline
-              layout:
-                paper_bgcolor: rgba(0,0,0,0)
-                plot_bgcolor: rgba(0,0,0,0)
-                showlegend: true
-                height: 300
-                margin:
-                  autoexpand: true
-                  l: 30
-                  r: 40
-                xaxis:
-                  showline: true
-                  tickformat: "%a"
-                  showgrid: false
-                  showticklabels: true
-                  linecolor: rgb(204,204,204)
-                  linewidth: 2
-                  autotick: false
-                  ticks: outside
-                  tickwidth: 2
-                  ticklen: 5
-                  tickfont:
-                    family: Roboto
-                    size: 12
-                    color: rgb(204,204,204)
-                yaxis:
-                  title: ""
-                  autorange: true
-                  zeroline: true
-                  fixedrange: true
-                  linecolor: rgb(204,204,204)
-                  linewidth: 2
-                  tickfont:
-                    family: Roboto
-                    size: 12
-                    color: rgb(204,204,204)
-                dragmode: false
-              config:
-                scrollZoom: false
-
-          - attributes:
-              label: Today
-              isMinWidthIndicator: true
-            card:
-              type: custom:apexcharts-card
-              card_mod:
-                style: |
-                  ha-card {
-                    background-color: var(--background-color);
-                    border: 0;
-                    box-shadow: none;
-                  }
-              graph_span: 1d
-              span:
-                end: day
-              header:
-                show: false
-                show_states: true
-                colorize_states: true
-              chart_type: pie
-              apex_config:
-                chart:
-                  height: 300
-              all_series_config:
-                stroke_width: 2
-                opacity: 0.4
-                type: area
-                curve: smooth
-                extend_to: now
-                group_by:
-                  func: last
-                  duration: 1d
-              series:
-                - entity: sensor.historystats_tom_home
-                  name: Home
-                  color: red
-                - entity: sensor.historystats_tom_work
-                  name: Work
-                  color: green
-                - entity: sensor.historystats_tom_away
-                  name: Away
-                  color: blue
-    card_mod:
-      style: |
-        ha-card {
-          margin: 10px 10px !important;
-        }
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.historystats_tom_home
+      - sensor.historystats_tom_work
+      - sensor.historystats_tom_away
+    content: |
+      <div class="p-3 min-w-0" data-location>Loading data…</div>
+    bindings:
+      - selector: '[data-location]'
+        type: html
+        bind: |
+          return (() => {
+            const num = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v :
+              typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : null;
+            const metrics = [
+              ['Home','mdi:home-outline','#60a5fa','sensor.historystats_tom_home'],
+              ['Work','mdi:briefcase-outline','#34d399','sensor.historystats_tom_work'],
+              ['Not home','mdi:map-marker-outline','#fbbf24','sensor.historystats_tom_away']
+            ].map(([label,icon,colour,id])=>({label,icon,colour,value:num(hass.states[id]?.state)}));
+            const complete = metrics.every(m=>m.value !== null);
+            const total = complete ? metrics.reduce((s,m)=>s+m.value,0) : null;
+            const duration = v => {
+              if(v===null)return '—';
+              const minutes=Math.round(v*60);
+              return Math.floor(minutes/60)+'h '+String(minutes%60).padStart(2,'0')+'m';
+            };
+            const tiles = metrics.map(m=>'<div style="min-width:0;background:rgba(128,128,128,.07);border:1px solid var(--divider-color);border-radius:10px;padding:9px"><div style="display:flex;gap:5px;align-items:center"><ha-icon icon="'+m.icon+'" style="color:'+m.colour+';--mdc-icon-size:17px"></ha-icon><span class="text-xs opacity-70">'+m.label+'</span></div><strong style="font-size:18px;line-height:1.4;overflow-wrap:anywhere">'+duration(m.value)+'</strong></div>').join('');
+            const bar = complete && total > 0 ? '<div style="display:flex;border-radius:6px;overflow:hidden;height:8px;background:rgba(128,128,128,.15);margin:10px 0 5px">'+metrics.map(m=>'<div style="width:'+m.value/total*100+'%;background:'+m.colour+'"></div>').join('')+'</div>' : '';
+            return '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:8px"><strong>Today</strong><span class="text-xs opacity-70">'+(total===null?'Incomplete totals':duration(total)+' reported')+'</span></div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr));gap:7px">'+tiles+'</div>'+bar+
+              '<div class="text-xs opacity-70" style="margin-top:7px">Not home = outside known zones. Other named zones and unavailable tracking time are not included.</div><div class="text-xs opacity-70" style="margin-top:5px">Daily chart: last 7 days of recorded data. Daily maxima approximate accumulated hours; the first and current dates may be partial.</div>';
+          })();
+  - type: custom:statistics-graph-chart-card
+    card_header: Recorded hours by day
+    hours_to_show: 168
+    group_by: date
+    time_zone: server
+    data_source: history
+    height: 205
+    stacked: true
+    show_legend: true
+    show_grid: true
+    y_grid_style: dashed
+    y_grid_opacity: 0.15
+    x_axis_datetime_format: DD MMM
+    y_axis_decimals: 0
+    lower_bound: 0
+    upper_bound: "~24"
+    card_shadow: false
+    card_border: false
+    entities:
+      - entity: sensor.historystats_tom_home
+        name: Home
+        unit: h
+        color: "#60a5fa"
+        graph_type: bar
+        aggregate_func: max
+        damp_reset_boundary: true
+        decimals: 1
+        show_state: false
+      - entity: sensor.historystats_tom_work
+        name: Work
+        unit: h
+        color: "#34d399"
+        graph_type: bar
+        aggregate_func: max
+        damp_reset_boundary: true
+        decimals: 1
+        show_state: false
+      - entity: sensor.historystats_tom_away
+        name: Not home
+        unit: h
+        color: "#fbbf24"
+        graph_type: bar
+        aggregate_func: max
+        damp_reset_boundary: true
+        decimals: 1
+        show_state: false

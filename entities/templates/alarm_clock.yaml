@@ -3,51 +3,30 @@ binary_sensor:
   - name: alarm_today
     unique_id: alarm_today
     icon: mdi:bed-clock
-    state: >
-      {%- set alarmdays =  states.input_boolean
-        | selectattr('entity_id', 'match', '.*alarm_day*')
-        | selectattr('state', 'eq', 'on')
-        | map(attribute='entity_id')
-        | list | replace("input_boolean.alarm_day_","")
-      %}
-      {%- set todayday = now().strftime("%A") | lower %}
-      {%- if todayday in alarmdays %}
-      True
-      {%- else %}
-      False
-      {%- endif %}
-    # availability: >
+    availability: >-
+      {{ has_value('input_boolean.alarm_day_' ~ (now().strftime('%A') | lower)) }}
+    state: >-
+      {{ is_state('input_boolean.alarm_day_' ~ (now().strftime('%A') | lower), 'on') }}
     attributes:
-      day_type: >
-        {%- set todayday = now().strftime("%A") | lower %}
-        {{ iif(todayday in "[saturday, sunday]", "Weekend", "Weekday", "None") }}
-      alarm_time: >
-        {%- set todayday = now().strftime("%A") | lower %}
-        {%- set daytype = iif(todayday in "[saturday, sunday]", "weekend", "weekday", "none") %}
-        {{ states('sensor.alarm_waketime_' + daytype) }}
+      day_type: >-
+        {{ 'Weekend' if now().weekday() >= 5 else 'Weekday' }}
+      alarm_time: >-
+        {% set daytype = 'weekend' if now().weekday() >= 5 else 'weekday' %}
+        {{ states('sensor.alarm_waketime_' ~ daytype) }}
       category: alarm_clock
 
   - name: alarm_tomorrow
     unique_id: alarm_tomorrow
     icon: mdi:bed-clock
-    state: >
-      {%- set alarmdays =  states.input_boolean
-        | selectattr('entity_id', 'match', '.*alarm_day*')
-        | selectattr('state', 'eq', 'on')
-        | map(attribute='entity_id')
-        | list | replace("input_boolean.alarm_day_","")
-      %}
-      {%- set tomorrowday = (now().date() + timedelta(days=1)).strftime("%A") | lower %}
-      {%- if tomorrowday in alarmdays %}
-      True
-      {%- else %}
-      False
-      {%- endif %}
-    # availability: >
+    availability: >-
+      {% set tomorrow = now().date() + timedelta(days=1) %}
+      {{ has_value('input_boolean.alarm_day_' ~ (tomorrow.strftime('%A') | lower)) }}
+    state: >-
+      {% set tomorrow = now().date() + timedelta(days=1) %}
+      {{ is_state('input_boolean.alarm_day_' ~ (tomorrow.strftime('%A') | lower), 'on') }}
     attributes:
-      day_type: >
-        {%- set tomorrowday = (now().date() + timedelta(days=1)).strftime("%A") | lower %}
-        {{ iif(tomorrowday in "[saturday, sunday]", "Weekend", "Weekday", "None") }}
+      day_type: >-
+        {{ 'Weekend' if (now().date() + timedelta(days=1)).weekday() >= 5 else 'Weekday' }}
       category: alarm_clock
 
 sensor:
@@ -64,15 +43,31 @@ sensor:
   - name: alarm_waketime_weekday
     unique_id: alarm_waketime_weekday
     icon: mdi:alarm
-    state: >
-      {{'{:02d}:{:02d}'.format(states('input_number.alarm_wakehour_weekday') | int, states('input_number.alarm_wakeminute_weekday') | int) }}
+    availability: >-
+      {% set hour = states('input_number.alarm_wakehour_weekday') | int(none) %}
+      {% set minute = states('input_number.alarm_wakeminute_weekday') | int(none) %}
+      {{ hour is not none and 0 <= hour <= 23 and minute is not none and 0 <= minute <= 59 }}
+    state: >-
+      {% set hour = states('input_number.alarm_wakehour_weekday') | int(none) %}
+      {% set minute = states('input_number.alarm_wakeminute_weekday') | int(none) %}
+      {{ '%02d:%02d' | format(hour, minute)
+         if hour is not none and 0 <= hour <= 23 and minute is not none and 0 <= minute <= 59
+         else 'unknown' }}
     attributes:
       category: alarm_clock
 
   - name: alarm_waketime_weekend
     unique_id: alarm_waketime_weekend
     icon: mdi:alarm
-    state: >
-      {{'{:02d}:{:02d}'.format(states('input_number.alarm_wakehour_weekend') | int, states('input_number.alarm_wakeminute_weekend') | int) }}
+    availability: >-
+      {% set hour = states('input_number.alarm_wakehour_weekend') | int(none) %}
+      {% set minute = states('input_number.alarm_wakeminute_weekend') | int(none) %}
+      {{ hour is not none and 0 <= hour <= 23 and minute is not none and 0 <= minute <= 59 }}
+    state: >-
+      {% set hour = states('input_number.alarm_wakehour_weekend') | int(none) %}
+      {% set minute = states('input_number.alarm_wakeminute_weekend') | int(none) %}
+      {{ '%02d:%02d' | format(hour, minute)
+         if hour is not none and 0 <= hour <= 23 and minute is not none and 0 <= minute <= 59
+         else 'unknown' }}
     attributes:
       category: alarm_clock

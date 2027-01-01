@@ -1,26 +1,80 @@
 ---
+id: alarm_set_music_select
 alias: "[Alarm Clock] Set Wakeup Music Select"
-description: ""
-trigger:
-  - platform: homeassistant
+description: Keep the alarm's available favourites in sync without losing a valid selection.
+mode: queued
+max: 4
+
+triggers:
+  - trigger: homeassistant
     event: start
-  - platform: state
-    entity_id:
-      - sensor.sonos_favorites
+  - trigger: state
+    entity_id: sensor.sonos_favorites
+    attribute: items
+  - trigger: state
+    entity_id: sensor.sonos_favorites
     to: null
-condition: []
-action:
+  - trigger: state
+    entity_id: input_select.alarm_music
+    attribute: options
+  - trigger: state
+    entity_id: input_select.alarm_music
+    from: unavailable
+  - trigger: state
+    entity_id: input_boolean.ha_startup_pending
+    to: "off"
+
+actions:
   - variables:
-      sonos_favourites: "{{ state_attr('sensor.sonos_favorites', 'items').values() | list }}"
-      current_favourite: "{{states('input_select.alarm_music')}}"
-  - service: input_select.set_options
-    data:
-      options: "{{sonos_favourites}}"
-    target:
-      entity_id: input_select.alarm_music
-  - service: input_select.select_option
-    data:
-      option: "{{current_favourite}}"
-    target:
-      entity_id: input_select.alarm_music
-mode: single
+      items: "{{ state_attr('sensor.sonos_favorites', 'items') }}"
+      selection: >-
+        {{ {'current': states('input_select.alarm_music'),
+            'default': state_attr('sensor.alarm_defaults', 'default_music')} }}
+  - condition: template
+    value_template: >-
+      {{ has_value('sensor.sonos_favorites') and items is mapping
+         and states('input_select.alarm_music') != 'unavailable'
+         and state_attr('input_select.alarm_music', 'options') is sequence
+         and state_attr('input_select.alarm_music', 'options') is not string }}
+  - variables:
+      sonos_favourites: >-
+        {%- set ns = namespace(names=[]) -%}
+        {%- for media_id, title in items.items() -%}
+          {%- if media_id is string
+              and (media_id.startswith('FV:') or media_id.startswith('SQ:'))
+              and title is string and title | trim | length > 0
+              and items.values() | select('eq', title) | list | count == 1 -%}
+            {%- set ns.names = ns.names + [title] -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {{ ns.names | sort }}
+  - condition: template
+    value_template: "{{ sonos_favourites | count > 0 }}"
+  - variables:
+      selected: >-
+        {{ {'name': selection.current if selection.current in sonos_favourites
+                    else selection.default if selection.default in sonos_favourites
+                    else 'Select Sonos Favourite'} }}
+      desired_options: >-
+        {{ sonos_favourites if 'Select Sonos Favourite' in sonos_favourites
+           or selection.current in sonos_favourites or selection.default in sonos_favourites
+           else ['Select Sonos Favourite'] + sonos_favourites }}
+  - if:
+      - condition: template
+        value_template: >-
+          {{ desired_options != (state_attr('input_select.alarm_music', 'options') or []) }}
+    then:
+      - action: input_select.set_options
+        target:
+          entity_id: input_select.alarm_music
+        data:
+          options: "{{ desired_options }}"
+  - if:
+      - condition: template
+        value_template: "{{ not is_state('input_select.alarm_music', selected.name) }}"
+    then:
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.alarm_music
+        data: >-
+          {{ {'option': selected.name} }}

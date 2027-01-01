@@ -1,0 +1,39 @@
+---
+# Explicit household: named zones count as away; missing or unknown
+# locations never count as away. Any confirmed home member is sufficient
+# to disprove "all away", even if another person's location is unknown.
+binary_sensor:
+  - name: "Household All Away"
+    unique_id: household_all_away
+    icon: mdi:home-export-outline
+    availability: >-
+      {% set people = [
+        'person.thomas_baxter',
+        'person.cath',
+        'person.marley',
+        'person.peter'
+      ] %}
+      {% set ns = namespace(locations=[]) %}
+      {% for person in people %}
+        {% set ns.locations = ns.locations + [states(person) | lower] %}
+      {% endfor %}
+      {% set locations = ns.locations %}
+      {{ 'home' in locations
+         or (locations | reject('in', ['unknown', 'unavailable', 'none', '', 'null']) | list | count == people | count) }}
+    state: >-
+      {% set people = [
+        'person.thomas_baxter',
+        'person.cath',
+        'person.marley',
+        'person.peter'
+      ] %}
+      {% set ns = namespace(locations=[]) %}
+      {% for person in people %}
+        {% set ns.locations = ns.locations + [states(person) | lower] %}
+      {% endfor %}
+      {% set locations = ns.locations %}
+      {{ locations | reject('in', ['home', 'unknown', 'unavailable', 'none', '', 'null']) | list | count == people | count }}
+    attributes:
+      category: presence
+      members: >-
+        {{ ['person.thomas_baxter', 'person.cath', 'person.marley', 'person.peter'] }}

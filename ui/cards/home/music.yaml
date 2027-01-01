@@ -1,9 +1,6 @@
 ---
 type: vertical-stack
 cards:
-
-  # Music separator
-
   - type: custom:bubble-card
     card_type: separator
     name: Music
@@ -19,28 +16,23 @@ cards:
         tap_action:
           action: navigate
           navigation_path: music
-
-  # Currently playing
-
   - type: conditional
     conditions:
       - condition: state
         entity: media_player.currently_playing
-        state_not: "off"
+        state_not: 'off'
       - condition: state
         entity: media_player.currently_playing
-        state_not: "idle"
+        state_not: idle
       - condition: state
         entity: media_player.currently_playing
-        state_not: "unavailable"
+        state_not: unavailable
       - condition: state
         entity: media_player.currently_playing
-        state_not: "unknown"
-
+        state_not: unknown
     card:
       type: custom:stack-in-card
-
-      card_mod: &music_card_style
+      card_mod: &id002
         style: |
           ha-card {
             --ha-card-box-shadow: none;
@@ -48,15 +40,9 @@ cards:
             box-shadow: none !important;
             border: none !important;
           }
-
       cards:
-
-        # Playback status
-
-        - type: custom:tailwindcss-template-card
-          ignore_line_breaks: true
-
-          card_mod: &transparent_card
+        - type: custom:tailwind-template-card
+          card_mod: &id001
             style: |
               ha-card {
                 background: transparent !important;
@@ -67,60 +53,30 @@ cards:
                 --ha-card-border-width: 0px;
                 padding: 0 !important;
               }
-
-          content: |-
-            {% set entity = 'media_player.currently_playing' %}
-            {% set playback_state = states(entity) %}
-            {% set active_child = state_attr(entity, 'active_child') %}
-
-            {% set source =
-              state_attr(active_child, 'friendly_name')
-              if active_child is string and '.' in active_child
-              else none %}
-
-            {% set colour =
-              '#1db954' if playback_state == 'playing'
-              else '#fbbf24' if playback_state == 'paused'
-              else 'var(--secondary-text-color)' %}
-
-            <div class="flex items-center gap-1.5 px-2 pt-2">
-
-              <ha-icon
-                icon="{{ 'mdi:music-note'
-                  if playback_state == 'playing'
-                  else 'mdi:pause-circle-outline' }}"
-                style="
-                  color:{{ colour }};
-                  --mdc-icon-size:16px;
-                ">
-              </ha-icon>
-
-              <div class="text-xs font-semibold opacity-65 flex-1">
-
-                {{ 'NOW PLAYING'
-                   if playback_state == 'playing'
-                   else 'PAUSED'
-                   if playback_state == 'paused'
-                   else playback_state | upper }}
-
-              </div>
-
-              {% if source %}
-
-                <div class="text-xs font-medium"
-                     style="color:{{ colour }}">
-                  {{ source | e }}
-                </div>
-
-              {% endif %}
-
-            </div>
-
-        # Track information and controls
-
+          content: |
+            <div class="@container p-2" style="padding:2px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums"><div data-bind="b1" class="" style=""></div></div>
+          parse_jinja: false
+          entities:
+            - media_player.bedroom_symfonisk
+            - media_player.currently_playing
+            - media_player.office_sonos
+          bindings:
+            - selector: '[data-bind="b1"]'
+              type: html
+              bind: |
+                const raw = id => hass.states[id]?.state;
+                const a = (id,k) => hass.states[id]?.attributes?.[k];
+                const valid = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && !['','unknown','unavailable','none','null','nan','infinity','-infinity','undefined','n/a'].includes(v.trim().toLowerCase()));
+                const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+                const txt = (v,fallback='—') => valid(v)?esc(v):esc(fallback);
+                const title = v => valid(v)?String(v).replace(/[_-]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()):'Unavailable';
+                const neutral='var(--secondary-text-color)', blue='#60a5fa', green='#4ade80', amber='#fbbf24', red='#f87171', purple='#a78bfa';
+                const ic = (i,c=neutral,size=17) => `<ha-icon icon="${esc(i)}" style="color:${c};--mdc-icon-size:${size}px;flex-shrink:0"></ha-icon>`;
+                const small = v => `<div style="font-size:11px;opacity:0.65;line-height:1.25" class="text-xs opacity-65 leading-tight">${v}</div>`;
+                const head = (l,i,c=neutral,end='') => `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px" class="flex items-center gap-1.5 mb-1.5">${ic(i,c)}<div style="font-size:13px;font-weight:600;flex:1;min-width:0" class="text-sm font-semibold flex-1">${esc(l)}</div>${end}</div>`;
+                const id='media_player.currently_playing',p=raw(id),active=a(id,'active_child'),name=typeof active==='string'&&active.includes('.')?a(active,'friendly_name'):null,co=p==='playing'?'#1db954':p==='paused'?amber:neutral;return head(p==='playing'?'NOW PLAYING':p==='paused'?'PAUSED':String(p??'Unavailable').toUpperCase(),p==='playing'?'mdi:music-note':'mdi:pause-circle-outline',co,valid(name)?small(txt(name)):'');
         - type: custom:layout-card
           layout_type: custom:grid-layout
-
           layout:
             grid-template-columns: minmax(0, 1fr) auto
             grid-template-rows: auto
@@ -129,120 +85,52 @@ cards:
             grid-gap: 0px
             margin: 0
             padding: 0
-
             mediaquery:
-              "(max-width: 600px)":
+              '(max-width: 600px)':
                 grid-template-columns: minmax(0, 1fr)
                 grid-template-areas: |
                   "track"
                   "controls"
-
           cards:
-
-            # Track information
-
-            - type: custom:tailwindcss-template-card
-              ignore_line_breaks: true
-              card_mod: *transparent_card
-
+            - type: custom:tailwind-template-card
+              card_mod: *id001
               view_layout:
                 grid-area: track
                 place-self: center stretch
-
-              content: |-
-                {% set entity = 'media_player.currently_playing' %}
-                {% set title = state_attr(entity, 'media_title') %}
-                {% set artist = state_attr(entity, 'media_artist') %}
-                {% set album = state_attr(entity, 'media_album_name') %}
-                {% set channel = state_attr(entity, 'media_channel') %}
-                {% set artwork = state_attr(entity, 'entity_picture') %}
-
-                <div class="flex items-center gap-2 p-2">
-
-                  <!-- Artwork -->
-
-                  <div class="rounded-lg overflow-hidden flex items-center justify-center"
-                       style="
-                         width:56px;
-                         height:56px;
-                         flex-shrink:0;
-                         background:rgba(128,128,128,0.08);
-                       ">
-
-                    {% if artwork %}
-
-                      <img
-                        src="{{ artwork | e }}"
-                        alt=""
-                        style="
-                          width:100%;
-                          height:100%;
-                          object-fit:cover;
-                        "
-                      />
-
-                    {% else %}
-
-                      <ha-icon icon="mdi:music"
-                        style="
-                          --mdc-icon-size:28px;
-                          color:#1db954;
-                        ">
-                      </ha-icon>
-
-                    {% endif %}
-
-                  </div>
-
-                  <!-- Track information -->
-
-                  <div class="flex-1 min-w-0">
-
-                    <div class="text-sm font-bold leading-tight"
-                         style="overflow-wrap:anywhere">
-                      {{ (title or channel or 'Unknown track') | e }}
-                    </div>
-
-                    {% if artist %}
-
-                      <div class="text-xs opacity-75 leading-tight mt-0.5">
-                        {{ artist | e }}
-                      </div>
-
-                    {% endif %}
-
-                    {% if album and album != title %}
-
-                      <div class="text-xs opacity-50 leading-tight mt-0.5">
-                        {{ album | e }}
-                      </div>
-
-                    {% endif %}
-
-                    {% if channel and channel != title %}
-
-                      <div class="text-xs opacity-60 leading-tight mt-0.5">
-                        {{ channel | e }}
-                      </div>
-
-                    {% endif %}
-
-                  </div>
-
-                </div>
-
-            # Playback controls
-
+              content: |
+                <div class="@container p-2" style="padding:2px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums"><div data-bind="b1" class="" style=""></div></div>
+              parse_jinja: false
+              entities:
+                - media_player.currently_playing
+              bindings:
+                - selector: '[data-bind="b1"]'
+                  type: html
+                  bind: |
+                    const a = (id,k) => hass.states[id]?.attributes?.[k];
+                    const valid = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && !['','unknown','unavailable','none','null','nan','infinity','-infinity','undefined','n/a'].includes(v.trim().toLowerCase()));
+                    const n = v => valid(v) && Number.isFinite(Number(v)) ? Number(v) : null;
+                    const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+                    const txt = (v,fallback='—') => valid(v)?esc(v):esc(fallback);
+                    const title = v => valid(v)?String(v).replace(/[_-]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()):'Unavailable';
+                    const neutral='var(--secondary-text-color)', blue='#60a5fa', green='#4ade80', amber='#fbbf24', red='#f87171', purple='#a78bfa';
+                    const ic = (i,c=neutral,size=17) => `<ha-icon icon="${esc(i)}" style="color:${c};--mdc-icon-size:${size}px;flex-shrink:0"></ha-icon>`;
+                    const small = v => `<div style="font-size:11px;opacity:0.65;line-height:1.25" class="text-xs opacity-65 leading-tight">${v}</div>`;
+                    const head = (l,i,c=neutral,end='') => `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px" class="flex items-center gap-1.5 mb-1.5">${ic(i,c)}<div style="font-size:13px;font-weight:600;flex:1;min-width:0" class="text-sm font-semibold flex-1">${esc(l)}</div>${end}</div>`;
+                    const row = (l,v,c='var(--primary-text-color)') => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-block:4px;font-size:11px" class="flex justify-between items-center gap-2 py-1 text-xs"><span style="opacity:0.7" class="opacity-70">${esc(l)}</span><strong style="color:${c};text-align:right;overflow-wrap:anywhere">${v}</strong></div>`;
+                    const tile = (l,v,i,c=neutral,sub='') => `<div class="rounded-lg p-1.5 min-w-0 h-full" style="border-radius:8px;padding:6px;min-width:0;height:100%;box-sizing:border-box;background:rgba(128,128,128,.075)"><div style="display:flex;align-items:center;gap:4px;font-size:11px;opacity:0.75" class="flex items-center gap-1 text-xs opacity-75">${ic(i,c,15)}${esc(l)}</div><div class="text-lg font-bold leading-tight mt-0.5" style="font-size:18px;font-weight:700;line-height:1.25;margin-top:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:${c===neutral?'var(--primary-text-color)':c}">${v}</div>${sub?small(sub):''}</div>`;
+                    const safeUrl = u => typeof u==='string' && !u.includes('\\') && (/^https?:\/\/[^\s<>"]+$/i.test(u)||/^\/(?!\/)[^\s<>"]+$/.test(u)) ? esc(u):null;
+                    const art = (u,i,c=neutral,size=42) => `<div class="rounded-lg overflow-hidden flex items-center justify-center" style="border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;flex-shrink:0;background:rgba(128,128,128,.08)">${safeUrl(u)?`<img src="${safeUrl(u)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:contain">`:ic(i,c,Math.floor(size*.52))}</div>`;
+                    const stamp = v => {if(!valid(v))return null;const k=n(v);const t=k===null?Date.parse(v):k>0?(k<1e11?k*1000:k):NaN;return Number.isFinite(t)&&Math.abs(t)<=8.64e15?t:null;};
+                    const tz = hass.config?.time_zone || 'Australia/Sydney';
+                    const dt = (v,options) => {const t=stamp(v);return t===null?'—':new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(t);};
+                    const id='media_player.currently_playing',get=k=>a(id,k),t=get('media_title'),channel=get('media_channel'),artist=get('media_artist'),album=get('media_album_name');
+                    return `<div style="display:flex;align-items:center;gap:8px" class="flex items-center gap-2">${art(get('entity_picture'),'mdi:music','#1db954',56)}<div style="min-width:0;flex:1;min-width:0" class="min-w-0 flex-1"><div class="text-sm font-bold" style="font-size:13px;font-weight:700;overflow-wrap:anywhere">${txt(t||channel,'Unknown track')}</div>${valid(artist)?small(txt(artist)):''}${valid(album)&&album!==t?small(txt(album)):''}${valid(channel)&&channel!==t?small(txt(channel)):''}</div></div>`;
             - type: custom:mushroom-chips-card
-
               view_layout:
                 grid-area: controls
                 place-self: center
-
               alignment: center
-
               chips:
-
                 - type: template
                   entity: media_player.currently_playing
                   icon: mdi:skip-previous
@@ -251,14 +139,13 @@ cards:
                     service: media_player.media_previous_track
                     target:
                       entity_id: media_player.currently_playing
-
                 - type: template
                   entity: media_player.currently_playing
-                  icon: >-
+                  icon: |-
                     {{ 'mdi:pause'
                        if is_state(entity, 'playing')
                        else 'mdi:play' }}
-                  icon_color: >-
+                  icon_color: |-
                     {{ 'green'
                        if is_state(entity, 'playing')
                        else 'disabled' }}
@@ -267,7 +154,6 @@ cards:
                     service: media_player.media_play_pause
                     target:
                       entity_id: media_player.currently_playing
-
                 - type: template
                   entity: media_player.currently_playing
                   icon: mdi:skip-next
@@ -276,13 +162,11 @@ cards:
                     service: media_player.media_next_track
                     target:
                       entity_id: media_player.currently_playing
-
                 - type: template
                   icon: mdi:dots-horizontal
                   tap_action:
                     action: navigate
-                    navigation_path: "#media"
-
+                    navigation_path: '#media'
               card_mod:
                 style: |
                   ha-card {
@@ -311,314 +195,62 @@ cards:
                     align-items: center !important;
                     justify-content: center !important;
                   }
-
-  # Sonos favourites (generated include)
-
-  - !include /config/ui/cards/home/music_favourites.yaml
-
-  # Your Spotify listening summary
-
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
-    card_mod: *music_card_style
-
-    content: |-
-      {% set prefix = 'sensor.thomas_baxter_' %}
-      {% set accent = '#1db954' %}
-
-      {% set week_summary =
-        prefix ~ 'this_week_listening_summary' %}
-
-      {% set month_summary =
-        prefix ~ 'this_month_listening_summary' %}
-
-      {% set week_plays =
-        state_attr(week_summary, 'plays') | int(none) %}
-
-      {% set month_plays =
-        state_attr(month_summary, 'plays') | int(none) %}
-
-      {% set month_ms =
-        state_attr(month_summary, 'duration_ms') | float(none) %}
-
-      {% if month_ms is not none %}
-
-        {% set minutes = (month_ms / 60000) | int %}
-
-        {% set duration =
-          (minutes // 60) ~ 'h ' ~ (minutes % 60) ~ 'm' %}
-
-      {% else %}
-
-        {% set duration = '—' %}
-
-      {% endif %}
-
-      {% set metrics = [
-        {
-          'label': 'This week',
-          'value': '{:,}'.format(week_plays)
-                   if week_plays is not none else '—',
-          'unit': 'plays'
-        },
-        {
-          'label': 'This month',
-          'value': '{:,}'.format(month_plays)
-                   if month_plays is not none else '—',
-          'unit': 'plays'
-        },
-        {
-          'label': 'This month',
-          'value': duration,
-          'unit': 'listening'
-        }
-      ] %}
-
-      {% set week_entity =
-        prefix ~ 'this_week_top_song' %}
-
-      {% set month_entity =
-        prefix ~ 'this_month_top_song' %}
-
-      {% set week_items =
-        state_attr(week_entity, 'items') or [] %}
-
-      {% set month_items =
-        state_attr(month_entity, 'items') or [] %}
-
-      {% set week_track =
-        week_items | first | default(none) %}
-
-      {% set month_track =
-        month_items | first | default(none) %}
-
-      {% set same_track =
-        week_track is mapping
-        and month_track is mapping
-        and week_track.get('id')
-        and week_track.get('id') == month_track.get('id') %}
-
-      {% macro track_row(label, entity, track, second_plays=none, combined=false) -%}
-
-        {% if track is mapping %}
-
-          {% set name = track.get('name') %}
-          {% set artists = track.get('artists') or [] %}
-
-          {% set artist =
-            artists
-            | selectattr('name', 'defined')
-            | map(attribute='name')
-            | join(', ') %}
-
-          {% set album = track.get('album') or {} %}
-
-          {% set artwork =
-            track.get('image_url')
-            or album.get('image_url')
-            or state_attr(entity, 'entity_picture') %}
-
-          {% set plays = track.get('plays') | int(none) %}
-
-        {% else %}
-
-          {% set name =
-            states(entity) if has_value(entity) else none %}
-
-          {% set artist = none %}
-          {% set artwork = state_attr(entity, 'entity_picture') %}
-          {% set plays = none %}
-
-        {% endif %}
-
-        <div class="flex items-center gap-2 py-1">
-
-          <!-- Artwork -->
-
-          <div class="rounded-md overflow-hidden flex items-center justify-center"
-               style="
-                 width:36px;
-                 height:36px;
-                 flex-shrink:0;
-                 background:rgba(29,185,84,0.10);
-               ">
-
-            {% if artwork %}
-
-              <img
-                src="{{ artwork | e }}"
-                alt=""
-                style="
-                  width:100%;
-                  height:100%;
-                  object-fit:cover;
-                "
-              />
-
-            {% else %}
-
-              <ha-icon icon="mdi:music-note"
-                style="
-                  color:{{ accent }};
-                  --mdc-icon-size:21px;
-                ">
-              </ha-icon>
-
-            {% endif %}
-
-          </div>
-
-          <!-- Track information -->
-
-          <div class="flex-1 min-w-0">
-
-            <div class="text-xs opacity-55 leading-tight">
-              {{ label }}
-            </div>
-
-            <div class="text-sm font-semibold truncate leading-tight">
-              {{ (name or 'No listening data') | e }}
-            </div>
-
-            {% if artist %}
-
-              <div class="text-xs opacity-60 truncate leading-tight">
-                {{ artist | e }}
-              </div>
-
-            {% endif %}
-
-          </div>
-
-          <!-- Play counts -->
-
-          {% if combined %}
-
-            <div class="text-right flex-shrink-0">
-
-              <div class="text-sm font-bold leading-tight"
-                   style="
-                     color:{{ accent }};
-                     font-variant-numeric:tabular-nums;
-                   ">
-
-                {{ plays if plays is not none else '—' }}
-                /
-                {{ second_plays if second_plays is not none else '—' }}
-
-              </div>
-
-              <div class="text-xs opacity-50">
-                Week / month plays
-              </div>
-
-            </div>
-
-          {% elif plays is not none %}
-
-            <div class="text-right flex-shrink-0">
-
-              <div class="text-base font-bold leading-tight"
-                   style="
-                     color:{{ accent }};
-                     font-variant-numeric:tabular-nums;
-                   ">
-                {{ plays }}
-              </div>
-
-              <div class="text-xs opacity-50">
-                {{ 'play' if plays == 1 else 'plays' }}
-              </div>
-
-            </div>
-
-          {% endif %}
-
-        </div>
-
-      {%- endmacro %}
-
-      <div class="p-2">
-
-        <!-- Header -->
-
-        <div class="flex items-center gap-2 mb-1.5">
-
-          <ha-icon icon="mdi:spotify"
-            style="
-              color:{{ accent }};
-              --mdc-icon-size:18px;
-            ">
-          </ha-icon>
-
-          <div class="text-sm font-semibold flex-1">
-            Spotify listening
-          </div>
-
-        </div>
-
-        <!-- Listening statistics -->
-
-        <div class="grid grid-cols-3 gap-1.5">
-
-          {% for metric in metrics %}
-
-            <div class="rounded-lg text-center py-1.5 px-1"
-                 style="background:rgba(128,128,128,0.07)">
-
-              <div class="text-xs opacity-60 leading-tight">
-                {{ metric.label }}
-              </div>
-
-              <div class="text-lg font-bold leading-tight"
-                   style="font-variant-numeric:tabular-nums">
-                {{ metric.value }}
-              </div>
-
-              <div class="text-xs opacity-50 leading-tight">
-                {{ metric.unit }}
-              </div>
-
-            </div>
-
-          {% endfor %}
-
-        </div>
-
-        <!-- Top tracks -->
-
-        <div class="mt-1.5 pt-1"
-             style="border-top:1px solid rgba(128,128,128,0.15)">
-
-          {% if same_track %}
-
-            {{ track_row(
-              'Top track · Week & month',
-              week_entity,
-              week_track,
-              month_track.get('plays') | int(none),
-              true
-            ) }}
-
-          {% else %}
-
-            {{ track_row(
-              'Top track this week',
-              week_entity,
-              week_track
-            ) }}
-
-            <div style="border-top:1px solid rgba(128,128,128,0.10)">
-            </div>
-
-            {{ track_row(
-              'Top track this month',
-              month_entity,
-              month_track
-            ) }}
-
-          {% endif %}
-
-        </div>
-
-      </div>
+  - !include '/config/ui/cards/home/music_favourites.yaml'
+  - type: custom:tailwind-template-card
+    card_mod: *id002
+    content: |
+      <div class="@container p-2" style="padding:2px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums"><div data-bind="b1" class="" style=""></div><div data-bind="b2" class="" style=""></div></div>
+    parse_jinja: false
+    entities:
+      - sensor.thomas_baxter_this_month_listening_summary
+      - sensor.thomas_baxter_this_month_top_song
+      - sensor.thomas_baxter_this_week_listening_summary
+      - sensor.thomas_baxter_this_week_top_song
+    bindings:
+      - selector: '[data-bind="b1"]'
+        type: html
+        bind: |
+          const a = (id,k) => hass.states[id]?.attributes?.[k];
+          const valid = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && !['','unknown','unavailable','none','null','nan','infinity','-infinity','undefined','n/a'].includes(v.trim().toLowerCase()));
+          const n = v => valid(v) && Number.isFinite(Number(v)) ? Number(v) : null;
+          const nn = v => n(v)!==null && n(v)>=0 ? n(v):null;
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const f = (v,d=0) => n(v)===null?'—':Number(v).toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});
+          const title = v => valid(v)?String(v).replace(/[_-]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()):'Unavailable';
+          const neutral='var(--secondary-text-color)', blue='#60a5fa', green='#4ade80', amber='#fbbf24', red='#f87171', purple='#a78bfa';
+          const ic = (i,c=neutral,size=17) => `<ha-icon icon="${esc(i)}" style="color:${c};--mdc-icon-size:${size}px;flex-shrink:0"></ha-icon>`;
+          const small = v => `<div style="font-size:11px;opacity:0.65;line-height:1.25" class="text-xs opacity-65 leading-tight">${v}</div>`;
+          const head = (l,i,c=neutral,end='') => `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px" class="flex items-center gap-1.5 mb-1.5">${ic(i,c)}<div style="font-size:13px;font-weight:600;flex:1;min-width:0" class="text-sm font-semibold flex-1">${esc(l)}</div>${end}</div>`;
+          const row = (l,v,c='var(--primary-text-color)') => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-block:4px;font-size:11px" class="flex justify-between items-center gap-2 py-1 text-xs"><span style="opacity:0.7" class="opacity-70">${esc(l)}</span><strong style="color:${c};text-align:right;overflow-wrap:anywhere">${v}</strong></div>`;
+          const tile = (l,v,i,c=neutral,sub='') => `<div class="rounded-lg p-1.5 min-w-0 h-full" style="border-radius:8px;padding:6px;min-width:0;height:100%;box-sizing:border-box;background:rgba(128,128,128,.075)"><div style="display:flex;align-items:center;gap:4px;font-size:11px;opacity:0.75" class="flex items-center gap-1 text-xs opacity-75">${ic(i,c,15)}${esc(l)}</div><div class="text-lg font-bold leading-tight mt-0.5" style="font-size:18px;font-weight:700;line-height:1.25;margin-top:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:${c===neutral?'var(--primary-text-color)':c}">${v}</div>${sub?small(sub):''}</div>`;
+          const stamp = v => {if(!valid(v))return null;const k=n(v);const t=k===null?Date.parse(v):k>0?(k<1e11?k*1000:k):NaN;return Number.isFinite(t)&&Math.abs(t)<=8.64e15?t:null;};
+          const tz = hass.config?.time_zone || 'Australia/Sydney';
+          const dt = (v,options) => {const t=stamp(v);return t===null?'—':new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(t);};
+          const clock = v => dt(v,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const hourmin = v => n(v)===null||n(v)<0?'—':Math.floor(n(v)/60)+'h '+Math.floor(n(v)%60)+'m';
+          const w='sensor.thomas_baxter_this_week_listening_summary',m='sensor.thomas_baxter_this_month_listening_summary',co='#1db954';return head('Your Spotify listening summary','mdi:spotify',co)+ '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px" class="grid grid-cols-3 gap-1.5">'+tile('This week',f(nn(a(w,'plays'))),'mdi:music-note',co,'plays')+tile('This month',f(nn(a(m,'plays'))),'mdi:music-note',co,'plays')+tile('This month',n(a(m,'duration_ms'))===null?'—':hourmin(n(a(m,'duration_ms'))/60000),'mdi:clock-outline',co,'listening')+'</div>';
+      - selector: '[data-bind="b2"]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const a = (id,k) => hass.states[id]?.attributes?.[k];
+          const valid = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && !['','unknown','unavailable','none','null','nan','infinity','-infinity','undefined','n/a'].includes(v.trim().toLowerCase()));
+          const n = v => valid(v) && Number.isFinite(Number(v)) ? Number(v) : null;
+          const nn = v => n(v)!==null && n(v)>=0 ? n(v):null;
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const f = (v,d=0) => n(v)===null?'—':Number(v).toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});
+          const txt = (v,fallback='—') => valid(v)?esc(v):esc(fallback);
+          const title = v => valid(v)?String(v).replace(/[_-]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()):'Unavailable';
+          const first = v => Array.isArray(v)&&v[0]&&typeof v[0]==='object'?v[0]:{};
+          const neutral='var(--secondary-text-color)', blue='#60a5fa', green='#4ade80', amber='#fbbf24', red='#f87171', purple='#a78bfa';
+          const ic = (i,c=neutral,size=17) => `<ha-icon icon="${esc(i)}" style="color:${c};--mdc-icon-size:${size}px;flex-shrink:0"></ha-icon>`;
+          const small = v => `<div style="font-size:11px;opacity:0.65;line-height:1.25" class="text-xs opacity-65 leading-tight">${v}</div>`;
+          const head = (l,i,c=neutral,end='') => `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px" class="flex items-center gap-1.5 mb-1.5">${ic(i,c)}<div style="font-size:13px;font-weight:600;flex:1;min-width:0" class="text-sm font-semibold flex-1">${esc(l)}</div>${end}</div>`;
+          const row = (l,v,c='var(--primary-text-color)') => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-block:4px;font-size:11px" class="flex justify-between items-center gap-2 py-1 text-xs"><span style="opacity:0.7" class="opacity-70">${esc(l)}</span><strong style="color:${c};text-align:right;overflow-wrap:anywhere">${v}</strong></div>`;
+          const tile = (l,v,i,c=neutral,sub='') => `<div class="rounded-lg p-1.5 min-w-0 h-full" style="border-radius:8px;padding:6px;min-width:0;height:100%;box-sizing:border-box;background:rgba(128,128,128,.075)"><div style="display:flex;align-items:center;gap:4px;font-size:11px;opacity:0.75" class="flex items-center gap-1 text-xs opacity-75">${ic(i,c,15)}${esc(l)}</div><div class="text-lg font-bold leading-tight mt-0.5" style="font-size:18px;font-weight:700;line-height:1.25;margin-top:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:${c===neutral?'var(--primary-text-color)':c}">${v}</div>${sub?small(sub):''}</div>`;
+          const safeUrl = u => typeof u==='string' && !u.includes('\\') && (/^https?:\/\/[^\s<>"]+$/i.test(u)||/^\/(?!\/)[^\s<>"]+$/.test(u)) ? esc(u):null;
+          const art = (u,i,c=neutral,size=42) => `<div class="rounded-lg overflow-hidden flex items-center justify-center" style="border-radius:8px;overflow:hidden;display:flex;align-items:center;justify-content:center;width:${size}px;height:${size}px;flex-shrink:0;background:rgba(128,128,128,.08)">${safeUrl(u)?`<img src="${safeUrl(u)}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:contain">`:ic(i,c,Math.floor(size*.52))}</div>`;
+          const join = xs => xs.filter(valid).map(x=>esc(x)).join(' · ');
+          const w='sensor.thomas_baxter_this_week_top_song',m='sensor.thomas_baxter_this_month_top_song',wt=first(a(w,'items')),mt=first(a(m,'items')),same=valid(wt.id)&&wt.id===mt.id,co='#1db954';
+          const r=(label,id,tr,other=null)=>{const name=tr.name||raw(id),artists=Array.isArray(tr.artists)?tr.artists.map(x=>x?.name).filter(valid).join(', '):'',plays=nn(tr.plays);return `<div style="display:flex;align-items:center;gap:8px;padding-block:4px" class="flex items-center gap-2 py-1">${art(tr.image_url||tr.album?.image_url||a(id,'entity_picture'),'mdi:music-note',co,36)}<div style="flex:1;min-width:0;min-width:0" class="flex-1 min-w-0">${small(esc(label))}<div class="text-sm font-semibold" style="font-size:13px;font-weight:600;overflow-wrap:anywhere">${txt(name)}</div>${small(txt(artists,''))}</div><div class="text-xs text-right" style="font-size:11px;text-align:right;color:${co}">${plays===null?'—':f(plays)+' plays'}${other!==null?'<br>'+f(other)+' month plays':''}</div></div>`;};
+          return same?r('Top song · week & month',w,wt,nn(mt.plays)):r('Top song · this week',w,wt)+r('Top song · this month',m,mt);

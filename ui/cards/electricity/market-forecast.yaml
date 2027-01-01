@@ -1,0 +1,58 @@
+---
+type: custom:tailwind-template-card
+parse_jinja: false
+entities:
+  - sensor.aemo_nsw_unified_forecast
+  - sensor.time
+bindings:
+  - selector: '[data-body]'
+    type: html
+    bind: |
+      return (() => {
+        const raw=id=>hass.states[id]?.state;
+        const attr=(id,k)=>hass.states[id]?.attributes?.[k];
+        const num=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&v.trim()!==''&&Number.isFinite(Number(v))?Number(v):null;
+        const n=id=>num(raw(id));
+        const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        const fmt=(v,d=1)=>v===null?'—':v.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});
+        const cents=v=>v===null?'—':fmt(v*100)+'¢/kWh';
+        const mw=v=>v===null?'—':Math.abs(v)>=1000?fmt(v/1000,2)+' GW':fmt(v,0)+' MW';
+        const pct=v=>v===null?'—':fmt(v)+'%';
+        const available=id=>!['unknown','unavailable',''].includes(String(raw(id)??''));
+        const note=v=>'<div style="color:var(--secondary-text-color);font-size:12px;line-height:1.4">'+esc(v)+'</div>';
+        const title=(v,sub='')=>'<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:12px"><strong style="font-size:16px">'+esc(v)+'</strong>'+(sub?note(sub):'')+'</div>';
+        const tile=(label,value,colour='var(--primary-text-color)',sub='')=>'<div style="background:rgba(128,128,128,.07);border:1px solid var(--divider-color);border-radius:10px;padding:11px;min-width:0">'+note(label)+'<div style="font-size:23px;font-weight:700;line-height:1.35;color:'+colour+';overflow-wrap:anywhere">'+esc(value)+'</div>'+(sub?note(sub):'')+'</div>';
+        const grid=(html,min=130)=>'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,'+min+'px),1fr));gap:8px">'+html+'</div>';
+        const badge=(s,c)=>'<span style="display:inline-block;padding:5px 8px;border-radius:7px;border:1px solid '+c+'55;color:'+c+';font-size:12px;background:'+c+'10">'+esc(s)+'</span>';
+        const priceColour=p=>p===null?'var(--secondary-text-color)':p<0?'#4ade80':p>=1?'#fb7185':p>=.5?'#fbbf24':'#60a5fa';
+        const tz=hass.config?.time_zone||'Australia/Sydney';
+        const time=t=>new Intl.DateTimeFormat('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(t*1000));
+        const date=t=>new Intl.DateTimeFormat('en-AU',{timeZone:tz,weekday:'short',day:'numeric',month:'short'}).format(new Date(t*1000));
+
+        const id='sensor.aemo_nsw_unified_forecast',now=Date.now()/1000,end=now+86400;
+        const all=available(id)?attr(id,'intervals'):null;
+        const rows=(Array.isArray(all)?all:[]).map(r=>({start:num(r?.start),end:num(r?.end),price:num(r?.price)})).filter(r=>r.start!==null&&r.end!==null&&r.price!==null&&r.end>r.start&&r.end>now&&r.start<end).sort((a,b)=>a.start-b.start);
+        if(!rows.length)return title('Next 24 hours','Wholesale price forecast')+note('No forecast intervals available.');
+        const min=Math.min(...rows.map(r=>r.price)),max=Math.max(...rows.map(r=>r.price));
+        const low=Math.min(0,min),high=Math.max(.01,max);
+        const left=55,right=600,top=15,bottom=157,W=620,H=190;
+        const x=t=>left+(Math.max(now,Math.min(end,t))-now)/86400*(right-left);
+        const y=p=>bottom-(p-low)/(high-low)*(bottom-top);
+        let svg='<svg width="100%" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="24-hour wholesale price forecast in cents per kilowatt hour">';
+        for(let i=0;i<=4;i++){let p=low+(high-low)*i/4,yy=y(p);svg+='<line x1="'+left+'" y1="'+yy+'" x2="'+right+'" y2="'+yy+'" stroke="currentColor" opacity=".12"/><text x="'+(left-6)+'" y="'+(yy+3)+'" text-anchor="end" font-size="10" fill="currentColor" opacity=".7">'+esc(fmt(p*100,p*100===0?0:1))+'¢</text>';}
+        const zero=y(0);
+        svg+='<line x1="'+left+'" y1="'+zero+'" x2="'+right+'" y2="'+zero+'" stroke="currentColor" opacity=".45"/>';
+        for(const r of rows){const xx=x(r.start),ww=Math.max(.5,x(r.end)-xx),yy=y(r.price); svg+='<rect x="'+xx+'" y="'+Math.min(yy,zero)+'" width="'+ww+'" height="'+Math.max(.8,Math.abs(yy-zero))+'" rx=".5" fill="'+priceColour(r.price)+'" opacity=".88"><title>'+esc(date(r.start)+' '+time(r.start)+'–'+time(r.end)+': '+cents(r.price))+'</title></rect>';}
+        for(let i=0;i<=4;i++){const t=now+i*21600;svg+='<text x="'+x(t)+'" y="'+(bottom+19)+'" font-size="11" text-anchor="'+(i===0?'start':i===4?'end':'middle')+'" fill="currentColor" opacity=".8">'+esc(time(t))+'</text>';}
+        svg+='</svg>';
+        let covered=0,last=now;
+        for(const r of rows){const s=Math.max(now,r.start,last),e=Math.min(end,r.end);if(e>s){covered+=e-s;last=e;}}
+        const events=Array.isArray(attr(id,'events'))?attr(id,'events'):[];
+        const next=events.filter(e=>num(e?.start)!==null&&num(e?.end)!==null&&Number(e.end)>now&&Number(e.start)<end).slice(0,3).map(e=>{const negative=e.category==='Negative';const category=negative?'Negative prices':e.category==='Severe'?'Very high prices':e.category==='Extreme'?'High prices':String(e.category??'');return badge(category+' '+time(Math.max(Number(e.start),now))+'–'+time(Number(e.end)),negative?'#4ade80':'#fb7185');});
+        return title('Next 24 hours','AEMO forecast · ¢/kWh')+
+         grid(tile('Lowest',cents(min),priceColour(min))+tile('Highest',cents(max),priceColour(max)),120)+
+         '<div style="margin-top:12px">'+svg+'</div>'+
+         (next.length?'<div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0">'+next.join('')+'</div>':'')+
+         note(fmt(covered/3600,1)+' of 24 hours covered · gaps represent missing forecast data.');
+      })();
+content: <div class="p-3 min-w-0" data-body>Loading data…</div>

@@ -8,4 +8,5 @@ sensor:
     - entries
     - season
     - seasonDisplayName
+    - seasonType
 scan_interval: 3600

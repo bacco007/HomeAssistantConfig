@@ -1,16 +1,53 @@
 ---
+id: webhook_officesonos_play
 alias: Webhook - Office Sonos Play Source Trigger from Stream Deck
-description: ""
+description: Play a known favourite through the shared script, or a valid native source.
 initial_state: true
-trigger:
-  platform: webhook
-  webhook_id: sonos_play_source
-  allowed_methods:
-    - POST
-    - PUT
-  local_only: true
-action:
-  - service: media_player.select_source
-    entity_id: media_player.office_sonos
-    data:
-      source: "{{ trigger.json.parameter }}"
+mode: queued
+max: 10
+
+triggers:
+  - trigger: webhook
+    webhook_id: sonos_play_source
+    allowed_methods:
+      - POST
+      - PUT
+    local_only: true
+
+actions:
+  - variables:
+      request: >-
+        {%- set event = trigger | default({}) -%}
+        {%- set j = event.json | default(none) -%}
+        {%- set d = event.data | default(none) -%}
+        {%- set p = j if j is mapping else d if d is mapping else {} -%}
+        {{ {'source': p.get('parameter')} }}
+      favourites: "{{ state_attr('sensor.sonos_favorites', 'items') }}"
+      sources: "{{ state_attr('media_player.office_sonos', 'source_list') }}"
+  - condition: template
+    value_template: >-
+      {{ request.source is string and request.source | trim | length > 0
+         and has_value('media_player.office_sonos') }}
+  - variables:
+      matches: >-
+        {{ favourites.values() | select('eq', request.source) | list | count
+           if favourites is mapping else 0 }}
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ matches == 1 and has_value('sensor.sonos_favorites') }}"
+        sequence:
+          - action: script.sonos_favourites_play_favourite
+            data: >-
+              {{ {'favourite': request.source, 'player': 'media_player.office_sonos'} }}
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ matches == 0 and sources is sequence and sources is not string
+                 and sources is not mapping and request.source in sources }}
+        sequence:
+          - action: media_player.select_source
+            target:
+              entity_id: media_player.office_sonos
+            data: >-
+              {{ {'source': request.source} }}

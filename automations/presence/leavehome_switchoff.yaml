@@ -1,25 +1,62 @@
 ---
 id: c23a62bc-023c-4235-bf6d-bf768bd81006
 alias: "[Presence] Leave Home > Switch Off"
-description: ""
-mode: single
+description: "Switch off existing targets after Thomas has remained away for two minutes."
+mode: restart
+
 triggers:
-  - entity_id: person.thomas_baxter
+  - trigger: zone
+    entity_id: person.thomas_baxter
     zone: zone.home
     event: leave
-    trigger: zone
+    id: departure
+
+  - trigger: zone
+    entity_id: person.thomas_baxter
+    zone: zone.home
+    event: enter
+    id: cancel
+
+  - trigger: state
+    entity_id: person.thomas_baxter
+    to:
+      - "home"
+      - "unknown"
+      - "unavailable"
+    id: cancel
+
+# Leave the top-level conditions empty so a cancellation trigger can
+# interrupt an in-progress departure delay.
 conditions: []
+
 actions:
-  - metadata: {}
+  - condition: trigger
+    id: departure
+
+  - delay:
+      minutes: 2
+
+  - condition: template
+    value_template: >-
+      {{ has_value('person.thomas_baxter')
+         and not is_state('person.thomas_baxter', 'home') }}
+
+  - action: light.turn_off
+    continue_on_error: true
     data:
       transition: 20
     target:
       device_id:
         - 0c04d9c50880394d109ed86d4c310ce8
         - f52ffba24d8182f49f07691f01dfe4e3
-    action: light.turn_off
-  - metadata: {}
-    data: {}
+
+  - condition: template
+    value_template: >-
+      {{ has_value('person.thomas_baxter')
+         and not is_state('person.thomas_baxter', 'home') }}
+
+  - action: media_player.media_stop
+    continue_on_error: true
     target:
       device_id:
         - aa3be5ddca6830d6e2b6da0034e9dc26
@@ -28,4 +65,3 @@ actions:
       entity_id:
         - media_player.homepod_mini_bedroom_left
         - media_player.homepod_mini_bedroom_right
-    action: media_player.media_stop

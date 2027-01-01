@@ -1,10 +1,19 @@
 ---
 alias: Admin - Generate README.md
 id: a7c427e6-ce03-49eb-9a23-c5bbe7625aa4
+description: Generate the configuration README outside the main overnight maintenance window.
 initial_state: true
-trigger:
-  - platform: time
-    at: "05:00:00"
-condition: []
-action:
-  - service: readme.generate
+mode: single
+max_exceeded: silent
+
+triggers:
+  - trigger: time
+    at: "07:35:00"
+
+conditions:
+  - condition: state
+    entity_id: input_boolean.ha_startup_pending
+    state: "off"
+
+actions:
+  - action: readme.generate

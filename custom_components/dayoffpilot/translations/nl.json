@@ -1,0 +1,37 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Welk land?",
+        "data": {
+          "country": "Land"
+        }
+      },
+      "region": {
+        "title": "Welke regio?",
+        "description": "Sommige feestdagen gelden maar in een deel van het land, en schoolvakanties verschillen vaak. Zonder regio zie je alleen de landelijke feestdagen.",
+        "data": {
+          "region": "Regio voor feestdagen",
+          "school_region": "Regio voor schoolvakanties"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "dayoffpilot.com gaf geen antwoord. Probeer het opnieuw."
+    },
+    "abort": {
+      "already_configured": "Deze plaats is al ingesteld.",
+      "cannot_connect": "dayoffpilot.com gaf geen antwoord. Probeer het later opnieuw."
+    }
+  },
+  "entity": {
+    "calendar": {
+      "public_holidays": {
+        "name": "Feestdagen"
+      },
+      "school_holidays": {
+        "name": "Schoolvakanties"
+      }
+    }
+  }
+}

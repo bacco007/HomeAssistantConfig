@@ -13,7 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import DockhandConfigEntry
-from .const import CONF_API_URL, DOMAIN
+from .const import DOMAIN
 from .coordinator import DockhandFastCoordinator, DockhandSlowCoordinator
 from .entity_defaults import enabling_chosen
 from .events import DockhandEventStream
@@ -43,7 +43,7 @@ async def async_setup_entry(
     )
     fast: DockhandFastCoordinator = entry.runtime_data.fast_coordinator
     slow: DockhandSlowCoordinator = entry.runtime_data.slow_coordinator
-    base_url: str = entry.data.get(CONF_API_URL, "")
+    base_url = entry.runtime_data.link_url
 
     known_ids = entry.runtime_data.known_entity_ids
     pending_readd_ids = entry.runtime_data.pending_readd_entity_ids
@@ -155,10 +155,11 @@ class DockhandLiveUpdatesBinarySensor(BinarySensorEntity):
         self.async_on_remove(self._stream.async_add_listener(self.async_write_ha_state))
 
     @callback
+    @override
     def async_entity_id_changed(self, old_entity_id: str) -> None:
         # Nothing is keyed on entity_id: rename in place (HA 2026.11+), as
         # event.py explains.
-        super().async_entity_id_changed(old_entity_id)  # type: ignore[misc, unused-ignore]
+        super().async_entity_id_changed(old_entity_id)
 
     @property
     @override

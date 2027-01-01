@@ -16,6 +16,7 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
 from .api import DockhandClient
+from .app_link import async_link_url
 from .const import (
     _LEGACY_CONF_PASSWORD,
     _LEGACY_CONF_SESSION_COOKIE,
@@ -86,6 +87,10 @@ class DockhandData:
     version_coordinator: DockhandVersionCoordinator
     event_stream: DockhandEventStream
     installer: DockhandInstaller
+    # The base of every link to Dockhand (configuration_url): the API URL,
+    # or its app's page when Dockhand runs as a Home Assistant app
+    # (app_link.py).
+    link_url: str = ""
     # Which entities (domain-prefixed unique_ids) have been added to HA
     # during *this* setup's lifetime — reset fresh every time
     # async_setup_entry runs (fresh instance created below), which is
@@ -335,6 +340,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: DockhandConfigEntry) -> 
         installer=DockhandInstaller(
             hass, entry.entry_id, client, fast_coordinator, update_coordinator
         ),
+        link_url=await async_link_url(hass, entry.data.get(CONF_API_URL, "")),
     )
 
     # Before anything reads the slow data: start from the last saved copy,
@@ -364,10 +370,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: DockhandConfigEntry) -> 
     # that async_get_or_create finds already-renamed identifiers in the
     # registry rather than creating duplicate new-format devices alongside
     # surviving old-format ones.
-    base_url = entry.data.get(CONF_API_URL, "")
+    base_url = entry.runtime_data.link_url
     dr.async_get(hass).async_get_or_create(
         config_entry_id=entry.entry_id,
-        **device_fields(_instance_device(entry.entry_id, base_url, entry.title)),
+        **device_fields(
+            _instance_device(
+                entry.entry_id, entry.data.get(CONF_API_URL, ""), entry.title, base_url
+            )
+        ),
     )
     # No entity listens to this coordinator, so this listener is also what
     # keeps it polling.

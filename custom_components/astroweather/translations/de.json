@@ -177,6 +177,9 @@
       "sun_next_setting_astro": {
         "name": "Nächster Sonnenuntergang astronomisch"
       },
+      "sun_next_sunset": {
+        "name": "Nächster Sonnenuntergang am Horizont"
+      },
       "sun_next_rising": {
         "name": "Nächster Sonnenaufgang"
       },
@@ -185,6 +188,9 @@
       },
       "sun_next_rising_astro": {
         "name": "Nächster Sonnenaufgang astronomisch"
+      },
+      "sun_next_sunrise": {
+        "name": "Nächster Sonnenaufgang am Horizont"
       },
       "sun_constellation": {
         "name": "Sternbild der Sonne"

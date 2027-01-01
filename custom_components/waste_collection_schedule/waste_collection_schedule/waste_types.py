@@ -210,6 +210,7 @@ RECYCLABLES = WasteType(
             "wertstoff",
             "wertstoffcontainer",
             "leicht- und metallverpackungen",
+            "leicht- u. metallverpackungen",
             "metallverpackungen",
             "lvp",
             "verpackungen",
@@ -483,6 +484,7 @@ GARDEN_WASTE = WasteType(
             "abfuhr weihnachtsbäume",
             "weihnachtsbäume",
             "weihnachtsbaum",
+            "tannenbaum",
             "tannenbäume",
             "christbaum",
             "christbäume",
@@ -504,6 +506,8 @@ GARDEN_WASTE = WasteType(
             "weihnachtsbaum-sammlung",
             "sammlung weihnachtsbäume",
             "christbaumabfuhr",
+            "christbaumabholung",
+            "grünschnitt / weihnachtsbäume",
             "tannenbaumabfuhr",
             "gruenschnitt-strassensammlung",
         ],
@@ -555,7 +559,7 @@ BULKY_WASTE = WasteType(
     },
     aliases={
         "en": ["bulky", "bulk waste", "hard waste", "large items"],
-        "de": ["sperrgut", "grobmüll"],
+        "de": ["sperrgut", "grobmüll", "sperrmüllabfuhr"],
         "fr": ["objets encombrants"],  # codespell:ignore objets
         "it": ["rifiuti ingombranti"],
         "nl": ["grofvuil", "grof huishoudelijk afval"],

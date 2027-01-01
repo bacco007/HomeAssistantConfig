@@ -43,16 +43,16 @@ This is my Home Assistant config - documentation isn't my strongest skill, so if
 
 ## Stats
 
-_Stats as at 05:00, unknown_
+_Stats as at 07:35, unknown_
 
 | Stat | Qty |
 | ---|--- |
-| HA Version | 2026.12.4 |
-| No. Integrations | 213 |
-| No. Custom Integrations | 89 |
-| No. Entities | 6725 |
-| No. Sensors | 4905 |
-| No. Automations | 103 |
+| HA Version | 2027.1.0b0 |
+| No. Integrations | 216 |
+| No. Custom Integrations | 90 |
+| No. Entities | 6328 |
+| No. Sensors | 4593 |
+| No. Automations | 98 |
 
 <details>
 <summary>Expand Entity Breakdown</summary>
@@ -62,36 +62,36 @@ Type | Qty
 Air quality | 0
 Alarm control panels | 0
 Areas | 9
-Binary sensors | 372
-Buttons | 127
-Calendars | 103
+Binary sensors | 376
+Buttons | 130
+Calendars | 105
 Cameras | 0
 Climate | 3
 Covers | 0
 Dates | 0
 Date/times | 0
 Device trackers | 84
-Devices | 670
+Devices | 646
 Fans | 4
 Humidifiers | 0
 Images | 5
-Input booleans | 31
+Input booleans | 32
 Input buttons | 0
-Input date/times | 2
+Input date/times | 3
 Input numbers | 24
 Input selects | 6
-Input texts | 3
+Input texts | 9
 Lights | 17
 Locks | 0
 Media players | 17
-Numbers | 56
-Persistent notifications | 2
+Numbers | 59
+Persistent notifications | 4
 Persons | 4
 Remotes | 8
 Scenes | 2
-Scripts | 21
-Selects | 43
-Sensors | 4905
+Scripts | 20
+Selects | 44
+Sensors | 4593
 Sirens | 0
 Speech-to-text | 1
 Suns | 1
@@ -99,7 +99,7 @@ Switches | 147
 Texts | 15
 Times | 0
 Text-to-speech | 1
-Update | 238
+Update | 209
 Vacuums | 0
 Water heaters | 0
 Weather | 13
@@ -115,7 +115,7 @@ Zones | 4
 Here is a list of all the integrations I use, including any Custom Components (which are also listed below)
 
 
-<details><summary>688 Integrations</summary>
+<details><summary>705 Integrations</summary>
 
 | Name |
 | --- |
@@ -199,8 +199,10 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [brands](https://www.home-assistant.io/components/brands) |
 | [broadlink](https://www.home-assistant.io/components/broadlink) |
 | [broadlink.infrared](https://www.home-assistant.io/components/broadlink.infrared) |
+| [broadlink.number](https://www.home-assistant.io/components/broadlink.number) |
 | [broadlink.radio_frequency](https://www.home-assistant.io/components/broadlink.radio_frequency) |
 | [broadlink.remote](https://www.home-assistant.io/components/broadlink.remote) |
+| [broadlink.select](https://www.home-assistant.io/components/broadlink.select) |
 | [broadlink.sensor](https://www.home-assistant.io/components/broadlink.sensor) |
 | [broadlink.switch](https://www.home-assistant.io/components/broadlink.switch) |
 | [browser_mod](https://www.home-assistant.io/components/browser_mod) |
@@ -246,6 +248,8 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [daily.sensor](https://www.home-assistant.io/components/daily.sensor) |
 | [date](https://www.home-assistant.io/components/date) |
 | [datetime](https://www.home-assistant.io/components/datetime) |
+| [dayoffpilot](https://www.home-assistant.io/components/dayoffpilot) |
+| [dayoffpilot.calendar](https://www.home-assistant.io/components/dayoffpilot.calendar) |
 | [default_config](https://www.home-assistant.io/components/default_config) |
 | [derivative](https://www.home-assistant.io/components/derivative) |
 | [derivative.sensor](https://www.home-assistant.io/components/derivative.sensor) |
@@ -310,6 +314,7 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [goodwe.number](https://www.home-assistant.io/components/goodwe.number) |
 | [goodwe.select](https://www.home-assistant.io/components/goodwe.select) |
 | [goodwe.sensor](https://www.home-assistant.io/components/goodwe.sensor) |
+| [goodwe.switch](https://www.home-assistant.io/components/goodwe.switch) |
 | [google_drive](https://www.home-assistant.io/components/google_drive) |
 | [google_drive.sensor](https://www.home-assistant.io/components/google_drive.sensor) |
 | [google_home](https://www.home-assistant.io/components/google_home) |
@@ -445,6 +450,7 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [matter.fan](https://www.home-assistant.io/components/matter.fan) |
 | [matter.light](https://www.home-assistant.io/components/matter.light) |
 | [matter.lock](https://www.home-assistant.io/components/matter.lock) |
+| [matter.notify](https://www.home-assistant.io/components/matter.notify) |
 | [matter.number](https://www.home-assistant.io/components/matter.number) |
 | [matter.select](https://www.home-assistant.io/components/matter.select) |
 | [matter.sensor](https://www.home-assistant.io/components/matter.sensor) |
@@ -461,6 +467,7 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [media_player](https://www.home-assistant.io/components/media_player) |
 | [media_source](https://www.home-assistant.io/components/media_source) |
 | [met](https://www.home-assistant.io/components/met) |
+| [met.sensor](https://www.home-assistant.io/components/met.sensor) |
 | [met.weather](https://www.home-assistant.io/components/met.weather) |
 | [mobile_app](https://www.home-assistant.io/components/mobile_app) |
 | [mobile_app.binary_sensor](https://www.home-assistant.io/components/mobile_app.binary_sensor) |
@@ -515,6 +522,7 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [openweathermap.sensor](https://www.home-assistant.io/components/openweathermap.sensor) |
 | [openweathermap.weather](https://www.home-assistant.io/components/openweathermap.weather) |
 | [orphan_cleaner](https://www.home-assistant.io/components/orphan_cleaner) |
+| [otbr](https://www.home-assistant.io/components/otbr) |
 | [panel_custom](https://www.home-assistant.io/components/panel_custom) |
 | [persistent_notification](https://www.home-assistant.io/components/persistent_notification) |
 | [person](https://www.home-assistant.io/components/person) |
@@ -562,6 +570,9 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [sabnzbd.number](https://www.home-assistant.io/components/sabnzbd.number) |
 | [sabnzbd.sensor](https://www.home-assistant.io/components/sabnzbd.sensor) |
 | [satellitetracker](https://www.home-assistant.io/components/satellitetracker) |
+| [satellitetracker.binary_sensor](https://www.home-assistant.io/components/satellitetracker.binary_sensor) |
+| [satellitetracker.device_tracker](https://www.home-assistant.io/components/satellitetracker.device_tracker) |
+| [satellitetracker.sensor](https://www.home-assistant.io/components/satellitetracker.sensor) |
 | [scene](https://www.home-assistant.io/components/scene) |
 | [schedule](https://www.home-assistant.io/components/schedule) |
 | [script](https://www.home-assistant.io/components/script) |
@@ -635,6 +646,10 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [start_time.sensor](https://www.home-assistant.io/components/start_time.sensor) |
 | [statistics](https://www.home-assistant.io/components/statistics) |
 | [statistics.sensor](https://www.home-assistant.io/components/statistics.sensor) |
+| [storage_manager](https://www.home-assistant.io/components/storage_manager) |
+| [storage_manager.binary_sensor](https://www.home-assistant.io/components/storage_manager.binary_sensor) |
+| [storage_manager.button](https://www.home-assistant.io/components/storage_manager.button) |
+| [storage_manager.sensor](https://www.home-assistant.io/components/storage_manager.sensor) |
 | [stream](https://www.home-assistant.io/components/stream) |
 | [stt](https://www.home-assistant.io/components/stt) |
 | [sun](https://www.home-assistant.io/components/sun) |
@@ -688,12 +703,14 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [tts](https://www.home-assistant.io/components/tts) |
 | [unifi](https://www.home-assistant.io/components/unifi) |
 | [unifi.button](https://www.home-assistant.io/components/unifi.button) |
+| [unifi.date](https://www.home-assistant.io/components/unifi.date) |
 | [unifi.device_tracker](https://www.home-assistant.io/components/unifi.device_tracker) |
 | [unifi.image](https://www.home-assistant.io/components/unifi.image) |
 | [unifi.light](https://www.home-assistant.io/components/unifi.light) |
 | [unifi.select](https://www.home-assistant.io/components/unifi.select) |
 | [unifi.sensor](https://www.home-assistant.io/components/unifi.sensor) |
 | [unifi.switch](https://www.home-assistant.io/components/unifi.switch) |
+| [unifi.time](https://www.home-assistant.io/components/unifi.time) |
 | [unifi.update](https://www.home-assistant.io/components/unifi.update) |
 | [unifi_discovery](https://www.home-assistant.io/components/unifi_discovery) |
 | [unifi_insights](https://www.home-assistant.io/components/unifi_insights) |
@@ -894,7 +911,7 @@ Generated by the [custom readme integration](https://github.com/custom-component
 [home-assistant]: https://home-assistant.io
 
 [ha-version]: https://www.home-assistant.io/blog/categories/release-notes/
-[ha-version-shield]: https://img.shields.io/badge/2026.12.4-555555?style=flat-square&logo=home-assistant
+[ha-version-shield]: https://img.shields.io/badge/2027.1.0b0-555555?style=flat-square&logo=home-assistant
 
 [github-build-status-shield]: https://img.shields.io/github/actions/workflow/status/bacco007/HomeAssistantConfig/homeassistant.yaml?branch=master&style=flat-square&logo=github-actions&logoColor=838B95
 [github-build-status]: https://github.com/bacco007/HomeAssistantConfig/actions/workflows/homeassistant.yaml

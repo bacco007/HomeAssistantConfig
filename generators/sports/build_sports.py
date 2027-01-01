@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse, copy, datetime as dt, json, os, pathlib, re, shutil, sys, tempfile
 from collections import defaultdict
 from templates.result_styles import polish
+from templates.standings_card import validate as validate_standing, single as standing_card, group_cards
 try:
     import yaml
 except ImportError:
@@ -15,6 +16,7 @@ ENTITY = re.compile(r"^(sensor|calendar)\.[a-z0-9_]+$")
 KEY = re.compile(r"^[a-z0-9_]+$")
 RESULTS_DIR = "cards/sport/results/"
 RESULTS_INCLUDE_DIR = "/config/ui/" + RESULTS_DIR
+LEAGUE_MAP = "dashboards/display/common/league_next_games.yaml"
 class Include(str):
     pass
 class Loader(yaml.SafeLoader):
@@ -63,14 +65,20 @@ def boolean(obj,name,location):
 def build(cfg):
     require(isinstance(cfg,dict) and cfg.get("version")==1,"Expected catalogue version: 1")
     settings,groups,sections,entries=(cfg[k] for k in ("settings","fixture_groups","result_sections","entries"))
+    leagues=cfg.get("league_next_games",{})
+    require(isinstance(leagues,dict),"league_next_games must be a mapping of competition names to sensor IDs")
+    for label,entity in leagues.items():
+        require(isinstance(label,str) and label.strip(),"Competition names must be nonempty text")
+        require(isinstance(entity,str),f"league_next_games.{label} must be a sensor entity ID")
+        entities(entity)
+    require(len(set(leagues.values()))==len(leagues),"Each competition must have a different sensor")
     profiles=read(TEMPLATES/"result_profiles.yaml")
     for key,lo,hi in [("fixture_rows",1,10),("extra_fixture_rows",0,40),("recent_results_days",1,365),("result_rows",1,100),("planner_max_height",120,1200)]:
         val=settings[key];require(type(val) is int and lo<=val<=hi,f"settings.{key} must be an integer from {lo} to {hi}")
     boolean(settings,"hide_empty_fixtures","settings")
     boolean(settings,"results_overview","settings")
-    require(settings.get("results_layout","hub") in ("hub","expanded"),"settings.results_layout must be hub or expanded")
-    popup_key=settings.get("popup_style_key","initial_style")
-    require(popup_key in ("initial_style","size"),"settings.popup_style_key must be initial_style or size")
+    boolean(settings,"modern_standings","settings")
+    require(settings.get("results_layout","tabs") in ("tabs","hub","expanded"),"settings.results_layout must be tabs, hub (legacy alias), or expanded")
     limit=settings.get("overview_rows",6)
     require(type(limit) is int and 1<=limit<=12,"settings.overview_rows must be an integer from 1 to 12")
     for k in ("planner_week_source","planner_day_source"): require(isinstance(settings[k],str),f"{k} must be an entity");entities(settings[k])
@@ -109,6 +117,7 @@ def build(cfg):
             require(r.get("section") in sections,f"{k}: unknown result section {r.get('section')!r}")
             require(isinstance(r.get("title"),str) and r["title"].strip(),f"{k}: missing results title")
             entities(r["source"])
+            validate_standing(r)
             require(type(r["column"]) is int and 1<=r["column"]<=sections[r["section"]]["columns"],f"{k}: results column outside section")
             require(type(r["order"]) is int and r["order"]>=0,f"{k}: invalid order")
             boolean(r,"enabled",k+".results")
@@ -142,6 +151,14 @@ def build(cfg):
         files[f"cards/sport/column_{col}.yaml"]=column
     f=read(TEMPLATES/"favourites_card.yaml")
     f["content"]=f["content"].replace("__LIVE_SELECTION__",jinja("live_selection.jinja",TRACKED=tracked,RECENT_DAYS=settings["recent_results_days"]))
+    if "league_next_games" in cfg:
+        files[LEAGUE_MAP]=leagues
+    if leagues:
+        league_card=read(TEMPLATES/"league_next_card.yaml")
+        league_card["entities"]=[*leagues.values(),"sensor.time"]
+        league_card["bindings"][0]["bind"]=league_card["bindings"][0]["bind"].replace("__LEAGUES__",json.dumps(leagues,ensure_ascii=True))
+        f={"type":"vertical-stack","cards":[f,{"type":"custom:bubble-card","card_type":"separator","name":"Competition fixtures & results","icon":"mdi:trophy-outline","styles":".bubble-line { background:var(--ha-card-background);opacity:1; }"},league_card]}
+        used.update(leagues.values())
     files["cards/sport/favourites.yaml"]=f
     p=read(TEMPLATES/"planner_card.yaml")
     p["cards"][1]["content"]=jinja("planner.jinja",CALENDARS=calendars,WEEK_SOURCE=settings["planner_week_source"],DAY_SOURCE=settings["planner_day_source"],MAX_HEIGHT=settings["planner_max_height"])
@@ -149,19 +166,26 @@ def build(cfg):
     used.update([settings["planner_week_source"],settings["planner_day_source"]])
     # Sport-specific accent colours distinguish sections without altering theme backgrounds.
     colours={"australian_rules":"#eaa74a","cricket":"#70c89b","football":"#63b8f0","rugby_league":"#c3a0fa","rugby_union":"#70c89b","basketball":"#efab66","baseball":"#63b8f0","american_football":"#c3a0fa","ice_hockey":"#71c9dc","motorsport":"#ef8e92"}
+    def scope_for(r):
+        return sorted(set(aliases)|{a.strip().lower() for e in enabled.values() if e.get("favourite",False) for a in e.get("standing_aliases",{}).get(r["profile"],[])})
+
     def table(r):
+        scope=scope_for(r)
+        if settings.get("modern_standings",True):
+            modern=standing_card(r,scope,colours.get(r["section"],"var(--accent-color)"))
+            if modern:
+                if modern.get("form_source"):used.add(modern["form_source"])
+                if modern.get("root_source"):used.add(modern["root_source"])
+                return modern
         obj=copy.deepcopy(profiles[r["profile"]])
         obj["title"]=r["title"];obj["entities"]={"include":r["source"]}
-        # Bind the global favourite list, plus profile-only aliases such as Sydney in the AFL.
-        scope=sorted(set(aliases)|{a.strip().lower() for e in enabled.values() if e.get("favourite",False) for a in e.get("standing_aliases",{}).get(r["profile"],[])})
         for col in obj["columns"]:
             if "modify" in col:col["modify"]=col["modify"].replace("__SPORT_FAVOURITES__",json.dumps(scope,ensure_ascii=True))
         polish(obj,scope,colours.get(r["section"],"var(--accent-color)"))
         if r["profile"]=="match_results":
             obj["max_rows"]=settings["result_rows"]
             if r.get("history",True):
-                full=copy.deepcopy(obj);full.pop("max_rows",None);full["title"]="All completed matches"
-                return {"type":"vertical-stack","cards":[obj,{"type":"custom:mushroom-chips-card","alignment":"end","chips":[{"type":"template","icon":"mdi:history","content":"Full history","tap_action":{"action":"fire-dom-event","browser_mod":{"service":"browser_mod.popup","data":{"title":r["title"]+" · History",popup_key:"wide","content":full}}}}]}]}
+                return {"type":"custom:tbsh-sports-history","card":obj}
         return obj
     def result_fragment(name, card):
         """Write one complete nested card and reference it as a YAML value."""
@@ -170,7 +194,9 @@ def build(cfg):
         files[filename]=card
         return Include(RESULTS_INCLUDE_DIR+name+".yaml")
     view=read(TEMPLATES/"results_view.yaml"); rows=next(c["cards"] for c in view["cards"] if isinstance(c,dict) and c.get("view_layout",{}).get("grid-area")=="content")
-    mode=settings.get("results_layout","hub")
+    mode=settings.get("results_layout","tabs")
+    if mode=="hub":mode="tabs"  # Preserve existing catalogues without preserving popup behaviour.
+    pages=[]
     if settings.get("results_overview",True):
         overview_teams=[]
         for e in enabled.values():
@@ -200,39 +226,38 @@ def build(cfg):
                 for alias in e.get("standing_aliases",{}).get(profile,[]):
                     scope.setdefault(alias.lower(),k)
             for src in entities(r["source"]):
-                standings.append({"entity":src,"title":r["title"],"aliases":scope})
-        overview={"type":"custom:tailwindcss-template-card","ignore_line_breaks":True,"content":jinja("results_overview.jinja",TEAMS=overview_teams,STANDINGS=standings,ALIASES=aliases_global,DAYS=settings["recent_results_days"],LIMIT=limit),"card_mod":{"style":"ha-card { background:none !important; border:0 !important; box-shadow:none !important; }"}}
+                standings.append({"entity":src,"title":r["title"],"aliases":scope,"profile":profile})
+        overview={"type":"custom:tailwind-template-card","parse_jinja":True,"ignore_line_breaks":True,"content":jinja("results_overview.jinja",TEAMS=overview_teams,STANDINGS=standings,ALIASES=aliases_global,DAYS=settings["recent_results_days"],LIMIT=limit),"card_mod":{"style":"ha-card { background:none !important; border:0 !important; box-shadow:none !important; }"}}
         overview_ref=result_fragment("overview",overview)
         if mode=="expanded":rows.append(overview_ref)
-    tiles=[]
-    tile_colours={"australian_rules":"amber","cricket":"green","football":"blue","rugby_league":"purple","rugby_union":"green","basketball":"orange","baseball":"blue","american_football":"purple","ice_hockey":"cyan","motorsport":"red"}
+        else:pages.append({"id":"overview","title":"Overview","icon":"mdi:view-dashboard-outline","card":overview_ref})
     for sid,section in sections.items():
         rr=result_map[sid]
         if not rr: continue
+        grouped,consumed=group_cards(rr,scope_for,colours.get(sid,"var(--accent-color)")) if settings.get("modern_standings",True) else ([],set())
+        for card in grouped:
+            if card.get("root_source"):used.add(card["root_source"])
+            if card.get("form_source"):used.add(card["form_source"])
         cols=[]
         for col in range(1,section["columns"]+1):
-            cards=[table(r) for r in sorted(rr,key=lambda t:t["order"]) if r["column"]==col]
+            cards=[table(r) for r in sorted(rr,key=lambda t:t["order"]) if r["column"]==col and id(r) not in consumed]
             if cards:cols.append(cards[0] if len(cards)==1 else {"type":"vertical-stack","cards":cards})
         count=len(cols)
         layout={"grid-template-columns":f"repeat({count}, minmax(0, 1fr))","grid-gap":"12px","align-items":"start","margin":0,"padding":0,"mediaquery":{"(max-width: 900px)":{"grid-template-columns":"1fr"}}}
         if count>=3:layout["mediaquery"]["(min-width: 901px) and (max-width: 1599px)"]={"grid-template-columns":"repeat(2, minmax(0, 1fr))"}
         content={"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":layout,"cards":cols}
+        if grouped:
+            combined=grouped+([content] if cols else [])
+            content=combined[0] if len(combined)==1 else {"type":"vertical-stack","cards":combined}
         sport_ref=result_fragment(sid.replace("_","-"),content)
         if mode=="expanded":
             rows.extend([{"type":"custom:bubble-card","card_type":"separator","name":section["name"],"icon":section["icon"]},sport_ref])
         else:
-            result_count=sum(r["profile"]=="match_results" for r in rr)
-            standings_count=len(rr)-result_count
-            summary=" · ".join(x for x in [f"{standings_count} standings" if standings_count else "",f"{result_count} results" if result_count else ""] if x)
-            tiles.append({"type":"custom:mushroom-legacy-template-card","primary":section["name"],"secondary":summary,"icon":section["icon"],"icon_color":tile_colours.get(sid,"blue"),"layout":"horizontal","tap_action":{"action":"fire-dom-event","browser_mod":{"service":"browser_mod.popup","data":{"title":section["name"]+" · Standings & results",popup_key:"fullscreen","content":sport_ref}}},"card_mod":{"style":"ha-card { border-radius:14px; min-height:76px; box-shadow:none !important; }"}})
-    if mode=="hub":
-        rows.append({"type":"custom:bubble-card","card_type":"separator","name":"Browse by sport","icon":"mdi:trophy-outline","styles":".bubble-line { background:var(--ha-card-background);opacity:1; }"})
-        if tiles:
-            navigation={"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"repeat(auto-fit, minmax(min(100%, 210px), 1fr))","grid-gap":"10px","margin":0,"padding":0},"cards":tiles}
-        else:
-            navigation={"type":"markdown","content":"No sports enabled in the results catalogue."}
+            pages.append({"id":sid,"title":section["name"],"icon":section["icon"],
+                          "accent":colours.get(sid,"var(--accent-color)"),"card":sport_ref})
+    if mode=="tabs":
+        navigation={"type":"custom:tbsh-sports-results-browser","pages":pages} if pages else {"type":"markdown","content":"No sports enabled in the results catalogue."}
         rows.append(result_fragment("navigation",navigation))
-        if settings.get("results_overview",True):rows.append(overview_ref)
     files["sport-results.yaml"]=view
     stats={"entries":len(entries),"enabled":len(enabled),"fixture_cards":sum(map(len,fixture_map.values())),"live_groups":len(tracked),"planner_calendars":len(calendars),"results_tables":sum(map(len,result_map.values())),"result_sections":sum(bool(v) for v in result_map.values())}
     return {k:render_yaml(v) for k,v in files.items()},stats,used
@@ -254,12 +279,17 @@ def main():
     parser.add_argument("--check",action="store_true",help="Validate and report without writing")
     parser.add_argument("--inventory",type=pathlib.Path,help="Optional HA entity inventory TSV (read only)")
     parser.add_argument("--install",action="store_true",help="Explicitly copy to existing HA dashboard files with backup")
-    parser.add_argument("--results-only",action="store_true",help="Generate and install only the results view and its included cards")
+    scope=parser.add_mutually_exclusive_group()
+    scope.add_argument("--league-games-only",action="store_true",help="Generate and install only favourites and shared competition mapping")
+    scope.add_argument("--results-only",action="store_true",help="Generate and install only the results view and its included cards")
     parser.add_argument("--ha-root",type=pathlib.Path,default=pathlib.Path("/config"))
     parser.add_argument("--results-view",type=pathlib.Path,help="Existing sport-results.yaml path relative to HA config root, or absolute")
     args=parser.parse_args()
     try:
-        files,stats,used=build(read(args.config))
+        cfg=read(args.config)
+        require(not args.league_games_only or "league_next_games" in cfg,"Add league_next_games to sports.yaml first (use {} to remove all competitions)")
+        files,stats,used=build(cfg)
+        if "league_next_games" in cfg: stats["league_next_games"]=len(cfg["league_next_games"])
         print("Catalogue summary")
         for k,v in stats.items():print(f"  {k.replace('_',' ').title()}: {v}")
         if args.inventory:
@@ -274,12 +304,16 @@ def main():
             return
         if args.results_only:
             files={name:text for name,text in files.items() if name=="sport-results.yaml" or name.startswith(RESULTS_DIR)}
+        if args.league_games_only:
+            files={name:text for name,text in files.items() if name in ("cards/sport/favourites.yaml",LEAGUE_MAP)}
         for name,text in files.items():atomic_write(args.output/name,text)
         print(f"Generated {len(files)} files in {args.output}")
         if args.install:
-            require(args.results_view is not None,"--install requires --results-view pointing to your existing file")
-            root=args.ha_root.resolve();result=(root/args.results_view).resolve()
-            require(result.is_relative_to(root) and result.name=="sport-results.yaml" and result.is_file(),"Results view must be an existing sport-results.yaml inside HA configuration")
+            root=args.ha_root.resolve();result=None
+            if "sport-results.yaml" in files:
+                require(args.results_view is not None,"--install requires --results-view pointing to your existing file")
+                result=(root/args.results_view).resolve()
+                require(result.is_relative_to(root) and result.name=="sport-results.yaml" and result.is_file(),"Results view must be an existing sport-results.yaml inside HA configuration")
             destinations={name:result if name=="sport-results.yaml" else (root/"ui"/name).resolve() for name in files}
             require(len(set(destinations.values()))==len(files),"Duplicate installation destinations")
             sport_dir=(root/"ui/cards/sport").resolve()
@@ -291,6 +325,10 @@ def main():
                 if name.startswith(RESULTS_DIR):
                     require(dest.parent==results_dir,f"Results fragment destination outside results directory: {dest}")
                     require(not dest.exists() or dest.is_file(),f"Results fragment is not a file: {dest}")
+                elif name==LEAGUE_MAP:
+                    common=(root/"ui/dashboards/display/common").resolve()
+                    require(common.is_relative_to(root) and common.is_dir() and dest==common/"league_next_games.yaml", "Expected existing display common directory")
+                    require(not dest.exists() or dest.is_file(),f"League mapping is not a file: {dest}")
                 else:
                     require(dest.is_file(),f"Refusing to install over missing/outside file: {dest}")
             backup=ROOT/"backups"/dt.datetime.now().strftime("%Y%m%d-%H%M%S-%f")

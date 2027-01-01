@@ -19,63 +19,139 @@ view_layout:
     mediaquery: "(max-width: 768px), (max-width: 1000px) and (pointer: coarse) and (hover: none)"
 
 cards:
-  - type: custom:auto-entities
-
-    card_param: cards
-
-    card:
-      type: vertical-stack
-
-    filter:
-      template: |
-        {% from 'navigation.jinja' import
-          get_navigation,
-          get_navigation_groups
-        %}
-
-        {% set navigation = get_navigation | as_function %}
-        {% set groups = get_navigation_groups | as_function %}
-        {% set destinations = navigation() %}
-        {% set ns = namespace(cards=[]) %}
-
-        {% for group in groups() %}
-
-          {% set tiles = namespace(cards=[]) %}
-
-          {% for item in destinations
-            | selectattr('group', 'equalto', group.id) %}
-
-            {% set tiles.cards = tiles.cards + [{
-              'type': 'custom:button-card',
-              'template': 'mobile_navigation_tile',
-              'name': item.name,
-              'icon': item.icon,
-              'variables': {
-                'path': item.path
-              }
-            }] %}
-
-          {% endfor %}
-
-          {% if tiles.cards | count > 0 %}
-
-            {% set ns.cards = ns.cards + [
-              {
-                'type': 'custom:bubble-card',
-                'card_type': 'separator',
-                'name': group.name,
-                'icon': group.icon
-              },
-              {
-                'type': 'grid',
-                'columns': 4,
-                'square': false,
-                'cards': tiles.cards
-              }
-            ] %}
-
-          {% endif %}
-
-        {% endfor %}
-
-        {{ ns.cards | to_json }}
+  - type: vertical-stack
+    cards:
+      # BEGIN GENERATED NAVIGATION
+      - type: custom:bubble-card
+        card_type: separator
+        name: Home & personal
+        icon: mdi:account-outline
+      - type: grid
+        columns: 4
+        square: false
+        cards:
+          - type: custom:button-card
+            template: mobile_navigation_tile
+            name: Home
+            icon: mdi:home-outline
+            variables:
+              path: home
+          - type: custom:button-card
+            template: mobile_navigation_tile
+            name: Health
+            icon: mdi:heart
+            variables:
+              path: health
+          - type: custom:button-card
+            template: mobile_navigation_tile
+            name: Devices
+            icon: mdi:devices
+            variables:
+              path: devices
+          - type: custom:button-card
+            template: mobile_navigation_tile
+            name: Random
+            icon: mdi:badge-account
+            variables:
+              path: random
+          - type: custom:button-card
+            template: mobile_navigation_tile
+            name: Untappd
+            icon: mdi:beer-outline
+            variables:
+              path: untappd
+      - type: custom:bubble-card
+        card_type: separator
+        name: Environment & infrastructure
+        icon: mdi:earth
+      - type: grid
+        columns: 4
+        square: false
+        cards:
+          - type: custom:button-card
+            template: mobile_navigation_tile
+            name: Weather
+            icon: mdi:weather-cloudy-alert
+            variables:
+              path: weather
+          - type: custom:button-card
+            template: mobile_navigation_tile
+            name: Solar
+            icon: mdi:solar-power-variant-outline
+            variables:
+              path: solar
+          - type: custom:button-card
+            template: mobile_navigation_tile
+            name: Electricity
+            icon: mdi:transmission-tower
+            variables:
+              path: electricity
+          - type: custom:button-card
+            template: mobile_navigation_tile
+            name: Tamworth
+            icon: mdi:city-variant-outline
+            variables:
+              path: tamworth
+          - type: custom:button-card
+            template: mobile_navigation_tile
+            name: Flight Tracker
+            icon: mdi:shield-airplane-outline
+            variables:
+              path: flighttracker
+          - type: custom:button-card
+            template: mobile_navigation_tile
+            name: Space
+            icon: mdi:rocket-launch-outline
+            variables:
+              path: space
+          - type: custom:button-card
+            template: mobile_navigation_tile
+            name: Network
+            icon: mdi:lan
+            variables:
+              path: network
+          - type: custom:button-card
+            template: mobile_navigation_tile
+            name: Server
+            icon: mdi:server-outline
+            variables:
+              path: server
+      - type: custom:bubble-card
+        card_type: separator
+        name: Entertainment
+        icon: mdi:play-circle-outline
+      - type: grid
+        columns: 4
+        square: false
+        cards:
+          - type: custom:button-card
+            template: mobile_navigation_tile
+            name: Music
+            icon: mdi:music-note-outline
+            variables:
+              path: music
+          - type: custom:button-card
+            template: mobile_navigation_tile
+            name: News
+            icon: mdi:newspaper-variant-outline
+            variables:
+              path: news
+          - type: custom:button-card
+            template: mobile_navigation_tile
+            name: Sport
+            icon: mdi:football-australian
+            variables:
+              path: sport
+          - type: custom:button-card
+            template: mobile_navigation_tile
+            name: Sport Results
+            icon: mdi:trophy-variant-outline
+            variables:
+              path: sport-results
+          - type: custom:button-card
+            template: mobile_navigation_tile
+            name: TV & Movies
+            icon: mdi:television
+            variables:
+              path: tv-movies
+      # END GENERATED NAVIGATION

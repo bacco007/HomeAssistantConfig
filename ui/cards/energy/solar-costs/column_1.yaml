@@ -1,50 +1,188 @@
 ---
 type: vertical-stack
 cards:
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - input_boolean.energy_critical_peak_active
+      - input_boolean.energy_super_export_enabled
+      - sensor.energy_free_allowance_remaining
+      - sensor.energy_tariff_current
+      - sensor.energy_tariff_export_rate
+      - sensor.energy_tariff_import_rate
+      - sensor.energy_tariff_minutes_remaining
+      - sensor.time
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-reading]'
+        type: text
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const n = num(this.dataset.reading);
+          if (n === null || (this.dataset.nonnegative === 'true' && n < 0)) return '—';
+          const value = n * Number(this.dataset.factor || '1');
+          const prefix = this.dataset.prefix || '';
+          const rendered = value.toFixed(Number(this.dataset.decimals || '1'));
+          return (prefix === '$' && rendered.startsWith('-') ? '-$' + rendered.slice(1) : prefix + rendered) + (this.dataset.unit || '');
+      - selector: '[data-state]'
+        type: text
+        bind: |
+          const raw = hass.states[this.dataset.state]?.state;
+          if (typeof raw !== 'string' || !raw.trim() || ['unknown','unavailable','undefined','nan','infinity','-infinity'].includes(raw.toLowerCase())) return 'Unavailable';
+          return raw.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase());
+      - selector: '[data-clock-marker]'
+        type: style
+        bind: |
+          const raw = hass.states['sensor.time']?.state;
+          const m = /^([01][0-9]|2[0-3]):([0-5][0-9])$/.exec(raw || '');
+          const mins = m ? Number(m[1])*60 + Number(m[2]) : null;
+          return mins === null ? 'display:none' : 'left:' + (mins/14.4) + '%';
+      - selector: '[data-clock-label]'
+        type: text
+        bind: |
+          const raw = hass.states['sensor.time']?.state;
+          const m = /^([01][0-9]|2[0-3]):([0-5][0-9])$/.exec(raw || '');
+          const mins = m ? Number(m[1])*60 + Number(m[2]) : null;
+          return mins === null ? 'Local time unavailable' : raw;
     content: |-
-      {% macro val(e,d=1,u='',scale=1) %}{% if is_number(states(e)) %}{{ (states(e)|float / scale)|round(d) }}{{ u }}{% else %}—{% endif %}{% endmacro %}<div class="p-4"><div class="text-xs uppercase tracking-widest opacity-60">ZeroHero</div><div class="text-lg font-semibold mb-3">Tariff timeline</div><div class="flex justify-between items-center"><b class="text-xl">{{ states('sensor.energy_tariff_current')|title }}</b><b style="color:#fbbf24">${{ val('sensor.energy_tariff_import_rate',3,'/kWh',1) }}</b></div><svg viewBox="0 0 320 70" style="width:100%">{% for a,b,c in [(0,12,'#d97706'),(12,15,'#22c55e'),(15,16,'#d97706'),(16,23,'#ef4444'),(23,24,'#d97706')] %}<rect x="{{5+a*310/24}}" y="15" width="{{(b-a)*310/24}}" height="22" fill="{{c}}"/>{% endfor %}{% set x=5+(now().hour+now().minute/60)*310/24 %}<line x1="{{x}}" x2="{{x}}" y1="7" y2="43" stroke="white" stroke-width="2"/>{% for h in [0,6,12,18,24] %}<text x="{{5+h*310/24}}" y="55" text-anchor="{{'start' if h==0 else 'end' if h==24 else 'middle'}}" font-size="10" fill="currentColor">{{'%02d'|format(h)}}:00</text>{% endfor %}</svg><div class="text-xs opacity-70">Amber shoulder · Green free allowance · Red peak</div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Next change in</span><b>{{ val('sensor.energy_tariff_minutes_remaining',0,' min',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Free allowance remaining</span><b>{{ val('sensor.energy_free_allowance_remaining',1,' kWh',1) }}</b></div></div>
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+      <div class="@container p-3 min-w-0 space-y-2">
+      <div class="text-base font-semibold mb-3">Globird tariff</div>
+      <div class="flex justify-between items-start gap-2">
+      <div>
+      <div class="text-xs opacity-75">Current tariff</div>
+      <div class="text-xl">
+      <span class="font-semibold" data-state="sensor.energy_tariff_current">Unavailable</span></div>
+      </div>
+      <div class="text-right">
+      <div class="text-xs opacity-75">Import rate</div>
+      <div class="text-xl">
+      <span class="font-semibold tabular-nums" style="color:#fbbf24" data-reading="sensor.energy_tariff_import_rate" data-unit="/kWh" data-decimals="3" data-factor="1" data-prefix="$" data-nonnegative="false">—</span></div>
+      </div>
+      </div>
+      <div class="text-xs flex justify-between">
+      <span>Regular daily schedule</span>
+      <span data-clock-label>Local time unavailable</span></div>
+      <div class="relative">
+      <div class="h-4 rounded-md overflow-hidden flex">
+      <div style="width:50%;background:#d97706"></div>
+      <div style="width:12.5%;background:#22c55e"></div>
+      <div style="width:4.1667%;background:#d97706"></div>
+      <div style="width:29.1667%;background:#ef4444"></div>
+      <div style="width:4.1666%;background:#d97706"></div>
+      </div>
+      <div data-clock-marker class="absolute top-0 bottom-0" style="display:none">
+      <div style="width:2px;height:100%;background:white;box-shadow:0 0 0 1px #111827;transform:translateX(-50%)"></div>
+      </div>
+      </div>
+      <div class="flex justify-between text-xs opacity-75">
+      <span>00</span>
+      <span>06</span>
+      <span>12</span>
+      <span>18</span>
+      <span>24</span></div>
+      <div class="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+      <span style="color:#4ade80">● 12–15 free window</span>
+      <span style="color:#f87171">● 16–23 peak</span>
+      <span style="color:#fbbf24">● Other periods</span></div>
+      <div class="grid grid-cols-2 gap-2">
+      <button type="button" data-entity="sensor.energy_tariff_minutes_remaining" aria-label="Next change: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Next change</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="sensor.energy_tariff_minutes_remaining" data-unit=" min" data-decimals="0" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.energy_free_allowance_remaining" aria-label="Free allowance left: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Free allowance left</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:#4ade80" data-reading="sensor.energy_free_allowance_remaining" data-unit=" kWh" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.energy_tariff_export_rate" aria-label="Export rate: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Export rate</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="sensor.energy_tariff_export_rate" data-unit="/kWh" data-decimals="3" data-factor="1" data-prefix="$" data-nonnegative="false">—</span></div>
+      </button>
+      <button type="button" data-entity="input_boolean.energy_super_export_enabled" aria-label="Super Export: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Super Export</div>
+      <span class="font-semibold" data-state="input_boolean.energy_super_export_enabled">Unavailable</span></button>
+      </div>
+      <button type="button" data-entity="input_boolean.energy_critical_peak_active" aria-label="Critical Peak manual event: details" class="w-full flex flex-wrap justify-between items-baseline gap-2 text-left py-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;border-bottom:1px solid rgba(128,128,128,.15);color:inherit">
+      <span class="text-sm opacity-75">Critical Peak manual event</span>
+      <span class="font-semibold" data-state="input_boolean.energy_critical_peak_active">Unavailable</span></button>
+      <div class="text-xs opacity-65 mt-2">The green period is the free allowance window, not a guarantee of a zero rate. Live rates above include existing tariff logic.</div>
+      </div>
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - input_number.energy_supply_charge
+      - sensor.energy_cost_import_daily
+      - sensor.energy_cost_net_daily
+      - sensor.energy_cost_net_daily_before_zerohero
+      - sensor.energy_credit_feed_in_daily
+      - sensor.energy_credit_super_export_daily
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-reading]'
+        type: text
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const n = num(this.dataset.reading);
+          if (n === null || (this.dataset.nonnegative === 'true' && n < 0)) return '—';
+          const value = n * Number(this.dataset.factor || '1');
+          const prefix = this.dataset.prefix || '';
+          const rendered = value.toFixed(Number(this.dataset.decimals || '1'));
+          return (prefix === '$' && rendered.startsWith('-') ? '-$' + rendered.slice(1) : prefix + rendered) + (this.dataset.unit || '');
     content: |-
-      {% macro val(e,d=1,u='',scale=1) %}{% if is_number(states(e)) %}{{ (states(e)|float / scale)|round(d) }}{{ u }}{% else %}—{% endif %}{% endmacro %}<div class="p-4"><div class="text-xs uppercase tracking-widest opacity-60">Today</div><div class="text-lg font-semibold mb-3">Estimated bill</div><div class="text-3xl font-bold">${{ val('sensor.energy_cost_net_daily_before_zerohero',2,'',1) }}</div><div class="text-xs opacity-60 mb-3">Today before ZeroHero · partial collection possible</div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Supply</span><b>{{ val('input_number.energy_supply_charge',2,' AUD',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Import</span><b>{{ val('sensor.energy_cost_import_daily',2,' AUD',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Feed-in</span><b>{{ val('sensor.energy_credit_feed_in_daily',2,' AUD',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Super Export</span><b>{{ val('sensor.energy_credit_super_export_daily',2,' AUD',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Net after ZeroHero</span><b>{{ val('sensor.energy_cost_net_daily',2,' AUD',1) }}</b></div></div>
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
-    content: '<div class="p-3"><div class="text-base font-semibold mb-3">Today · estimated costs</div><div class="grid grid-cols-2
-      gap-3">
-
-      <div class="rounded-xl p-3 bg-white/5"><div class="text-xs opacity-70">Import cost</div><div class="text-xl font-semibold"
-      style="color:#f87171">{% if is_number(states(''sensor.energy_cost_import_daily'')) %}{{ states(''sensor.energy_cost_import_daily'') | float | round(2) }}
-      <span class="text-xs">$</span>{% elif has_value(''sensor.energy_cost_import_daily'') %}{{ states(''sensor.energy_cost_import_daily'') }}{%
-      else %}<span class="text-sm opacity-60">Awaiting data</span>{% endif %}</div></div>
-
-      <div class="rounded-xl p-3 bg-white/5"><div class="text-xs opacity-70">Before ZeroHero</div><div class="text-xl font-semibold"
-      style="color:#fbbf24">{% if is_number(states(''sensor.energy_cost_net_daily_before_zerohero'')) %}{{ states(''sensor.energy_cost_net_daily_before_zerohero'') | float | round(2) }}
-      <span class="text-xs">$</span>{% elif has_value(''sensor.energy_cost_net_daily_before_zerohero'') %}{{ states(''sensor.energy_cost_net_daily_before_zerohero'') }}{%
-      else %}<span class="text-sm opacity-60">Awaiting data</span>{% endif %}</div></div>
-
-      <div class="rounded-xl p-3 bg-white/5"><div class="text-xs opacity-70">Net after assessment</div><div class="text-xl
-      font-semibold" style="color:#4ade80">{% if is_number(states(''sensor.energy_cost_net_daily'')) %}{{ states(''sensor.energy_cost_net_daily'') | float | round(2) }}
-      <span class="text-xs">$</span>{% elif has_value(''sensor.energy_cost_net_daily'') %}{{ states(''sensor.energy_cost_net_daily'') }}{%
-      else %}<span class="text-sm opacity-60">Awaiting data</span>{% endif %}</div></div>
-
-      <div class="rounded-xl p-3 bg-white/5"><div class="text-xs opacity-70">Free import</div><div class="text-xl font-semibold"
-      style="color:#4ade80">{% if is_number(states(''sensor.energy_import_free_daily'')) %}{{ states(''sensor.energy_import_free_daily'') | float | round(2) }}
-      <span class="text-xs">kWh</span>{% elif has_value(''sensor.energy_import_free_daily'') %}{{ states(''sensor.energy_import_free_daily'') }}{%
-      else %}<span class="text-sm opacity-60">Awaiting data</span>{% endif %}</div></div>
-
-      <div class="rounded-xl p-3 bg-white/5"><div class="text-xs opacity-70">Paid import</div><div class="text-xl font-semibold"
-      style="color:#f87171">{% if is_number(states(''sensor.energy_paid_import_daily'')) %}{{ states(''sensor.energy_paid_import_daily'') | float | round(2) }}
-      <span class="text-xs">kWh</span>{% elif has_value(''sensor.energy_paid_import_daily'') %}{{ states(''sensor.energy_paid_import_daily'') }}{%
-      else %}<span class="text-sm opacity-60">Awaiting data</span>{% endif %}</div></div>
-
-      <div class="rounded-xl p-3 bg-white/5"><div class="text-xs opacity-70">Free allowance left</div><div class="text-xl
-      font-semibold" style="color:#60a5fa">{% if is_number(states(''sensor.energy_free_allowance_remaining'')) %}{{ states(''sensor.energy_free_allowance_remaining'') | float | round(2) }}
-      <span class="text-xs">kWh</span>{% elif has_value(''sensor.energy_free_allowance_remaining'') %}{{ states(''sensor.energy_free_allowance_remaining'') }}{%
-      else %}<span class="text-sm opacity-60">Awaiting data</span>{% endif %}</div></div>
-
-      </div></div>'
+      <div class="@container p-3 min-w-0 space-y-2">
+      <div class="text-base font-semibold mb-3">Today’s estimated bill</div>
+      <button type="button" data-entity="sensor.energy_cost_net_daily_before_zerohero" aria-label="Cost before ZeroHero: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-3xl font-bold">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="sensor.energy_cost_net_daily_before_zerohero" data-unit="" data-decimals="2" data-factor="1" data-prefix="$" data-nonnegative="false">—</span></div>
+      <div class="text-xs opacity-75">Estimated before ZeroHero</div>
+      </button>
+      <div class="grid grid-cols-2 gap-2">
+      <button type="button" data-entity="input_number.energy_supply_charge" aria-label="Supply: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Supply</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="input_number.energy_supply_charge" data-unit="" data-decimals="2" data-factor="1" data-prefix="$" data-nonnegative="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.energy_cost_import_daily" aria-label="Import: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Import</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:#f87171" data-reading="sensor.energy_cost_import_daily" data-unit="" data-decimals="2" data-factor="1" data-prefix="$" data-nonnegative="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.energy_credit_feed_in_daily" aria-label="Feed-in credit: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Feed-in credit</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:#4ade80" data-reading="sensor.energy_credit_feed_in_daily" data-unit="" data-decimals="2" data-factor="1" data-prefix="$" data-nonnegative="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.energy_credit_super_export_daily" aria-label="Super Export top-up: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Super Export top-up</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:#4ade80" data-reading="sensor.energy_credit_super_export_daily" data-unit="" data-decimals="2" data-factor="1" data-prefix="$" data-nonnegative="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.energy_cost_net_daily" aria-label="Net after ZeroHero: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Net after ZeroHero</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="sensor.energy_cost_net_daily" data-unit="" data-decimals="2" data-factor="1" data-prefix="$" data-nonnegative="false">—</span></div>
+      </button>
+      </div>
+      <div class="text-xs opacity-65 mt-2">AUD · partial collection possible; retailer bill remains authoritative.</div>
+      </div>
   - type: entities
     title: Import by tariff
     show_header_toggle: false

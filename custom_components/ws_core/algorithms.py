@@ -9,6 +9,7 @@ References:
   - Buck 1981: Frost point (saturation over ice)
   - Stull 2011: Wet-bulb temperature approximation
   - Steadman 1994 / BOM: Apparent temperature
+  - Steadman 1979 / Davis Instruments 2001: THW and THSW indices
   - Negretti & Zambra / Zambretti: Barometric forecaster
   - WMO No. 8, No. 306: Pressure tendency, Beaufort scale
   - Van Wagner 1987: Fire weather index structure (simplified)
@@ -206,36 +207,170 @@ def calculate_delta_t(tc: float, tw_c: float) -> float:
 # ---------------------------------------------------------------------------
 
 
-def calculate_thw_index(tc: float, rh: float, wind_ms: float) -> float | None:
-    """Davis THW (Temperature-Humidity-Wind) Index.
+# Wind increment (°F) added to the heat index, by air temperature (°F) and wind speed (mph).
+# Wind cools below skin temperature (about 93 °F) and warms above it.
+_DAVIS_WIND_TEMPS_F = tuple(range(50, 131, 5))
+_DAVIS_WIND_MPH = tuple(range(0, 41, 5))
+_DAVIS_WIND_INCREMENT_F = (
+    (0, -2, -4, -5, -6, -7, -8, -9, -9),  # 50 °F
+    (0, -1, -3, -5, -6, -7, -8, -9, -9),
+    (0, -1, -3, -5, -6, -7, -8, -9, -9),  # 60 °F
+    (0, 0, -3, -5, -6, -7, -8, -9, -9),
+    (0, 0, -2, -4, -5, -6, -7, -8, -9),  # 70 °F
+    (0, 0, -2, -3, -4, -5, -6, -7, -7),
+    (0, 0, -1, -2, -3, -5, -5, -6, -6),  # 80 °F
+    (0, 0, -1, -2, -3, -3, -4, -4, -4),
+    (0, 0, 0, -1, -2, -2, -2, -2, -2),  # 90 °F
+    (0, 0, 0, 0, 0, 0, 1, 1, 1),
+    (0, 0, 0, 0, 1, 2, 3, 3, 3),  # 100 °F
+    (0, 0, 0, 1, 2, 3, 4, 5, 5),
+    (0, 0, 0, 2, 3, 4, 5, 5, 6),  # 110 °F
+    (0, 0, 0, 1, 2, 3, 4, 6, 6),
+    (0, 0, 0, 1, 1, 2, 3, 4, 4),  # 120 °F
+    (0, 0, 0, 0, 0, 1, 1, 1, 1),
+    (0, 0, 0, 0, 0, 0, 0, 0, 0),  # 130 °F
+)
 
-    Extends the NWS Heat Index by adding a wind-cooling adjustment.
-    Returns None when heat index preconditions are not met (T < 27 °C or RH < 40 %).
-    Reference: Davis Instruments WeatherLink documentation.
+
+def _davis_humidity_base_f(tf: float, rh: float) -> float:
+    """Humidity term of the THW/THSW indices (°F), defined at every temperature.
+
+    Davis reads this from its own extension of Steadman's 1979 table. The two published
+    NWS heat index formulas (the simple one, and Rothfusz with its adjustments) approximate
+    it to about 2 °F RMS for 57-125 °F air while it reads up to 125 °F, and read lower beyond.
+    The NWS switches between them near 80 °F, which can jump by 6 °F in saturated air, so
+    this blends them from 75 to 80 °F. As in Davis's method, the result never falls below
+    57.2 °F or, when it is colder than that, below the air temperature.
     """
-    hi_c = calculate_heat_index(tc, rh)
-    if hi_c is None:
+    simple = (0.5 * (tf + 61.0 + (tf - 68.0) * 1.2 + rh * 0.094) + tf) / 2.0
+    weight = max(0.0, min(1.0, (tf - 75.0) / 5.0))
+    hi = simple
+    if weight > 0.0:
+        full = (
+            -42.379
+            + 2.04901523 * tf
+            + 10.14333127 * rh
+            - 0.22475541 * tf * rh
+            - 0.00683783 * tf**2
+            - 0.05481717 * rh**2
+            + 0.00122874 * tf**2 * rh
+            + 0.00085282 * tf * rh**2
+            - 0.00000199 * tf**2 * rh**2
+        )
+        if rh < 13.0 and tf <= 112.0:
+            full -= ((13.0 - rh) / 4.0) * math.sqrt(max(0.0, 17.0 - abs(tf - 95.0)) / 17.0)
+        elif rh > 85.0 and tf <= 87.0:
+            full += ((rh - 85.0) / 10.0) * ((87.0 - tf) / 5.0)
+        hi = (1.0 - weight) * simple + weight * full
+    return max(hi, min(tf, 57.2))
+
+
+def _davis_wind_term_f(tf: float, wind_mph: float) -> float:
+    """Wind term of the THW/THSW indices (°F): negative cools, positive warms."""
+    if wind_mph <= 0.0 or tf >= _DAVIS_WIND_TEMPS_F[-1]:
+        return 0.0
+    if tf < _DAVIS_WIND_TEMPS_F[0]:
+        # Cold air: the NWS wind chill depression. The formula exceeds the air temperature
+        # in light wind, where there is no chill.
+        v16 = wind_mph**0.16
+        return min(0.0, 35.74 + 0.6215 * tf - 35.75 * v16 + 0.4275 * tf * v16 - tf)
+    row = (tf - _DAVIS_WIND_TEMPS_F[0]) / 5.0
+    col = min(wind_mph, float(_DAVIS_WIND_MPH[-1])) / 5.0
+    r = min(int(row), len(_DAVIS_WIND_TEMPS_F) - 2)
+    k = min(int(col), len(_DAVIS_WIND_MPH) - 2)
+    fr, fk = row - r, col - k
+    low, high = _DAVIS_WIND_INCREMENT_F[r], _DAVIS_WIND_INCREMENT_F[r + 1]
+    return (1.0 - fr) * (low[k] + fk * (low[k + 1] - low[k])) + fr * (high[k] + fk * (high[k + 1] - high[k]))
+
+
+def _davis_thw_f(tc: float, rh: float, wind_ms: float) -> float:
+    tf = tc * 9.0 / 5.0 + 32.0
+    return _davis_humidity_base_f(tf, rh) + _davis_wind_term_f(tf, wind_ms * 2.23694)
+
+
+def calculate_thw_index(tc: float, rh: float, wind_ms: float) -> float:
+    """Davis THW (Temperature-Humidity-Wind) Index, °C: the apparent temperature in the shade.
+
+    A humidity term (heat index) plus a wind increment. Below 50 °F the increment is the
+    wind chill depression, above it comes from Steadman's wind table as used by Davis: wind
+    cools in mild weather and warms once the air is hotter than skin. Table wind speeds are
+    capped at 40 mph. Defined at every temperature.
+    References: Davis Instruments, Vantage Pro Technical Reference (2001) and
+    Application Note 28; Steadman (1979), The Assessment of Sultriness, Parts I and II.
+    """
+    return round((_davis_thw_f(tc, rh, wind_ms) - 32.0) * 5.0 / 9.0, 1)
+
+
+def davis_cloud_fraction(
+    solar_rad_wm2: float, sun_elev_deg: float, elevation_m: float = 0.0, day_of_year: int | None = None
+) -> float | None:
+    """Cloud cover fraction (0-1) from measured against clear-sky radiation.
+
+    Returns None below 10° sun elevation, where the ratio is unreliable and Davis reuses
+    the last daytime value. Clear-sky radiation is FAO-56 eq. 37 with the Earth-Sun
+    distance factor of eq. 23; the cloud relation inverts Kasten & Czeplak (1980),
+    G/G0 = 1 - 0.75 c^3.4.
+    """
+    if sun_elev_deg < 10.0:
         return None
-    hi_f = hi_c * 9 / 5 + 32
+    distance = 1.0 if day_of_year is None else 1.0 + 0.033 * math.cos(2.0 * math.pi * day_of_year / 365.0)
+    clear = (0.75 + 2e-5 * elevation_m) * 1367.0 * distance * math.sin(math.radians(sun_elev_deg))
+    ratio = max(0.0, min(1.0, solar_rad_wm2 / clear))
+    return min(1.0, (1.333 * (1.0 - ratio)) ** 0.294)
+
+
+def _davis_extra_radiation(
+    tc: float, rh: float, solar_rad_wm2: float, sun_elev_deg: float, cloud: float, lat_deg: float, elevation_m: float
+) -> float:
+    """Net extra radiation absorbed by a person (W/m²), limited to Davis's -20 to +130."""
+    q = max(0.0, solar_rad_wm2)
+    c2 = max(0.0, min(1.0, cloud)) ** 2
+    zenith = max(0.0, min(90.0, 90.0 - sun_elev_deg))
+
+    # Radiation on a surface facing the sun; a mostly cloudy sky is treated as diffuse.
+    q_normal = q
+    if cloud <= 0.6:
+        q_normal *= 5e-6 * zenith**3 - 0.0002 * zenith**2 + 0.0029 * zenith + 1.0
+
+    if zenith < 2.0:
+        body_area = 0.110
+    elif zenith > 70.0:
+        body_area = 0.325
+    else:
+        body_area = 0.386 - 0.0032 * (90.0 - zenith)
+
+    direct = 0.56 * body_area * 0.9 * (1.0 - c2) * q_normal
+    diffuse = 0.224 * 0.1 * (1.0 - c2) * q_normal
+    ground = 0.028 * q
+    vapour_kpa = rh * 0.01 * 0.6112 * math.exp(17.62 * tc / (tc + 243.12))
+    sky_loss = (
+        150.0
+        * (1.0 - c2 * (0.50 - 0.0043 * abs(lat_deg)))
+        * (1.0 - 0.62 * math.exp(-0.108 * elevation_m / 1000.0) - 0.16 * math.sqrt(max(0.0, vapour_kpa)))
+    )
+    return max(-20.0, min(130.0, direct + diffuse + ground - sky_loss))
+
+
+def calculate_thsw_index(
+    tc: float,
+    rh: float,
+    wind_ms: float,
+    solar_rad_wm2: float,
+    sun_elev_deg: float,
+    cloud_fraction: float = 0.0,
+    lat_deg: float = 0.0,
+    elevation_m: float = 0.0,
+) -> float:
+    """Davis THSW (Temperature-Humidity-Sun-Wind) Index, °C: the apparent temperature in the sun.
+
+    THW plus a sun term from direct, diffuse and ground-reflected radiation minus the
+    heat lost to the sky, which weakens as wind rises. The loss can make THSW slightly
+    lower than THW at night and under heavy overcast. Same references as ``calculate_thw_index``.
+    """
+    extra = _davis_extra_radiation(tc, rh, solar_rad_wm2, sun_elev_deg, cloud_fraction, lat_deg, elevation_m)
     wind_mph = wind_ms * 2.23694
-    thw_f = hi_f - (1.072 * wind_mph)
-    return round((thw_f - 32) * 5 / 9, 1)
-
-
-def calculate_thsw_index(tc: float, rh: float, wind_ms: float, solar_rad_wm2: float) -> float | None:
-    """Davis THSW (Temperature-Humidity-Sun-Wind) Index.
-
-    Extends THW by adding solar radiation heating.  Requires a solar radiation
-    sensor; returns None when THW preconditions are not met.
-    Reference: Davis Instruments WeatherLink documentation.
-    """
-    thw_c = calculate_thw_index(tc, rh, wind_ms)
-    if thw_c is None:
-        return None
-    thw_f = thw_c * 9 / 5 + 32
-    solar_term_f = 0.01 * solar_rad_wm2
-    thsw_f = thw_f + solar_term_f
-    return round((thsw_f - 32) * 5 / 9, 1)
+    sun_f = 0.101 * extra if wind_mph < 7.0 else 1.10 * extra / (8.0 + 0.45 * wind_mph)
+    return round((_davis_thw_f(tc, rh, wind_ms) + sun_f - 32.0) * 5.0 / 9.0, 1)
 
 
 # ---------------------------------------------------------------------------

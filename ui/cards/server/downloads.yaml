@@ -10,10 +10,361 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - binary_sensor.jdownloader_tbsmarthome_connected
+      - binary_sensor.sabnzbd_warnings
+      - sensor.jdownloader_tbsmarthome_download_speed_2
+      - sensor.jdownloader_tbsmarthome_status_2
+      - sensor.qbittorrent_active_torrents
+      - sensor.qbittorrent_all_torrents
+      - sensor.qbittorrent_completed_torrents
+      - sensor.qbittorrent_connection_status
+      - sensor.qbittorrent_down_speed
+      - sensor.qbittorrent_errored_torrents
+      - sensor.qbittorrent_paused_torrents
+      - sensor.qbittorrent_status
+      - sensor.qbittorrent_up_speed
+      - sensor.sabnzbd_daily_total_2
+      - sensor.sabnzbd_disk_2
+      - sensor.sabnzbd_disk_free_2
+      - sensor.sabnzbd_left_2
+      - sensor.sabnzbd_monthly_total_2
+      - sensor.sabnzbd_queue_count_2
+      - sensor.sabnzbd_speed_2
+      - sensor.sabnzbd_status_2
+      - sensor.sabnzbd_weekly_total_2
+      - switch.jdownloader_tbsmarthome_limit_2
+      - update.jdownloader_tbsmarthome_update
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-client-0]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
 
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
 
+          const name="jDownloader",id="sensor.jdownloader_tbsmarthome_status_2",conn="binary_sensor.jdownloader_tbsmarthome_connected";
+          const s=raw(id),v=String(s??'').toLowerCase(),cs=conn?raw(conn):null,bad=['off','disconnected','error'].includes(cs),colour=bad||['error','failed','offline','disconnected'].includes(v)?RED:!available(id)||['paused','stalled','warning'].includes(v)?AMBER:['downloading','running','seeding','active'].includes(v)?GREEN:NEUTRAL;
+          return '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><div><strong>'+esc(name)+'</strong><div style="font-size:11px;opacity:.75">'+esc(conn?['on','connected'].includes(cs)?'Connected':bad?'Disconnected':'Connection unknown':'Usenet')+'</div></div><span style="font-weight:650;font-size:12px;color:'+colour+'">'+esc(available(id)?title(s):'Unavailable')+'</span></div>';
+      - selector: '[data-client-1]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const name="qBittorrent",id="sensor.qbittorrent_status",conn="sensor.qbittorrent_connection_status";
+          const s=raw(id),v=String(s??'').toLowerCase(),cs=conn?raw(conn):null,bad=['off','disconnected','error'].includes(cs),colour=bad||['error','failed','offline','disconnected'].includes(v)?RED:!available(id)||['paused','stalled','warning'].includes(v)?AMBER:['downloading','running','seeding','active'].includes(v)?GREEN:NEUTRAL;
+          return '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><div><strong>'+esc(name)+'</strong><div style="font-size:11px;opacity:.75">'+esc(conn?['on','connected'].includes(cs)?'Connected':bad?'Disconnected':'Connection unknown':'Usenet')+'</div></div><span style="font-weight:650;font-size:12px;color:'+colour+'">'+esc(available(id)?title(s):'Unavailable')+'</span></div>';
+      - selector: '[data-torrent-errors]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const n=count(raw('sensor.qbittorrent_errored_torrents'));return n===null?note('Torrent error count unavailable'):n>0?notice(countFmt(n)+' errored torrents',RED):'';
+      - selector: '[data-client-2]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const name="SABnzbd",id="sensor.sabnzbd_status_2",conn=null;
+          const s=raw(id),v=String(s??'').toLowerCase(),cs=conn?raw(conn):null,bad=['off','disconnected','error'].includes(cs),colour=bad||['error','failed','offline','disconnected'].includes(v)?RED:!available(id)||['paused','stalled','warning'].includes(v)?AMBER:['downloading','running','seeding','active'].includes(v)?GREEN:NEUTRAL;
+          return '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px"><div><strong>'+esc(name)+'</strong><div style="font-size:11px;opacity:.75">'+esc(conn?['on','connected'].includes(cs)?'Connected':bad?'Disconnected':'Connection unknown':'Usenet')+'</div></div><span style="font-weight:650;font-size:12px;color:'+colour+'">'+esc(available(id)?title(s):'Unavailable')+'</span></div>';
+      - selector: '[data-sab-disk]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const disk=nn(raw('sensor.sabnzbd_disk_2')),free=nn(raw('sensor.sabnzbd_disk_free_2')),du=attributesFor('sensor.sabnzbd_disk_2').unit_of_measurement,fu=attributesFor('sensor.sabnzbd_disk_free_2').unit_of_measurement,p=disk!==null&&disk>0&&free!==null&&free<=disk&&usable(du)&&du===fu?100*(disk-free)/disk:null,s=raw('binary_sensor.sabnzbd_warnings');return gauge('Disk usage',p,p===null?NEUTRAL:p>=95?RED:p>=80?AMBER:GREEN)+row('Free space',reading('sensor.sabnzbd_disk_free_2',2))+(s==='on'?notice('SABnzbd warnings present'):s==='off'?'':note('SABnzbd warning status unavailable'));
+      - selector: '[data-reading]'
+        type: text
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const d=this.dataset, id=d.reading;
+          if(d.kind==='time')return localTime(raw(id));
+          if(d.kind==='mbit'){
+            const n=nn(raw(id)); if(n===null)return '—';
+            const u=attributesFor(id).unit_of_measurement;
+            const f={'bit/s':1e-6,'kbit/s':1e-3,'Mbit/s':1,'Gbit/s':1e3}[u];
+            return f===undefined?'—':fmt(n*f,Number(d.decimals||2))+' Mbit/s';
+          }
+          if(d.kind==='toggle'){return raw(id)==='on'?'On':raw(id)==='off'?'Off':'—';}
+          if(d.kind==='update'){return raw(id)==='on'?'Available':raw(id)==='off'?'Current':'—';}
+          if(d.kind==='influx'){
+            const n=nn(raw(id)); if(n===null)return '—';
+            return attributesFor(id).unit_of_measurement==='MiB'?fmt(n/1024,2)+' GiB':reading(id,1);
+          }
+          return reading(id,Number(d.decimals||0),d.kind);
     card_mod:
       style: |
         ha-card {
@@ -22,365 +373,38 @@ cards:
           box-shadow: none !important;
           padding: 0 !important;
         }
-
-    content: |-
-      {% set red = '#f87171' %}
-      {% set amber = '#fbbf24' %}
-      {% set green = '#4ade80' %}
-      {% set blue = '#60a5fa' %}
-      {% set muted = 'var(--secondary-text-color)' %}
-
-      {% set clients = [
-        {
-          'name': 'jDownloader',
-          'icon': 'mdi:download-box-outline',
-          'colour': blue,
-          'status': 'sensor.jdownloader_tbsmarthome_status_2',
-          'connection': 'binary_sensor.jdownloader_tbsmarthome_connected',
-          'metrics': [
-            ('Download', 'sensor.jdownloader_tbsmarthome_download_speed_2', 1),
-            ('Speed limit', 'switch.jdownloader_tbsmarthome_limit_2', none),
-            ('Update', 'update.jdownloader_tbsmarthome_update', none)
-          ]
-        },
-        {
-          'name': 'qBittorrent',
-          'icon': 'mdi:swap-vertical-bold',
-          'colour': '#38bdf8',
-          'status': 'sensor.qbittorrent_status',
-          'connection': 'sensor.qbittorrent_connection_status',
-          'metrics': [
-            ('Download', 'sensor.qbittorrent_down_speed', 1),
-            ('Upload', 'sensor.qbittorrent_up_speed', 1),
-            ('Active', 'sensor.qbittorrent_active_torrents', 0),
-            ('Total', 'sensor.qbittorrent_all_torrents', 0),
-            ('Completed', 'sensor.qbittorrent_completed_torrents', 0),
-            ('Paused', 'sensor.qbittorrent_paused_torrents', 0)
-          ]
-        },
-        {
-          'name': 'SABnzbd',
-          'icon': 'mdi:server-network',
-          'colour': amber,
-          'status': 'sensor.sabnzbd_status_2',
-          'connection': none,
-          'metrics': [
-            ('Download', 'sensor.sabnzbd_speed_2', 1),
-            ('Queued', 'sensor.sabnzbd_queue_count_2', 0),
-            ('Remaining', 'sensor.sabnzbd_left_2', 0),
-            ('Today', 'sensor.sabnzbd_daily_total_2', 1),
-            ('This week', 'sensor.sabnzbd_weekly_total_2', 1),
-            ('This month', 'sensor.sabnzbd_monthly_total_2', 1)
-          ]
-        }
-      ] %}
-
-      <div style="
-        display:flex;
-        flex-direction:column;
-        gap:7px;
-        min-width:0;
-      ">
-
-        {% for client in clients %}
-
-          {% set status = states(client.status) %}
-          {% set status_key = status | lower %}
-          {% set available = has_value(client.status) %}
-
-          {% set connection =
-            states(client.connection) | lower
-            if client.connection else none %}
-
-          {% set connection_ok =
-            connection in ['on', 'connected']
-            if client.connection else false %}
-
-          {% set connection_bad =
-            connection in ['off', 'disconnected', 'error']
-            if client.connection else false %}
-
-          {% set status_colour =
-            red if connection_bad or status_key in
-              ['error','failed','offline','disconnected']
-            else amber if not available or status_key in
-              ['paused','stalled','warning']
-            else green if status_key in
-              ['downloading','running','seeding','active']
-            else muted %}
-
-          <div style="
-            background:var(--ha-card-background);
-            border:1px solid var(--divider-color);
-            border-radius:var(--ha-card-border-radius,16px);
-            padding:12px;
-            min-width:0;
-            box-sizing:border-box;
-          ">
-
-            <!-- Client header -->
-
-            <div class="flex items-center gap-2">
-
-              <div class="rounded-lg flex items-center justify-center"
-                style="
-                  width:36px;
-                  height:36px;
-                  flex-shrink:0;
-                  background:{{ client.colour }}18;
-                ">
-
-                <ha-icon
-                  icon="{{ client.icon }}"
-                  style="
-                    color:{{ client.colour }};
-                    --mdc-icon-size:23px;
-                  ">
-                </ha-icon>
-
-              </div>
-
-              <div class="flex-1 min-w-0">
-
-                <div class="text-sm font-semibold">
-                  {{ client.name }}
-                </div>
-
-                <div class="text-xs mt-0.5"
-                  style="
-                    color:{{
-                      green if connection_ok
-                      else red if connection_bad
-                      else muted
-                    }};
-                  ">
-
-                  {% if client.connection %}
-
-                    {{ 'Connected' if connection_ok
-                       else 'Disconnected' if connection_bad
-                       else 'Connection unknown' }}
-
-                  {% else %}
-
-                    Usenet
-
-                  {% endif %}
-
-                </div>
-
-              </div>
-
-              <div class="rounded-md px-2 py-1 text-xs font-medium"
-                style="
-                  color:{{ status_colour }};
-                  background:rgba(128,128,128,0.10);
-                ">
-
-                {{ status | replace('_',' ') | title
-                   if available else 'Unavailable' }}
-
-              </div>
-
-            </div>
-
-            <!-- Client metrics -->
-
-            <div style="
-              display:grid;
-              grid-template-columns:repeat(3,minmax(0,1fr));
-              gap:5px;
-              margin-top:10px;
-              padding-top:8px;
-              border-top:1px solid rgba(128,128,128,0.15);
-            ">
-
-              {% for label, entity, decimals in client.metrics %}
-
-                {% set raw = states(entity) %}
-                {% set valid = has_value(entity) %}
-                {% set value = raw | float(none) %}
-                {% set unit =
-                  state_attr(entity,'unit_of_measurement') or '' %}
-
-                <div class="rounded-md p-2"
-                  style="
-                    background:rgba(128,128,128,0.06);
-                    min-width:0;
-                  ">
-
-                  <div class="text-xs"
-                    style="color:{{ muted }}">
-
-                    {{ label }}
-
-                  </div>
-
-                  <div class="text-sm font-semibold mt-0.5"
-                    style="
-                      font-variant-numeric:tabular-nums;
-                      overflow-wrap:anywhere;
-                      {% if label == 'Update' and raw == 'on' %}
-                        color:{{ amber }};
-                      {% endif %}
-                    ">
-
-                    {% if not valid %}
-
-                      —
-
-                    {% elif label == 'Update' %}
-
-                      {{ 'Available' if raw == 'on'
-                         else 'Current' if raw == 'off'
-                         else raw | title }}
-
-                    {% elif decimals is none %}
-
-                      {{ raw | replace('_',' ') | title }}
-
-                    {% elif value is not none %}
-
-                      {{ ('%.' ~ decimals ~ 'f') | format(value) }}
-                      {{ unit }}
-
-                    {% else %}
-
-                      {{ raw | e }}
-
-                    {% endif %}
-
-                  </div>
-
-                </div>
-
-              {% endfor %}
-
-            </div>
-
-            <!-- qBittorrent errors -->
-
-            {% if client.name == 'qBittorrent' %}
-
-              {% set errors =
-                states('sensor.qbittorrent_errored_torrents')
-                | int(none) %}
-
-              {% if errors is not none and errors > 0 %}
-
-                <div class="flex items-center gap-2 rounded-lg p-2 mt-2"
-                  style="
-                    background:rgba(248,113,113,0.09);
-                    color:{{ red }};
-                  ">
-
-                  <ha-icon
-                    icon="mdi:alert-circle-outline"
-                    style="--mdc-icon-size:18px;">
-                  </ha-icon>
-
-                  <div class="flex-1 text-xs font-medium">
-                    Errored torrents
-                  </div>
-
-                  <div class="text-sm font-bold">
-                    {{ errors }}
-                  </div>
-
-                </div>
-
-              {% endif %}
-
-            {% endif %}
-
-            <!-- SABnzbd storage -->
-
-            {% if client.name == 'SABnzbd' %}
-
-              {% set disk =
-                states('sensor.sabnzbd_disk_2') | float(none) %}
-
-              {% set free =
-                states('sensor.sabnzbd_disk_free_2') | float(none) %}
-
-              {% if disk is not none and disk > 0
-                    and free is not none and 0 <= free <= disk %}
-
-                {% set used =
-                  ((disk - free) / disk * 100) | round(1) %}
-
-                {% set disk_colour =
-                  red if used >= 95
-                  else amber if used >= 80
-                  else green %}
-
-                <div class="mt-3">
-
-                  <div class="flex items-center justify-between text-xs">
-
-                    <span style="color:{{ muted }}">
-                      Disk space used
-                    </span>
-
-                    <span class="font-semibold"
-                      style="color:{{ disk_colour }}">
-
-                      {{ used }}%
-
-                    </span>
-
-                  </div>
-
-                  <div class="mt-1 rounded-full overflow-hidden"
-                    style="
-                      height:6px;
-                      background:rgba(128,128,128,0.15);
-                    ">
-
-                    <div style="
-                      height:100%;
-                      width:{{ used }}%;
-                      background:{{ disk_colour }};
-                      border-radius:6px;
-                    ">
-                    </div>
-
-                  </div>
-
-                  <div class="text-xs mt-1"
-                    style="color:{{ muted }}">
-
-                    {{ '{:,.2f}'.format(free) }} GB available
-
-                  </div>
-
-                </div>
-
-              {% endif %}
-
-              {% if is_state('binary_sensor.sabnzbd_warnings','on') %}
-
-                <div class="rounded-lg p-2 mt-2 text-xs"
-                  style="
-                    background:rgba(251,191,36,0.09);
-                    color:{{ amber }};
-                  ">
-
-                  <ha-icon
-                    icon="mdi:alert-outline"
-                    style="--mdc-icon-size:16px;">
-                  </ha-icon>
-
-                  SABnzbd warnings present
-
-                </div>
-
-              {% endif %}
-
-            {% endif %}
-
-          </div>
-
-        {% endfor %}
-
+    content: |
+      <div style="padding:8px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums">
+      <div style="border:1px solid rgba(128,128,128,.14);border-radius:10px;padding:8px;margin-bottom:8px">
+      <div data-client-0>Waiting for data…</div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0">
+      <button type="button" data-entity="sensor.jdownloader_tbsmarthome_download_speed_2" aria-label="Download details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">Download</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.jdownloader_tbsmarthome_download_speed_2" data-decimals="1" data-kind="number" style="color:#60a5fa">—</span></div></button>
+      <button type="button" data-entity="switch.jdownloader_tbsmarthome_limit_2" aria-label="Speed limit details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">Speed limit</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="switch.jdownloader_tbsmarthome_limit_2" data-decimals="0" data-kind="toggle" style="color:var(--primary-text-color)">—</span></div></button>
+      <button type="button" data-entity="update.jdownloader_tbsmarthome_update" aria-label="Update details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">Update</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="update.jdownloader_tbsmarthome_update" data-decimals="0" data-kind="update" style="color:var(--primary-text-color)">—</span></div></button>
+      </div>
+      </div>
+      <div style="border:1px solid rgba(128,128,128,.14);border-radius:10px;padding:8px;margin-bottom:8px">
+      <div data-client-1>Waiting for data…</div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0">
+      <button type="button" data-entity="sensor.qbittorrent_down_speed" aria-label="Download details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">Download</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.qbittorrent_down_speed" data-decimals="1" data-kind="number" style="color:#60a5fa">—</span></div></button>
+      <button type="button" data-entity="sensor.qbittorrent_up_speed" aria-label="Upload details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">Upload</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.qbittorrent_up_speed" data-decimals="1" data-kind="number" style="color:#4ade80">—</span></div></button>
+      <button type="button" data-entity="sensor.qbittorrent_active_torrents" aria-label="Active details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">Active</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.qbittorrent_active_torrents" data-decimals="0" data-kind="count" style="color:var(--primary-text-color)">—</span></div></button>
+      <button type="button" data-entity="sensor.qbittorrent_all_torrents" aria-label="Total details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">Total</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.qbittorrent_all_torrents" data-decimals="0" data-kind="count" style="color:var(--primary-text-color)">—</span></div></button>
+      <button type="button" data-entity="sensor.qbittorrent_completed_torrents" aria-label="Completed details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">Completed</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.qbittorrent_completed_torrents" data-decimals="0" data-kind="count" style="color:var(--primary-text-color)">—</span></div></button>
+      <button type="button" data-entity="sensor.qbittorrent_paused_torrents" aria-label="Paused details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">Paused</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.qbittorrent_paused_torrents" data-decimals="0" data-kind="count" style="color:var(--primary-text-color)">—</span></div></button>
+      </div>
+      <div data-torrent-errors>Waiting for data…</div>
+      </div>
+      <div style="border:1px solid rgba(128,128,128,.14);border-radius:10px;padding:8px;margin-bottom:8px">
+      <div data-client-2>Waiting for data…</div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0">
+      <button type="button" data-entity="sensor.sabnzbd_speed_2" aria-label="Download details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">Download</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.sabnzbd_speed_2" data-decimals="1" data-kind="number" style="color:#60a5fa">—</span></div></button>
+      <button type="button" data-entity="sensor.sabnzbd_queue_count_2" aria-label="Queued details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">Queued</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.sabnzbd_queue_count_2" data-decimals="0" data-kind="count" style="color:var(--primary-text-color)">—</span></div></button>
+      <button type="button" data-entity="sensor.sabnzbd_left_2" aria-label="Remaining details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">Remaining</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.sabnzbd_left_2" data-decimals="0" data-kind="number" style="color:var(--primary-text-color)">—</span></div></button>
+      <button type="button" data-entity="sensor.sabnzbd_daily_total_2" aria-label="Today details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">Today</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.sabnzbd_daily_total_2" data-decimals="1" data-kind="number" style="color:var(--primary-text-color)">—</span></div></button>
+      <button type="button" data-entity="sensor.sabnzbd_weekly_total_2" aria-label="This week details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">This week</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.sabnzbd_weekly_total_2" data-decimals="1" data-kind="number" style="color:var(--primary-text-color)">—</span></div></button>
+      <button type="button" data-entity="sensor.sabnzbd_monthly_total_2" aria-label="This month details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">This month</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.sabnzbd_monthly_total_2" data-decimals="1" data-kind="number" style="color:var(--primary-text-color)">—</span></div></button>
+      </div>
+      <div data-sab-disk>Waiting for data…</div>
+      </div>
       </div>

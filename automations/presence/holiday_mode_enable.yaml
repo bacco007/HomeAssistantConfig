@@ -1,24 +1,171 @@
 ---
 alias: "[Presence] Holiday Mode - Auto Enable"
 id: presence_holiday_mode_auto_enable
-trigger:
-  platform: state
-  entity_id: group.people
-  from: home
-  to: not_home
-  for: "24:00:00"
-action:
-  - service: input_boolean.turn_on
-    entity_id: input_boolean.holiday_mode
-  - service: notify.alert
+description: >-
+  Enable Holiday Mode after 24 elapsed hours of confirmed household absence.
+  Preserve the timestamp across restarts; unknown presence breaks confirmation.
+mode: single
+max_exceeded: silent
+
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.household_all_away
+    to: null
+
+  - trigger: state
+    entity_id: input_boolean.ha_startup_pending
+    to: "off"
+    for:
+      minutes: 2
+
+  # Reconcile the restored deadline and recover if a trigger was missed.
+  - trigger: time_pattern
+    minutes: "/5"
+    seconds: "42"
+
+conditions:
+  - condition: or
+    conditions:
+      # A confirmed home member is sufficient to clear a restored absence
+      # even during startup. Ignore transient unknowns until startup settles.
+      - condition: state
+        entity_id: binary_sensor.household_all_away
+        state: "off"
+      - condition: state
+        entity_id: input_boolean.ha_startup_pending
+        state: "off"
+        for:
+          minutes: 2
+
+  # Usually nothing changes on the periodic check. Avoid an automation run
+  # (and counter/trace updates) unless there is actual work to do.
+  - condition: template
+    value_template: >-
+      {% set status = states('binary_sensor.household_all_away') %}
+      {% set saved = states('input_text.holiday_mode_away_since') %}
+      {% set timestamp = as_timestamp(saved, 0) %}
+      {% set current = as_timestamp(now()) %}
+      {{ (status != 'on' and saved != 'idle')
+         or (status == 'on' and not saved.startswith('completed:')
+             and (timestamp <= 0 or timestamp > current
+                  or current - timestamp >= 86400)) }}
+
+actions:
+  - condition: or
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.household_all_away
+        state: "off"
+      - condition: state
+        entity_id: input_boolean.ha_startup_pending
+        state: "off"
+        for:
+          minutes: 2
+
+  - variables:
+      away_entity: input_text.holiday_mode_away_since
+      away_status: "{{ states('binary_sensor.household_all_away') }}"
+
+  # Do not assume the new bookkeeping helper is installed.
+  - condition: template
+    value_template: >-
+      {{ states[away_entity] is not none
+         and not is_state(away_entity, 'unavailable') }}
+
+  - if:
+      - condition: template
+        value_template: "{{ away_status != 'on' }}"
+    then:
+      # A confirmed return or missing/unknown location breaks the timer.
+      # A confirmed home member can clear it during startup; transient
+      # unknowns are ignored until the readiness gate has cleared.
+      - if:
+          - condition: template
+            value_template: >-
+              {{ not is_state('binary_sensor.household_all_away', 'on')
+                 and states(away_entity) != 'idle' }}
+        then:
+          - action: input_text.set_value
+            target:
+              entity_id: "{{ away_entity }}"
+            data:
+              value: idle
+      - stop: "Household is not confirmed away"
+
+  - condition: state
+    entity_id: input_boolean.ha_startup_pending
+    state: "off"
+    for:
+      minutes: 2
+
+  - condition: state
+    entity_id: binary_sensor.household_all_away
+    state: "on"
+
+  - variables:
+      saved: "{{ states(away_entity) }}"
+      away_since: "{{ as_timestamp(saved, 0) }}"
+      now_ts: "{{ as_timestamp(now()) }}"
+
+  # A single activation per continuous absence. If Holiday Mode is
+  # manually switched off later, do not repeatedly switch it back on.
+  - condition: template
+    value_template: "{{ not saved.startswith('completed:') }}"
+
+  - if:
+      - condition: template
+        value_template: "{{ away_since <= 0 or away_since > now_ts }}"
+    then:
+      - action: input_text.set_value
+        target:
+          entity_id: "{{ away_entity }}"
+        data:
+          value: "{{ now().isoformat(timespec='seconds') }}"
+      - stop: "Started a new confirmed absence"
+
+  - condition: template
+    value_template: "{{ now_ts - away_since >= 86400 }}"
+
+  - condition: state
+    entity_id: binary_sensor.household_all_away
+    state: "on"
+
+  - condition: template
+    value_template: "{{ states('input_boolean.holiday_mode') in ['on', 'off'] }}"
+
+  - variables:
+      already_enabled: "{{ is_state('input_boolean.holiday_mode', 'on') }}"
+
+  - if:
+      - condition: template
+        value_template: "{{ not already_enabled }}"
+    then:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.holiday_mode
+
+  # Record that the current absence has been handled, including if the
+  # helper had been enabled manually before the deadline.
+  - action: input_text.set_value
+    target:
+      entity_id: "{{ away_entity }}"
     data:
-      message: Holiday Mode Enabled
-      title: Holiday Mode Auto Enabled
-      data:
-        push:
-          badge: 1
-          sound: none
-          interruption-level: time-sensitive
-        presentation_options:
-          - alert
-          - badge
+      value: "{{ 'completed:' ~ saved }}"
+
+  - if:
+      - condition: template
+        value_template: "{{ not already_enabled }}"
+    then:
+      - action: notify.alert
+        continue_on_error: true
+        data:
+          message: Holiday Mode Enabled
+          title: Holiday Mode Auto Enabled
+          data:
+            push:
+              badge: 1
+              sound: none
+              interruption-level: time-sensitive
+            presentation_options:
+              - alert
+              - badge

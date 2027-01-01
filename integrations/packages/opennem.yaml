@@ -1,453 +1,508 @@
 ---
 template:
   - sensor:
-      - name: "[OpenNEM NSW] Generation"
+      - name: '[OpenNEM NSW] Calculated Data'
+        unique_id: opennem_nsw_calculated
+        default_entity_id: sensor.opennem_nsw_calculated
+        state: '{{ states(''sensor.opennem_nsw'') }}'
+        attributes:
+          data: |-
+            {% from 'opennem.jinja' import get_opennem %}
+            {% set d = (get_opennem | as_function)('nsw') %}
+            {% set ns = namespace(values={}) %}
+            {% for key in ['age_minutes', 'battery_net', 'bioenergy', 'charging', 'coal', 'discharging', 'fossilfuel', 'gas', 'generation', 'renewable_share', 'renewables', 'solar'] %}
+              {% set ns.values = dict(ns.values, **{key: d.get(key) if d is mapping else none}) %}
+            {% endfor %}
+            {{ ns.values }}
+      - name: '[OpenNEM NEM] Calculated Data'
+        unique_id: opennem_nem_calculated
+        default_entity_id: sensor.opennem_nem_calculated
+        state: '{{ states(''sensor.opennem_nem'') }}'
+        attributes:
+          data: |-
+            {% from 'opennem.jinja' import get_opennem %}
+            {% set d = (get_opennem | as_function)('nem') %}
+            {% set ns = namespace(values={}) %}
+            {% for key in ['age_minutes', 'battery_net', 'bioenergy', 'charging', 'coal', 'discharging', 'fossilfuel', 'gas', 'generation', 'renewable_share', 'renewables', 'solar'] %}
+              {% set ns.values = dict(ns.values, **{key: d.get(key) if d is mapping else none}) %}
+            {% endfor %}
+            {{ ns.values }}
+      - name: '[OpenNEM AU] Calculated Data'
+        unique_id: opennem_au_calculated
+        default_entity_id: sensor.opennem_au_calculated
+        state: '{{ states(''sensor.opennem_au'') }}'
+        attributes:
+          data: |-
+            {% from 'opennem.jinja' import get_opennem %}
+            {% set d = (get_opennem | as_function)('au') %}
+            {% set ns = namespace(values={}) %}
+            {% for key in ['age_minutes', 'battery_net', 'bioenergy', 'charging', 'coal', 'discharging', 'fossilfuel', 'gas', 'generation', 'renewable_share', 'renewables', 'solar'] %}
+              {% set ns.values = dict(ns.values, **{key: d.get(key) if d is mapping else none}) %}
+            {% endfor %}
+            {{ ns.values }}
+  - sensor:
+      - name: '[OpenNEM NSW] Generation'
         unique_id: opennem_nsw_generation
         default_entity_id: sensor.opennem_nsw_generation
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nsw').generation }}
+          {% set d = state_attr('sensor.opennem_nsw_calculated', 'data') %}
+          {{ d.get('generation') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NSW] Renewable Generation"
+      - name: '[OpenNEM NSW] Renewable Generation'
         unique_id: opennem_nsw_renewable_generation
         default_entity_id: sensor.opennem_nsw_renewable_generation
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nsw').renewables }}
+          {% set d = state_attr('sensor.opennem_nsw_calculated', 'data') %}
+          {{ d.get('renewables') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NSW] Fossil Fuel Generation"
+      - name: '[OpenNEM NSW] Fossil Fuel Generation'
         unique_id: opennem_nsw_fossil_fuel_generation
         default_entity_id: sensor.opennem_nsw_fossil_fuel_generation
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nsw').fossilfuel }}
+          {% set d = state_attr('sensor.opennem_nsw_calculated', 'data') %}
+          {{ d.get('fossilfuel') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NSW] Renewable Percentage"
+      - name: '[OpenNEM NSW] Renewable Percentage'
         unique_id: opennem_nsw_renewable_percentage
         default_entity_id: sensor.opennem_nsw_renewable_percentage
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nsw').renewable_share }}
-        unit_of_measurement: "%"
+          {% set d = state_attr('sensor.opennem_nsw_calculated', 'data') %}
+          {{ d.get('renewable_share') if d is mapping else none }}
+        unit_of_measurement: '%'
         state_class: measurement
-      - name: "[OpenNEM NSW] Coal Generation"
+      - name: '[OpenNEM NSW] Coal Generation'
         unique_id: opennem_nsw_coal_generation
         default_entity_id: sensor.opennem_nsw_coal_generation
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nsw').coal }}
+          {% set d = state_attr('sensor.opennem_nsw_calculated', 'data') %}
+          {{ d.get('coal') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NSW] Gas Generation"
+      - name: '[OpenNEM NSW] Gas Generation'
         unique_id: opennem_nsw_gas_generation
         default_entity_id: sensor.opennem_nsw_gas_generation
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nsw').gas }}
+          {% set d = state_attr('sensor.opennem_nsw_calculated', 'data') %}
+          {{ d.get('gas') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NSW] Solar Total"
+      - name: '[OpenNEM NSW] Solar Total'
         unique_id: opennem_nsw_solar_total
         default_entity_id: sensor.opennem_nsw_solar_total
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nsw').solar }}
+          {% set d = state_attr('sensor.opennem_nsw_calculated', 'data') %}
+          {{ d.get('solar') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NSW] Bioenergy Generation"
+      - name: '[OpenNEM NSW] Bioenergy Generation'
         unique_id: opennem_nsw_bioenergy_generation
         default_entity_id: sensor.opennem_nsw_bioenergy_generation
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nsw').bioenergy }}
+          {% set d = state_attr('sensor.opennem_nsw_calculated', 'data') %}
+          {{ d.get('bioenergy') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NSW] Battery Charging"
+      - name: '[OpenNEM NSW] Battery Charging'
         unique_id: opennem_nsw_battery_charging
         default_entity_id: sensor.opennem_nsw_battery_charging
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nsw').charging }}
+          {% set d = state_attr('sensor.opennem_nsw_calculated', 'data') %}
+          {{ d.get('charging') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NSW] Battery Discharging"
+      - name: '[OpenNEM NSW] Battery Discharging'
         unique_id: opennem_nsw_battery_discharging
         default_entity_id: sensor.opennem_nsw_battery_discharging
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nsw').discharging }}
+          {% set d = state_attr('sensor.opennem_nsw_calculated', 'data') %}
+          {{ d.get('discharging') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NSW] Battery Net Output"
+      - name: '[OpenNEM NSW] Battery Net Output'
         unique_id: opennem_nsw_battery_net_output
         default_entity_id: sensor.opennem_nsw_battery_net_output
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nsw').battery_net }}
+          {% set d = state_attr('sensor.opennem_nsw_calculated', 'data') %}
+          {{ d.get('battery_net') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NSW] Data Age"
+      - name: '[OpenNEM NSW] Data Age'
         unique_id: opennem_nsw_data_age
         default_entity_id: sensor.opennem_nsw_data_age
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nsw').age_minutes }}
+          {% set d = state_attr('sensor.opennem_nsw_calculated', 'data') %}
+          {{ d.get('age_minutes') if d is mapping else none }}
         unit_of_measurement: min
         state_class: measurement
-      - name: "[OpenNEM NSW] Solar Utility"
+      - name: '[OpenNEM NSW] Solar Utility'
         unique_id: opennem_nsw_solar_utility
         default_entity_id: sensor.opennem_nsw_solar_utility
-        state: |-
-          {{ state_attr('sensor.opennem_nsw','solar_utility')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_nsw'',''solar_utility'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NSW] Solar Rooftop"
+      - name: '[OpenNEM NSW] Solar Rooftop'
         unique_id: opennem_nsw_solar_rooftop
         default_entity_id: sensor.opennem_nsw_solar_rooftop
-        state: |-
-          {{ state_attr('sensor.opennem_nsw','solar_rooftop')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_nsw'',''solar_rooftop'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NSW] Wind Generation"
+      - name: '[OpenNEM NSW] Wind Generation'
         unique_id: opennem_nsw_wind_generation
         default_entity_id: sensor.opennem_nsw_wind_generation
-        state: |-
-          {{ state_attr('sensor.opennem_nsw','wind')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_nsw'',''wind'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NSW] Hydro Generation"
+      - name: '[OpenNEM NSW] Hydro Generation'
         unique_id: opennem_nsw_hydro_generation
         default_entity_id: sensor.opennem_nsw_hydro_generation
-        state: |-
-          {{ state_attr('sensor.opennem_nsw','hydro')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_nsw'',''hydro'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NSW] Coal Black"
+      - name: '[OpenNEM NSW] Coal Black'
         unique_id: opennem_nsw_coal_black
         default_entity_id: sensor.opennem_nsw_coal_black
-        state: |-
-          {{ state_attr('sensor.opennem_nsw','coal_black')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_nsw'',''coal_black'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NSW] Coal Brown"
+      - name: '[OpenNEM NSW] Coal Brown'
         unique_id: opennem_nsw_coal_brown
         default_entity_id: sensor.opennem_nsw_coal_brown
-        state: |-
-          {{ state_attr('sensor.opennem_nsw','coal_brown')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_nsw'',''coal_brown'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NSW] Distillate"
+      - name: '[OpenNEM NSW] Distillate'
         unique_id: opennem_nsw_distillate
         default_entity_id: sensor.opennem_nsw_distillate
-        state: |-
-          {{ state_attr('sensor.opennem_nsw','distillate')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_nsw'',''distillate'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NEM] Generation"
+      - name: '[OpenNEM NEM] Generation'
         unique_id: opennem_nem_generation
         default_entity_id: sensor.opennem_nem_generation
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nem').generation }}
+          {% set d = state_attr('sensor.opennem_nem_calculated', 'data') %}
+          {{ d.get('generation') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NEM] Renewable Generation"
+      - name: '[OpenNEM NEM] Renewable Generation'
         unique_id: opennem_nem_renewable_generation
         default_entity_id: sensor.opennem_nem_renewable_generation
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nem').renewables }}
+          {% set d = state_attr('sensor.opennem_nem_calculated', 'data') %}
+          {{ d.get('renewables') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NEM] Fossil Fuel Generation"
+      - name: '[OpenNEM NEM] Fossil Fuel Generation'
         unique_id: opennem_nem_fossil_fuel_generation
         default_entity_id: sensor.opennem_nem_fossil_fuel_generation
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nem').fossilfuel }}
+          {% set d = state_attr('sensor.opennem_nem_calculated', 'data') %}
+          {{ d.get('fossilfuel') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NEM] Renewable Percentage"
+      - name: '[OpenNEM NEM] Renewable Percentage'
         unique_id: opennem_nem_renewable_percentage
         default_entity_id: sensor.opennem_nem_renewable_percentage
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nem').renewable_share }}
-        unit_of_measurement: "%"
+          {% set d = state_attr('sensor.opennem_nem_calculated', 'data') %}
+          {{ d.get('renewable_share') if d is mapping else none }}
+        unit_of_measurement: '%'
         state_class: measurement
-      - name: "[OpenNEM NEM] Coal Generation"
+      - name: '[OpenNEM NEM] Coal Generation'
         unique_id: opennem_nem_coal_generation
         default_entity_id: sensor.opennem_nem_coal_generation
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nem').coal }}
+          {% set d = state_attr('sensor.opennem_nem_calculated', 'data') %}
+          {{ d.get('coal') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NEM] Gas Generation"
+      - name: '[OpenNEM NEM] Gas Generation'
         unique_id: opennem_nem_gas_generation
         default_entity_id: sensor.opennem_nem_gas_generation
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nem').gas }}
+          {% set d = state_attr('sensor.opennem_nem_calculated', 'data') %}
+          {{ d.get('gas') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NEM] Solar Total"
+      - name: '[OpenNEM NEM] Solar Total'
         unique_id: opennem_nem_solar_total
         default_entity_id: sensor.opennem_nem_solar_total
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nem').solar }}
+          {% set d = state_attr('sensor.opennem_nem_calculated', 'data') %}
+          {{ d.get('solar') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NEM] Bioenergy Generation"
+      - name: '[OpenNEM NEM] Bioenergy Generation'
         unique_id: opennem_nem_bioenergy_generation
         default_entity_id: sensor.opennem_nem_bioenergy_generation
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nem').bioenergy }}
+          {% set d = state_attr('sensor.opennem_nem_calculated', 'data') %}
+          {{ d.get('bioenergy') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NEM] Battery Charging"
+      - name: '[OpenNEM NEM] Battery Charging'
         unique_id: opennem_nem_battery_charging
         default_entity_id: sensor.opennem_nem_battery_charging
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nem').charging }}
+          {% set d = state_attr('sensor.opennem_nem_calculated', 'data') %}
+          {{ d.get('charging') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NEM] Battery Discharging"
+      - name: '[OpenNEM NEM] Battery Discharging'
         unique_id: opennem_nem_battery_discharging
         default_entity_id: sensor.opennem_nem_battery_discharging
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nem').discharging }}
+          {% set d = state_attr('sensor.opennem_nem_calculated', 'data') %}
+          {{ d.get('discharging') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NEM] Battery Net Output"
+      - name: '[OpenNEM NEM] Battery Net Output'
         unique_id: opennem_nem_battery_net_output
         default_entity_id: sensor.opennem_nem_battery_net_output
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nem').battery_net }}
+          {% set d = state_attr('sensor.opennem_nem_calculated', 'data') %}
+          {{ d.get('battery_net') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NEM] Data Age"
+      - name: '[OpenNEM NEM] Data Age'
         unique_id: opennem_nem_data_age
         default_entity_id: sensor.opennem_nem_data_age
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('nem').age_minutes }}
+          {% set d = state_attr('sensor.opennem_nem_calculated', 'data') %}
+          {{ d.get('age_minutes') if d is mapping else none }}
         unit_of_measurement: min
         state_class: measurement
-      - name: "[OpenNEM NEM] Solar Utility"
+      - name: '[OpenNEM NEM] Solar Utility'
         unique_id: opennem_nem_solar_utility
         default_entity_id: sensor.opennem_nem_solar_utility
-        state: |-
-          {{ state_attr('sensor.opennem_nem','solar_utility')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_nem'',''solar_utility'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NEM] Solar Rooftop"
+      - name: '[OpenNEM NEM] Solar Rooftop'
         unique_id: opennem_nem_solar_rooftop
         default_entity_id: sensor.opennem_nem_solar_rooftop
-        state: |-
-          {{ state_attr('sensor.opennem_nem','solar_rooftop')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_nem'',''solar_rooftop'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NEM] Wind Generation"
+      - name: '[OpenNEM NEM] Wind Generation'
         unique_id: opennem_nem_wind_generation
         default_entity_id: sensor.opennem_nem_wind_generation
-        state: |-
-          {{ state_attr('sensor.opennem_nem','wind')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_nem'',''wind'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NEM] Hydro Generation"
+      - name: '[OpenNEM NEM] Hydro Generation'
         unique_id: opennem_nem_hydro_generation
         default_entity_id: sensor.opennem_nem_hydro_generation
-        state: |-
-          {{ state_attr('sensor.opennem_nem','hydro')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_nem'',''hydro'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NEM] Coal Black"
+      - name: '[OpenNEM NEM] Coal Black'
         unique_id: opennem_nem_coal_black
         default_entity_id: sensor.opennem_nem_coal_black
-        state: |-
-          {{ state_attr('sensor.opennem_nem','coal_black')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_nem'',''coal_black'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NEM] Coal Brown"
+      - name: '[OpenNEM NEM] Coal Brown'
         unique_id: opennem_nem_coal_brown
         default_entity_id: sensor.opennem_nem_coal_brown
-        state: |-
-          {{ state_attr('sensor.opennem_nem','coal_brown')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_nem'',''coal_brown'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM NEM] Distillate"
+      - name: '[OpenNEM NEM] Distillate'
         unique_id: opennem_nem_distillate
         default_entity_id: sensor.opennem_nem_distillate
-        state: |-
-          {{ state_attr('sensor.opennem_nem','distillate')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_nem'',''distillate'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM AU] Generation"
+      - name: '[OpenNEM AU] Generation'
         unique_id: opennem_au_generation
         default_entity_id: sensor.opennem_au_generation
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('au').generation }}
+          {% set d = state_attr('sensor.opennem_au_calculated', 'data') %}
+          {{ d.get('generation') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM AU] Renewable Generation"
+      - name: '[OpenNEM AU] Renewable Generation'
         unique_id: opennem_au_renewable_generation
         default_entity_id: sensor.opennem_au_renewable_generation
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('au').renewables }}
+          {% set d = state_attr('sensor.opennem_au_calculated', 'data') %}
+          {{ d.get('renewables') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM AU] Fossil Fuel Generation"
+      - name: '[OpenNEM AU] Fossil Fuel Generation'
         unique_id: opennem_au_fossil_fuel_generation
         default_entity_id: sensor.opennem_au_fossil_fuel_generation
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('au').fossilfuel }}
+          {% set d = state_attr('sensor.opennem_au_calculated', 'data') %}
+          {{ d.get('fossilfuel') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM AU] Renewable Percentage"
+      - name: '[OpenNEM AU] Renewable Percentage'
         unique_id: opennem_au_renewable_percentage
         default_entity_id: sensor.opennem_au_renewable_percentage
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('au').renewable_share }}
-        unit_of_measurement: "%"
+          {% set d = state_attr('sensor.opennem_au_calculated', 'data') %}
+          {{ d.get('renewable_share') if d is mapping else none }}
+        unit_of_measurement: '%'
         state_class: measurement
-      - name: "[OpenNEM AU] Coal Generation"
+      - name: '[OpenNEM AU] Coal Generation'
         unique_id: opennem_au_coal_generation
         default_entity_id: sensor.opennem_au_coal_generation
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('au').coal }}
+          {% set d = state_attr('sensor.opennem_au_calculated', 'data') %}
+          {{ d.get('coal') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM AU] Gas Generation"
+      - name: '[OpenNEM AU] Gas Generation'
         unique_id: opennem_au_gas_generation
         default_entity_id: sensor.opennem_au_gas_generation
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('au').gas }}
+          {% set d = state_attr('sensor.opennem_au_calculated', 'data') %}
+          {{ d.get('gas') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM AU] Solar Total"
+      - name: '[OpenNEM AU] Solar Total'
         unique_id: opennem_au_solar_total
         default_entity_id: sensor.opennem_au_solar_total
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('au').solar }}
+          {% set d = state_attr('sensor.opennem_au_calculated', 'data') %}
+          {{ d.get('solar') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM AU] Bioenergy Generation"
+      - name: '[OpenNEM AU] Bioenergy Generation'
         unique_id: opennem_au_bioenergy_generation
         default_entity_id: sensor.opennem_au_bioenergy_generation
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('au').bioenergy }}
+          {% set d = state_attr('sensor.opennem_au_calculated', 'data') %}
+          {{ d.get('bioenergy') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM AU] Battery Charging"
+      - name: '[OpenNEM AU] Battery Charging'
         unique_id: opennem_au_battery_charging
         default_entity_id: sensor.opennem_au_battery_charging
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('au').charging }}
+          {% set d = state_attr('sensor.opennem_au_calculated', 'data') %}
+          {{ d.get('charging') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM AU] Battery Discharging"
+      - name: '[OpenNEM AU] Battery Discharging'
         unique_id: opennem_au_battery_discharging
         default_entity_id: sensor.opennem_au_battery_discharging
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('au').discharging }}
+          {% set d = state_attr('sensor.opennem_au_calculated', 'data') %}
+          {{ d.get('discharging') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM AU] Battery Net Output"
+      - name: '[OpenNEM AU] Battery Net Output'
         unique_id: opennem_au_battery_net_output
         default_entity_id: sensor.opennem_au_battery_net_output
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('au').battery_net }}
+          {% set d = state_attr('sensor.opennem_au_calculated', 'data') %}
+          {{ d.get('battery_net') if d is mapping else none }}
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM AU] Data Age"
+      - name: '[OpenNEM AU] Data Age'
         unique_id: opennem_au_data_age
         default_entity_id: sensor.opennem_au_data_age
         state: |-
-          {% from 'opennem.jinja' import get_opennem %}{{ (get_opennem|as_function)('au').age_minutes }}
+          {% set d = state_attr('sensor.opennem_au_calculated', 'data') %}
+          {{ d.get('age_minutes') if d is mapping else none }}
         unit_of_measurement: min
         state_class: measurement
-      - name: "[OpenNEM AU] Solar Utility"
+      - name: '[OpenNEM AU] Solar Utility'
         unique_id: opennem_au_solar_utility
         default_entity_id: sensor.opennem_au_solar_utility
-        state: |-
-          {{ state_attr('sensor.opennem_au','solar_utility')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_au'',''solar_utility'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM AU] Solar Rooftop"
+      - name: '[OpenNEM AU] Solar Rooftop'
         unique_id: opennem_au_solar_rooftop
         default_entity_id: sensor.opennem_au_solar_rooftop
-        state: |-
-          {{ state_attr('sensor.opennem_au','solar_rooftop')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_au'',''solar_rooftop'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM AU] Wind Generation"
+      - name: '[OpenNEM AU] Wind Generation'
         unique_id: opennem_au_wind_generation
         default_entity_id: sensor.opennem_au_wind_generation
-        state: |-
-          {{ state_attr('sensor.opennem_au','wind')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_au'',''wind'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM AU] Hydro Generation"
+      - name: '[OpenNEM AU] Hydro Generation'
         unique_id: opennem_au_hydro_generation
         default_entity_id: sensor.opennem_au_hydro_generation
-        state: |-
-          {{ state_attr('sensor.opennem_au','hydro')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_au'',''hydro'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM AU] Coal Black"
+      - name: '[OpenNEM AU] Coal Black'
         unique_id: opennem_au_coal_black
         default_entity_id: sensor.opennem_au_coal_black
-        state: |-
-          {{ state_attr('sensor.opennem_au','coal_black')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_au'',''coal_black'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM AU] Coal Brown"
+      - name: '[OpenNEM AU] Coal Brown'
         unique_id: opennem_au_coal_brown
         default_entity_id: sensor.opennem_au_coal_brown
-        state: |-
-          {{ state_attr('sensor.opennem_au','coal_brown')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_au'',''coal_brown'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power
-      - name: "[OpenNEM AU] Distillate"
+      - name: '[OpenNEM AU] Distillate'
         unique_id: opennem_au_distillate
         default_entity_id: sensor.opennem_au_distillate
-        state: |-
-          {{ state_attr('sensor.opennem_au','distillate')|float(none) }}
+        state: '{{ state_attr(''sensor.opennem_au'',''distillate'')|float(none) }}'
         unit_of_measurement: MW
         state_class: measurement
         device_class: power

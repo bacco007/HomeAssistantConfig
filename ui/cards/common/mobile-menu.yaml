@@ -36,44 +36,37 @@ card_mod:
     }
 
 card:
-  type: custom:auto-entities
-
-  card_param: cards
-
-  card:
-    type: horizontal-stack
-
-  filter:
-    template: |
-      {% from 'navigation.jinja' import get_navigation %}
-      {% set navigation = get_navigation | as_function %}
-      {% set ns = namespace(cards=[]) %}
-
-      {% for item in navigation()
-        | selectattr('primary', 'defined')
-        | selectattr('primary', 'equalto', true)
-        | sort(attribute='primary_order') %}
-
-        {% set ns.cards = ns.cards + [{
-          'type': 'custom:button-card',
-          'template': 'mobile_navigation',
-          'name': item.name,
-          'icon': item.icon,
-          'variables': {
-            'path': item.path
-          }
-        }] %}
-
-      {% endfor %}
-
-      {% set ns.cards = ns.cards + [{
-        'type': 'custom:button-card',
-        'template': 'mobile_navigation',
-        'name': 'More',
-        'icon': 'mdi:menu',
-        'variables': {
-          'path': '#mobile-navigation'
-        }
-      }] %}
-
-      {{ ns.cards | to_json }}
+  type: horizontal-stack
+  cards:
+    # BEGIN GENERATED NAVIGATION
+    - type: custom:button-card
+      template: mobile_navigation
+      name: Home
+      icon: mdi:home-outline
+      variables:
+        path: home
+    - type: custom:button-card
+      template: mobile_navigation
+      name: Weather
+      icon: mdi:weather-cloudy-alert
+      variables:
+        path: weather
+    - type: custom:button-card
+      template: mobile_navigation
+      name: Solar
+      icon: mdi:solar-power-variant-outline
+      variables:
+        path: solar
+    - type: custom:button-card
+      template: mobile_navigation
+      name: Sport
+      icon: mdi:football-australian
+      variables:
+        path: sport
+    - type: custom:button-card
+      template: mobile_navigation
+      name: More
+      icon: mdi:menu
+      variables:
+        path: '#mobile-navigation'
+    # END GENERATED NAVIGATION

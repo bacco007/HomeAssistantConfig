@@ -10,102 +10,56 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
-
-  - type: custom:tailwindcss-template-card
+  - type: custom:tailwind-template-card
     ignore_line_breaks: true
     content: |
-      {% from 'proxmox.jinja' import
-        get_proxmox_devices,
-        get_proxmox_state,
-        get_proxmox_number,
-        get_proxmox_host,
-        metric_bar %}
-
-      {% set discover = get_proxmox_devices | as_function %}
-      {% set state = get_proxmox_state | as_function %}
-      {% set number = get_proxmox_number | as_function %}
-      {% set host = get_proxmox_host | as_function %}
-
+      {% from 'proxmox_dashboard.jinja' import panel_devices,panel_state,panel_number,panel_bar,panel_row %}
+      {% set discover = panel_devices|as_function %}
+      {% set read = panel_state|as_function %}
+      {% set number = panel_number|as_function %}
       {% set devices = discover() %}
-      {% set nodes = devices
-        | selectattr('category','eq','node')
-        | sort(attribute='name') | list %}
-      {% set storage = devices
-        | selectattr('category','eq','storage') | list %}
-      {% set pools = devices
-        | selectattr('category','eq','zfs') | list %}
-
-      <div style="padding:12px;display:grid;gap:12px;">
-
-        {% for node in nodes %}
-          <div style="padding:12px;border-radius:14px;
-                      background:rgba(128,128,128,.06);">
-
-            <div style="font-size:14px;font-weight:600;margin-bottom:14px;">
-              {{ node.label|replace('Node ','') }}
-            </div>
-
-            {% for item in storage if host(item) == host(node) %}
-              {% set active = state(item,'binary_sensor','storage_active') %}
-              {% set enabled = state(item,'binary_sensor','storage_enabled') %}
-              {% set shared = state(item,'binary_sensor','storage_shared') %}
-
-              <div style="margin-top:12px;">
-                {{ metric_bar(item.label.split('/')[-1],
-                  number(item,'disk_used_percentage')
-                    if active == 'on' else none) }}
-
-                <div style="display:flex;gap:10px;margin-top:6px;
-                            font-size:10px;opacity:.8;">
-                  <span style="color:{{ '#66bb6a' if active == 'on'
-                    else '#fb923c' }};">
-                    {{ 'Active' if active == 'on'
-                      else 'Inactive' if active == 'off'
-                      else 'Unknown' }}
-                  </span>
-                  {% if enabled == 'off' %}
-                    <span>Disabled</span>
-                  {% endif %}
-                  {% if shared == 'on' %}
-                    <span>Shared</span>
-                  {% endif %}
+      {% set storage = devices|selectattr('category','eq','storage')|list %}
+      {% set pools = devices|selectattr('category','eq','zfs')|list %}
+      {% set ns = namespace(groups=[]) %}
+      {% for item in storage %}
+        {% if item.host not in ns.groups %}{% set ns.groups=ns.groups+[item.host] %}{% endif %}
+      {% endfor %}
+      <div style="padding:8px;display:grid;gap:8px;font-variant-numeric:tabular-nums">
+        {% for host in ns.groups|sort %}
+          <div style="background:rgba(128,128,128,.055);border:1px solid rgba(128,128,128,.12);border-radius:10px;padding:9px">
+            <div style="font-size:14px;font-weight:650;margin-bottom:7px">{{ 'Shared / host unknown' if host=='unknown' else host|e }}</div>
+            {% for item in storage if item.host==host %}
+              {% set active=read(item,'binary_sensor','storage_active') %}
+              {% set enabled=read(item,'binary_sensor','storage_enabled') %}
+              {% set shared=read(item,'binary_sensor','storage_shared') %}
+              {% set used=number(item,'disk_used_percentage') %}
+              <div style="padding:7px 0;{{ 'border-top:1px solid rgba(128,128,128,.12)' if not loop.first else '' }}">
+                {{ panel_bar(item.label.split('/')[-1],used if active=='on' else none) }}
+                <div style="font-size:11px;display:flex;flex-wrap:wrap;gap:8px;opacity:.8">
+                  <span style="color:{{ '#4ade80' if active=='on' else '#fbbf24' }}">{{ 'Active' if active=='on' else 'Inactive' if active=='off' else 'Unknown' }}</span>
+                  {% if enabled=='off' %}<span>Disabled</span>{% elif enabled!='on' %}<span>Enablement unknown</span>{% endif %}
+                  {% if shared=='on' %}<span>Shared</span>{% endif %}
                 </div>
               </div>
             {% endfor %}
           </div>
+        {% else %}
+          <div style="font-size:12px;opacity:.75">No storage devices discovered.</div>
         {% endfor %}
-
         {% for pool in pools %}
-          {% set health = state(pool,'sensor','health') %}
-          {% set used = number(pool,'used') %}
-          {% set total = number(pool,'total') %}
-
-          <div style="padding:12px;border-radius:14px;
-                      background:rgba(128,128,128,.06);">
-
-            <div style="display:flex;align-items:center;gap:8px;
-                        margin-bottom:14px;">
-              <ha-icon icon="mdi:database-check"></ha-icon>
-              <div style="flex:1;font-weight:600;font-size:13px;">
-                {{ pool.label }}
-              </div>
-              <span style="font-size:11px;
-                           color:{{ '#66bb6a' if health == 'ONLINE'
-                             else '#fb923c' }}">
-                {{ health }}
-              </span>
-            </div>
-
-            {{ metric_bar('Pool utilisation',
-              number(pool,'used_percentage')) }}
-
-            {% if used is not none and total is not none %}
-              <div style="display:flex;justify-content:space-between;
-                          margin-top:8px;font-size:11px;opacity:.65;">
-                <span>{{ '%.1f'|format(used) }} GB used</span>
-                <span>{{ '%.1f'|format(total) }} GB total</span>
-              </div>
+          {% set health=read(pool,'sensor','health') %}
+          {% set used=number(pool,'used') %}
+          {% set total=number(pool,'total') %}
+          <div style="background:rgba(128,128,128,.055);border-radius:10px;padding:9px">
+            {{ panel_row(pool.label,health|upper,'#4ade80' if health|upper=='ONLINE' else '#fbbf24') }}
+            {{ panel_bar('Pool utilisation',number(pool,'used_percentage') if health not in ['unknown','unavailable'] else none) }}
+            {% if used is not none and total is not none and 0<=used<=total %}
+              {{ panel_row('Reported capacity',('%.1f / %.1f GB'|format(used,total))) }}
             {% endif %}
           </div>
+        {% else %}
+          <div style="font-size:11px;opacity:.65">No ZFS pools discovered.</div>
         {% endfor %}
+        <div style="font-size:11px;opacity:.65">Storage is shown per reporting device; shared storage is not summed across hosts.</div>
       </div>
+    parse_jinja: true

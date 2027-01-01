@@ -1,19 +1,51 @@
 ---
-trigger:
-  - platform: time_pattern
-    hours: /2
+# Read-only audit. The Spook action reports entities with history but
+# no current state; this does not prove that an entity was retired.
 
-action:
-  - service: homeassistant.list_orphaned_database_entities
+triggers:
+  - trigger: time
+    at: "10:45:00"
+  - trigger: event
+    event_type: tbsh_recorder_orphan_audit
+
+conditions:
+  - condition: state
+    entity_id: input_boolean.ha_startup_pending
+    state: "off"
+    for:
+      minutes: 5
+
+actions:
+  - variables:
+      orphaned: null
+
+  - action: homeassistant.list_orphaned_database_entities
     response_variable: orphaned
+    continue_on_error: true
+
+  - variables:
+      valid: >-
+        {{ orphaned is mapping
+          and orphaned.get('count') is integer
+          and orphaned.get('count') >= 0
+          and orphaned.get('entities') is sequence
+          and orphaned.get('entities') is not string
+          and orphaned.get('entities') is not mapping
+          and orphaned.get('count') == orphaned.get('entities') | count }}
 
 sensor:
   - name: "[HA] Orphaned Database Entities"
     unique_id: ha_orphaned_database_entities
-    state: >
-      {{ orphaned.count }}
+    availability: "{{ valid }}"
+    state: "{{ orphaned.count if valid else none }}"
     unit_of_measurement: entities
     icon: mdi:arrow-collapse
     attributes:
-      orphans: >
-        {{ orphaned.entities }}
+      orphans: "{{ orphaned.entities | sort if valid else [] }}"
+      last_scan: "{{ now().isoformat() }}"
+      last_success: >-
+        {{ now().isoformat() if valid else
+           this.attributes.last_success | default(none) }}
+      scan_ok: "{{ valid }}"
+      error: >-
+        {{ '' if valid else 'Orphan audit failed or returned invalid data' }}

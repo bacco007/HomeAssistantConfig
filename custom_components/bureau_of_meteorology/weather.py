@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import zoneinfo
+from copy import deepcopy
 from datetime import UTC, datetime
 
 import iso8601
@@ -68,6 +70,8 @@ class WeatherBase(WeatherEntity):
         self.collector: NewApiCollector = hass_data[COLLECTOR]
         self.coordinator: BomDataUpdateCoordinator = hass_data[COORDINATOR]
         self.location_name: str = location_name
+        self._last_state_signature = None
+        self._forecast_update: asyncio.Task[None] | None = None
         self._attr_device_info = DeviceInfo(
             entry_type=DeviceEntryType.SERVICE,
             identifiers={(DOMAIN, self.location_name)},
@@ -78,8 +82,28 @@ class WeatherBase(WeatherEntity):
 
     async def async_added_to_hass(self) -> None:
         """Set up a listener and load data."""
-        self.async_on_remove(self.coordinator.async_add_listener(self._update_callback))
+        self.async_on_remove(
+            self.coordinator.async_add_listener(self._handle_coordinator_update)
+        )
+        self.async_on_remove(self._cancel_forecast_update)
         self._update_callback()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Push forecasts even if the current conditions have not changed."""
+        self._update_callback()
+        self._cancel_forecast_update()
+        if self.available:
+            self._forecast_update = self.hass.async_create_task(
+                self.async_update_listeners(None)
+            )
+
+    @callback
+    def _cancel_forecast_update(self) -> None:
+        """Do not deliver a queued forecast after removal or a newer refresh."""
+        if self._forecast_update is not None:
+            self._forecast_update.cancel()
+            self._forecast_update = None
 
     async def async_forecast_daily(self) -> list[Forecast]:
         if self.collector.locations_data is None:
@@ -151,6 +175,15 @@ class WeatherBase(WeatherEntity):
     @callback
     def _update_callback(self) -> None:
         """Load data from integration."""
+        available = self.available
+        state = self.state
+        attributes = deepcopy(self.extra_state_attributes or {})
+        attributes.pop("response_timestamp", None)
+        weather_attributes = deepcopy(self.state_attributes) if available else None
+        signature = (available, state, self.icon, weather_attributes, attributes)
+        if signature == self._last_state_signature:
+            return
+        self._last_state_signature = signature
         self.async_write_ha_state()
 
     @property

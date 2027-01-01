@@ -1,0 +1,26 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Which country?",
+        "data": { "country": "Country" }
+      },
+      "region": {
+        "title": "Which region?",
+        "description": "Some public holidays apply only in some regions, and school holidays often differ. Without a region you get the nationwide public holidays only.",
+        "data": { "region": "Region for public holidays", "school_region": "Region for school holidays" }
+      }
+    },
+    "error": { "cannot_connect": "dayoffpilot.com did not answer. Please try again." },
+    "abort": {
+      "already_configured": "This place is already set up.",
+      "cannot_connect": "dayoffpilot.com did not answer. Please try again later."
+    }
+  },
+  "entity": {
+    "calendar": {
+      "public_holidays": { "name": "Public holidays" },
+      "school_holidays": { "name": "School holidays" }
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Który kraj?",
+        "data": {
+          "country": "Kraj"
+        }
+      },
+      "region": {
+        "title": "Który region?",
+        "description": "Niektóre święta obowiązują tylko w części regionów, a ferie i wakacje często się różnią. Bez regionu zobaczysz tylko święta ogólnokrajowe.",
+        "data": {
+          "region": "Region dla świąt",
+          "school_region": "Region dla ferii i wakacji"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "dayoffpilot.com nie odpowiada. Spróbuj ponownie."
+    },
+    "abort": {
+      "already_configured": "To miejsce jest już dodane.",
+      "cannot_connect": "dayoffpilot.com nie odpowiada. Spróbuj ponownie później."
+    }
+  },
+  "entity": {
+    "calendar": {
+      "public_holidays": {
+        "name": "Dni wolne od pracy"
+      },
+      "school_holidays": {
+        "name": "Przerwy szkolne"
+      }
+    }
+  }
+}

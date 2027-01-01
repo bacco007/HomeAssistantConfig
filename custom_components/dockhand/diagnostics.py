@@ -15,6 +15,7 @@ from homeassistant.components.diagnostics import REDACTED, async_redact_data
 from homeassistant.core import HomeAssistant
 
 from . import DockhandConfigEntry
+from .app_link import is_app_link
 from .helpers import _all_envs, _compose_project, _coordinator_env
 
 # Fields to redact from config entry data before including in diagnostics
@@ -168,6 +169,8 @@ async def async_get_config_entry_diagnostics(
     version = entry.runtime_data.version_coordinator
     return {
         "dockhand_version": version.data,
+        # Set when Dockhand runs as a Home Assistant app (app_link.py).
+        "app_link": is_app_link(entry.runtime_data.link_url),
         "live_events": {
             "running": entry.runtime_data.event_stream.running,
             "connected": entry.runtime_data.event_stream.connected,

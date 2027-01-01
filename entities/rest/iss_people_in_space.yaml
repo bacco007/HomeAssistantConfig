@@ -14,5 +14,4 @@ sensor:
     - expedition_image
     - expedition_start_date
     - expedition_end_date
-    - expeditionn_end_date
     - people

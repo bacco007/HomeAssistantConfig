@@ -10,195 +10,77 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - binary_sensor.github_backup_healthy
+      - sensor.github_backup_status
+    bindings:
+      - selector: '[data-backup-status]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
 
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
-    content: |-
-      {% set entity = 'sensor.github_backup_status' %}
-      {% set status = states(entity) %}
-      {% set health = states('binary_sensor.github_backup_healthy') %}
-      {% set valid = status in ['success', 'up_to_date', 'running', 'failed'] %}
-      {% set last_success = as_datetime(state_attr(entity, 'last_success'), none) if valid else none %}
-      {% set last_push = as_datetime(state_attr(entity, 'last_push'), none) if valid else none %}
-      {% set started = as_datetime(state_attr(entity, 'started_at'), none) if valid else none %}
-      {% set finished = as_datetime(state_attr(entity, 'finished_at'), none) if valid else none %}
-      {% set duration = state_attr(entity, 'duration_seconds') | int(none) if valid else none %}
-      {% set files = state_attr(entity, 'uncommitted_files') | int(none) if valid else none %}
-      {% set ahead = state_attr(entity, 'unpushed_commits') | int(none) if valid and state_attr(entity, 'remote_checked') == true else none %}
-      {% set behind = state_attr(entity, 'behind_commits') | int(none) if valid and state_attr(entity, 'remote_checked') == true else none %}
-      {% set commit = state_attr(entity, 'commit') if valid else none %}
-      {% set current_error = state_attr(entity, 'error') if valid else none %}
-      {% set last_error = state_attr(entity, 'last_error') if valid else none %}
-      {% set error_time = as_datetime(state_attr(entity, 'last_error_at'), none) if valid else none %}
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
 
-      {% set green = '#4ade80' %}
-      {% set blue = '#60a5fa' %}
-      {% set amber = '#fbbf24' %}
-      {% set red = '#f87171' %}
-      {% set neutral = 'var(--secondary-text-color)' %}
-
-      {% if status == 'failed' %}
-        {% set label = 'Backup failed' %}
-        {% set colour = red %}
-        {% set background = 'rgba(248,113,113,.10)' %}
-        {% set icon = 'mdi:alert-circle-outline' %}
-      {% elif status == 'running' %}
-        {% set label = 'Backup running' %}
-        {% set colour = blue %}
-        {% set background = 'rgba(96,165,250,.10)' %}
-        {% set icon = 'mdi:sync' %}
-      {% elif status in ['success', 'up_to_date'] and health == 'off' %}
-        {% set label = 'Backup status needs attention' %}
-        {% set colour = amber %}
-        {% set background = 'rgba(251,191,36,.10)' %}
-        {% set icon = 'mdi:clock-alert-outline' %}
-      {% elif status in ['success', 'up_to_date'] and health == 'on' %}
-        {% set label = 'Repository up to date' if status == 'up_to_date' else 'Backup successful' %}
-        {% set colour = green %}
-        {% set background = 'rgba(74,222,128,.09)' %}
-        {% set icon = 'mdi:check-circle-outline' %}
-      {% elif status in ['success', 'up_to_date'] %}
-        {% set label = 'Last run successful' %}
-        {% set colour = neutral %}
-        {% set background = 'rgba(128,128,128,.10)' %}
-        {% set icon = 'mdi:information-outline' %}
-      {% else %}
-        {% set label = 'Backup data unavailable' %}
-        {% set colour = neutral %}
-        {% set background = 'rgba(128,128,128,.10)' %}
-        {% set icon = 'mdi:cloud-question' %}
-      {% endif %}
-
-      {% macro local_time(value) -%}
-        {{ as_local(value).strftime('%d %b %Y · %H:%M') if value is not none else '—' }}
-      {%- endmacro %}
-
-      <div style="padding:10px;box-sizing:border-box;min-width:0;
-                  font-variant-numeric:tabular-nums;color:var(--primary-text-color)">
-
-        <div style="display:flex;align-items:center;gap:9px;padding:10px;
-                    background:{{ background }};border-radius:10px">
-          <ha-icon icon="{{ icon }}" style="color:{{ colour }};--mdc-icon-size:25px;flex-shrink:0"></ha-icon>
-          <div style="flex:1;min-width:0">
-            <div style="font-size:14px;font-weight:650;color:{{ colour }}">{{ label }}</div>
-            <div style="font-size:11px;opacity:.75;margin-top:2px">
-              {% if status == 'running' and started is not none %}
-                Started {{ local_time(started) }}
-              {% elif finished is not none %}
-                Last attempt {{ local_time(finished) }}
-              {% elif not valid %}
-                Waiting for backup monitoring data
-              {% else %}
-                Last attempt time unavailable
-              {% endif %}
-            </div>
-          </div>
-          <div style="font-size:10px;font-weight:600;color:{{ colour }};white-space:nowrap">
-            {% if status == 'running' %}
-              {{ 'RUNNING' if health == 'on' else 'CHECK' }}
-            {% elif status == 'failed' %}
-              FAILED
-            {% elif health == 'on' and valid %}
-              HEALTHY
-            {% elif health == 'off' and valid %}
-              CHECK
-            {% else %}
-              UNKNOWN
-            {% endif %}
-          </div>
-        </div>
-
-        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
-                    gap:6px;margin-top:8px">
-          {% set times = [
-            ('mdi:shield-check-outline', 'Last successful backup', last_success),
-            ('mdi:cloud-upload-outline', 'Last push to GitHub', last_push)
-          ] %}
-          {% for metric_icon, name, value in times %}
-            <div style="padding:9px;background:rgba(128,128,128,.08);border-radius:9px;min-width:0">
-              <div style="display:flex;align-items:center;gap:4px;color:var(--secondary-text-color);font-size:11px">
-                <ha-icon icon="{{ metric_icon }}" style="--mdc-icon-size:14px;color:{{ blue }};flex-shrink:0"></ha-icon>
-                {{ name }}
-              </div>
-              {% if value is not none %}
-                <div style="font-size:18px;font-weight:650;line-height:1.3;margin-top:4px">
-                  {{ as_local(value).strftime('%H:%M') }}
-                </div>
-                <div style="font-size:11px;opacity:.7">{{ as_local(value).strftime('%d %b %Y') }}</div>
-              {% else %}
-                <div style="font-size:18px;color:{{ neutral }};margin-top:4px">—</div>
-                <div style="font-size:11px;opacity:.7">Not recorded</div>
-              {% endif %}
-            </div>
-          {% endfor %}
-          {% set numbers = [
-            ('mdi:file-edit-outline','Uncommitted files',files),
-            ('mdi:source-commit','Unpushed commits',ahead)
-          ] %}
-          {% for metric_icon, name, value in numbers %}
-            {% set c = neutral if value is none else green if value == 0 else amber %}
-            <div style="padding:9px;background:rgba(128,128,128,.08);border-radius:9px;min-width:0">
-              <div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">
-                <ha-icon icon="{{ metric_icon }}" style="--mdc-icon-size:14px;color:{{ c }};flex-shrink:0"></ha-icon>
-                {{ name }}
-              </div>
-              <div style="font-size:20px;font-weight:650;margin-top:3px;color:{{ c }}">
-                {{ value if value is not none else '—' }}
-              </div>
-            </div>
-          {% endfor %}
-        </div>
-
-        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;
-                    gap:4px 10px;padding:9px 0 5px">
-          <div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">
-            <ha-icon icon="mdi:timer-outline" style="--mdc-icon-size:15px;color:{{ blue }}"></ha-icon>
-            Duration
-            <span style="font-weight:600;color:var(--primary-text-color)">
-              {{ duration ~ ' s' if duration is not none else '—' }}
-            </span>
-          </div>
-          {% if commit %}
-            <div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">
-              <ha-icon icon="mdi:source-commit" style="--mdc-icon-size:14px"></ha-icon>
-              <span style="font-family:monospace;color:var(--primary-text-color)">{{ commit | string | e }}</span>
-            </div>
-          {% endif %}
-        </div>
-
-        {% if behind is not none and behind > 0 %}
-          <div style="padding:8px;margin-top:4px;border-radius:8px;background:rgba(251,191,36,.09);
-                      color:{{ amber }};font-size:12px;overflow-wrap:anywhere">
-            {{ behind }} remote commit{{ 's' if behind != 1 else '' }} ahead of local branch.
-            Review before pushing.
-          </div>
-        {% endif %}
-
-        {% if status == 'failed' or last_error %}
-          {% set active_error = status == 'failed' %}
-          <div style="margin-top:7px;padding:8px;border-radius:8px;
-                      background:{{ 'rgba(248,113,113,.10)' if active_error else 'rgba(128,128,128,.07)' }};
-                      overflow-wrap:anywhere">
-            <div style="display:flex;align-items:center;gap:5px;font-size:11px;font-weight:600;
-                        color:{{ red if active_error else neutral }}">
-              <ha-icon icon="{{ 'mdi:alert-outline' if active_error else 'mdi:history' }}"
-                       style="--mdc-icon-size:15px;flex-shrink:0"></ha-icon>
-              {{ 'Current error' if active_error else 'Previous error' }}
-            </div>
-            <div style="font-size:12px;margin-top:3px">
-              {{ (current_error or last_error or 'No error detail reported') | string | e if active_error else last_error | string | e }}
-            </div>
-            {% if error_time is not none %}
-              <div style="font-size:10px;opacity:.7;margin-top:3px">{{ local_time(error_time) }}</div>
-            {% endif %}
-          </div>
-        {% endif %}
-
-        <div style="font-size:10px;opacity:.60;margin-top:7px">
-          Counts are snapshots from the last completed backup attempt.
-        </div>
-      </div>
-
+          const id='sensor.github_backup_status', s=raw(id), health=raw('binary_sensor.github_backup_healthy'), a=attributesFor(id), valid=['success','up_to_date','running','failed'].includes(s);
+          const val=k=>valid?a[k]:null;
+          let colour=NEUTRAL,label='Backup data unavailable', badge='UNKNOWN';
+          if(s==='failed'){colour=RED;label='Backup failed';badge='FAILED';}
+          else if(s==='running'){colour=BLUE;label='Backup running';badge=health==='on'?'RUNNING':'CHECK';}
+          else if(valid&&health==='off'){colour=AMBER;label='Backup status needs attention';badge='CHECK';}
+          else if(valid&&health==='on'){colour=GREEN;label=s==='up_to_date'?'Repository up to date':'Backup successful';badge='HEALTHY';}
+          else if(valid)label='Last run successful';
+          const detail=s==='running'&&timestamp(val('started_at'))!==null?'Started '+localTime(val('started_at'),true):timestamp(val('finished_at'))!==null?'Last attempt '+localTime(val('finished_at'),true):valid?'Last attempt time unavailable':'Waiting for backup monitoring data';
+          const files=count(val('uncommitted_files')), ahead=val('remote_checked')===true?count(val('unpushed_commits')):null,behind=val('remote_checked')===true?count(val('behind_commits')):null;
+          const countColour=n=>n===null?NEUTRAL:n===0?GREEN:AMBER;
+          let out=box(row(label,badge,colour)+note(detail))+grid([tile('Last successful backup',localTime(val('last_success'),true)),tile('Last push to GitHub',localTime(val('last_push'),true)),tile('Uncommitted files',countFmt(files),countColour(files)),tile('Unpushed commits',countFmt(ahead),countColour(ahead))]);
+          out+=row('Duration',count(val('duration_seconds'))===null?'—':countFmt(val('duration_seconds'))+' s');
+          if(val('commit'))out+=row('Commit',val('commit'));
+          if(behind!==null&&behind>0)out+=notice(behind+' remote commit'+(behind===1?'':'s')+' ahead of local branch. Review before pushing.');
+          if(s==='failed'||val('last_error'))out+=box(heading(s==='failed'?'Current error':'Previous error')+notice(s==='failed'?(val('error')||val('last_error')||'No error detail reported'):val('last_error'),s==='failed'?RED:NEUTRAL)+(timestamp(val('last_error_at'))!==null?note(localTime(val('last_error_at'),true)):''));
+          return out+note('Counts are snapshots from the last completed backup attempt.');
     card_mod:
       style: |
         ha-card {
@@ -206,3 +88,7 @@ cards:
           box-sizing: border-box;
           overflow: hidden;
         }
+    content: |
+      <div style="padding:8px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums">
+      <div data-backup-status>Waiting for data…</div>
+      </div>

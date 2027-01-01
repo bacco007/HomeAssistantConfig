@@ -4,15 +4,18 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from collections import deque
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from dataclasses import dataclass
+from enum import StrEnum
 import logging
+import math
+import re
 from time import monotonic
-from typing import TYPE_CHECKING, Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, NamedTuple
 
 import voluptuous as vol
 
-from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.const import (
     CONF_DEVICE_CLASS,
     CONF_ENTITY_CATEGORY,
@@ -28,13 +31,12 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity, async_generate_entity_id
 from homeassistant.helpers.entity_registry import async_get
-from homeassistant.helpers.restore_state import ExtraStoredData
+from homeassistant.helpers.restore_state import ExtraStoredData, RestoreEntity
 from homeassistant.util import slugify
 
 from .const import (
     CONF_ATTRIBUTES,
     CONF_AVAILABLE,
-    CONF_CONFIG,
     CONF_DEVICE_INFO,
     CONF_ENTITY_PICTURE,
     CONF_NAME,
@@ -57,12 +59,16 @@ from .discovery import (
     async_register_entity,
     async_register_platform,
 )
-from .utils import contrib_echoes_value_change
+from .errors import InvalidSettingError
+from .message import split_message
+from .subscriptions import async_subscribe
+from .utils import async_get_device, contrib_echoes_value_change
 
 if TYPE_CHECKING:
     from homeassistant.components.websocket_api.connection import ActiveConnection
-    from homeassistant.config_entries import ConfigEntry
     from homeassistant.helpers.entity_platform import AddEntitiesCallback
+
+    from .data import NodeRedConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -73,14 +79,134 @@ class MissingConfigError(TypeError):
     """Raised when config is missing required values."""
 
 
+# What convert returns for a setting to leave alone
+IGNORED = object()
+
+
+def _as_sent(_entity: NodeRedEntity, value: Any) -> Any:
+    return value
+
+
+def convert_setting[T](key: str, convert: Callable[[Any], T], value: Any) -> T:
+    """Convert a setting's value, or raise InvalidSettingError."""
+    try:
+        return convert(value)
+    except (ValueError, TypeError) as err:
+        raise InvalidSettingError("invalid_value", setting=key, value=value) from err
+
+
+def _convert_name(_entity: NodeRedEntity, value: Any) -> str:
+    """Take a number as text, since the device's name is compared with it."""
+    if not isinstance(value, (str, int, float)):
+        raise InvalidSettingError("invalid_value", setting=CONF_NAME, value=value)
+    return str(value)
+
+
+def convert_options(_entity: NodeRedEntity, value: Any) -> Any:
+    """Require a list, as a string would match any part of itself."""
+    # "" is how an unset field arrives
+    if value != "" and not isinstance(value, list):
+        raise InvalidSettingError("invalid_value", setting=CONF_OPTIONS, value=value)
+    return value
+
+
+def number_setting(key: str, attr: str, default: float) -> Setting:
+    """Return a setting that takes a number."""
+
+    def convert(_entity: NodeRedEntity, value: Any) -> float:
+        number = (
+            value
+            if isinstance(value, (int, float))
+            else convert_setting(key, float, value)
+        )
+        if isinstance(number, float) and not math.isfinite(number):
+            raise InvalidSettingError("invalid_value", setting=key, value=value)
+        return number
+
+    return Setting(key, attr, default, convert=convert)
+
+
+def known_class(
+    entity: NodeRedEntity, key: str, classes: type[StrEnum] | None, value: Any
+) -> Any:
+    """Return the class, or IGNORED if this Home Assistant doesn't know it."""
+    # An unset field in Node-RED
+    if value == "":
+        return None
+    if classes is None or value in list(classes):
+        return value
+    _LOGGER.warning(
+        "Node %s: ignoring unknown %s %r",
+        entity.node_id,
+        key,
+        value,
+    )
+    return IGNORED
+
+
+@dataclass(frozen=True)
+class Setting:
+    """One thing Node-RED can say about how an entity looks and behaves."""
+
+    key: str
+    attr: str
+    default: Any = None
+    # For a default that depends on the entity, instead of default
+    default_from: Callable[[NodeRedEntity], Any] | None = None
+    convert: Callable[[NodeRedEntity, Any], Any] = _as_sent
+    # Null leaves the setting as it is, instead of being its default
+    null_is_ignored: bool = False
+
+
+class AppliedSettings(NamedTuple):
+    """What is left to tell Node-RED about applied settings."""
+
+    # The value was changed to fit
+    send_value_change: bool
+    # Node-RED is missing the value kept
+    unsynced: bool
+
+
 class NodeRedEntity(Entity):
     """Base entity for Node-RED integration."""
 
     component: ClassVar[str] = ""
+    _attr_has_entity_name = True
+    # Always set, unlike on Entity
+    _attr_unique_id: str
+    # The settings from the last discovery, as sent
+    _config: dict[str, Any]
+    # The device classes the platform knows, if it has any
+    device_classes: ClassVar[type[StrEnum] | None] = None
     # Every _attr_ an entity update can change, restored if HA rejects the update
     update_attrs: ClassVar[tuple[str, ...]] = (
         "_attr_available",
         "_attr_extra_state_attributes",
+    )
+    # A later entry for a key replaces an earlier one. Covered by undo like
+    # update_attrs.
+    settings: ClassVar[tuple[Setting, ...]] = (
+        Setting(
+            CONF_NAME,
+            "_attr_name",
+            default_from=lambda entity: entity._default_name,  # noqa: SLF001
+            convert=_convert_name,
+        ),
+        Setting(CONF_ICON, "_attr_icon"),
+        Setting(CONF_ENTITY_PICTURE, "_attr_entity_picture"),
+        Setting(
+            CONF_DEVICE_CLASS,
+            "_attr_device_class",
+            convert=lambda entity, value: known_class(
+                entity, CONF_DEVICE_CLASS, entity.device_classes, value
+            ),
+        ),
+        Setting(
+            CONF_ENTITY_CATEGORY,
+            "_attr_entity_category",
+            convert=lambda entity, value: entity.entity_category_mapper(value),
+        ),
+        Setting(CONF_UNIT_OF_MEASUREMENT, "_attr_unit_of_measurement"),
     )
 
     def __init__(
@@ -94,16 +220,20 @@ class NodeRedEntity(Entity):
             msg = f"{type(self).__name__} must set class attribute `component`"
             raise TypeError(msg)
         self.hass = hass
-        self._server_id = config.get(CONF_SERVER_ID)
-        self._node_id = config.get(CONF_NODE_ID)
-        if self._server_id is None or self._node_id is None:
+        server_id = config.get(CONF_SERVER_ID)
+        node_id = config.get(CONF_NODE_ID)
+        if server_id is None or node_id is None:
             msg = f"{type(self).__name__} requires 'server_id' and 'node_id'"
             raise MissingConfigError(msg)
+        self._server_id: str = server_id
+        self._node_id: str = node_id
         self._attr_unique_id = f"{DOMAIN}-{self._server_id}-{self._node_id}"
         self._attr_should_poll = False
+        self._keep_compat_name()
 
         device_info = config.get(CONF_DEVICE_INFO, {})
         device_id = device_info.get("id")
+        self._device_id: str | None = device_id
         if device_id:
             self._attr_device_info = DeviceInfo(
                 identifiers=generate_device_identifiers(device_id),
@@ -116,17 +246,162 @@ class NodeRedEntity(Entity):
         else:
             self._attr_device_info = None
 
-        self.update_discovery_config(config)
-        self._request_entity_id_from_object_id(config)
-        self.update_entity_state_attributes(config)
+        settings, values = split_message(config)
+        if settings is None:
+            raise MissingConfigError(f"{type(self).__name__} requires 'config'")
+        self.update_discovery_config(settings)
+        # Before there is a value, so only the settings can be at fault
+        self._check_writable()
+        self._request_entity_id_from_object_id(settings)
+        self.update_entity_state_attributes(values)
         # Also runs when adding the entity is aborted
-        self.async_on_remove(lambda: async_forget_discovery(hass, self.unique_id))
+        self.async_on_remove(lambda: async_forget_discovery(hass, self._attr_unique_id))
+
+    @property
+    def server_id(self) -> str:
+        """Return the ID of the Node-RED server the entity's node uses."""
+        return self._server_id
+
+    @property
+    def node_id(self) -> str:
+        """Return the ID of the entity's node."""
+        return self._node_id
+
+    @property
+    def discovery_config(self) -> dict[str, Any]:
+        """Return the config from the last discovery."""
+        return self._config
 
     @callback
-    def handle_config_update(self, msg: dict[str, Any]) -> None:
-        """Handle an incoming config update and write state."""
-        self.update_config(msg)
+    def handle_config_update(self, settings: dict[str, Any] | None) -> None:
+        """Change the settings sent and leave the rest."""
+        changes = self._setting_changes(settings or {}, replace=False)
+        self._write_applied(self._apply(changes, {}, replace=False))
+
+    @callback
+    def _apply(
+        self,
+        changes: dict[str, Any],
+        values: dict[str, Any],
+        *,
+        replace: bool,
+    ) -> AppliedSettings:
+        """Apply checked settings to an added entity, without writing its state.
+
+        With replace, as on re-discovery, the values are compared with the
+        entity's. Returns what _write_applied has to tell Node-RED. A failure
+        raises InvalidSettingError and leaves the entity as it was.
+        """
+        with self._undo_on_error():
+            self._assign_settings(changes)
+            unsynced = replace and self._apply_rediscovered_values(values)
+            send_value_change = self._fit_value()
+            self._check_writable()
+        return AppliedSettings(send_value_change, unsynced)
+
+    def _check_writable(self) -> None:
+        """Raise InvalidSettingError if the settings stop the state being written."""
+        try:
+            self.validate_state()
+        except vol.Invalid as err:
+            raise InvalidSettingError("invalid_settings", error=err) from err
+
+    @callback
+    def _write_applied(self, applied: AppliedSettings) -> None:
+        """Write the state of applied settings."""
         self.async_write_ha_state()
+        self._update_registered_category()
+
+    @callback
+    def _update_registered_category(self) -> None:
+        """Put a new category in the registry, which HA only does when adding."""
+        entry = self.registry_entry
+        if entry is not None and entry.entity_category != self.entity_category:
+            async_get(self.hass).async_update_entity(
+                self.entity_id, entity_category=self.entity_category
+            )
+
+    def _apply_rediscovered_values(self, values: dict[str, Any]) -> bool:
+        """Apply the values sent with a re-discovery, which are ignored here.
+
+        Returns whether Node-RED is missing the value kept.
+        """
+        return False
+
+    def _fit_value(self) -> bool:
+        """Make the value fit new settings.
+
+        Returns whether to send Node-RED value_change for it.
+
+        Raises InvalidSettingError if the value rules the settings out.
+        """
+        return False
+
+    def _setting_changes(
+        self, settings: dict[str, Any], *, replace: bool
+    ) -> dict[str, Any]:
+        """Return the attributes the settings change, converted and checked.
+
+        Null is the default. With replace, so is an omitted setting. Otherwise
+        an omitted setting is unchanged, as are empty strings and lists. Raises
+        InvalidSettingError, without having changed anything.
+        """
+        changes: dict[str, Any] = {}
+        for setting in {setting.key: setting for setting in self.settings}.values():
+            if not replace and (
+                setting.key not in settings or settings[setting.key] in ("", [])
+            ):
+                continue
+            value = IGNORED
+            if setting.null_is_ignored and settings.get(setting.key) is None:
+                continue
+            if (sent := settings.get(setting.key)) is not None:
+                value = setting.convert(self, sent)
+                if value is IGNORED and not replace:
+                    continue
+            if value is IGNORED:
+                value = (
+                    setting.default_from(self)
+                    if setting.default_from is not None
+                    else setting.default
+                )
+            changes[setting.attr] = value
+        self._check_settings(
+            {
+                setting.attr: getattr(self, setting.attr, None)
+                for setting in self.settings
+            }
+            | changes
+        )
+        return changes
+
+    def _check_settings(self, values: dict[str, Any]) -> None:
+        """Raise InvalidSettingError if the settings don't work together.
+
+        Takes what each setting's attribute would be.
+        """
+
+    def _check_range(self, values: dict[str, Any], min_key: str, max_key: str) -> None:
+        """Raise InvalidSettingError if the minimum setting is above the maximum."""
+        attrs = {setting.key: setting.attr for setting in self.settings}
+        minimum, maximum = values[attrs[min_key]], values[attrs[max_key]]
+        if minimum > maximum:
+            raise InvalidSettingError(
+                "min_above_max",
+                min_setting=min_key,
+                min_value=minimum,
+                max_setting=max_key,
+                max_value=maximum,
+            )
+
+    def _assign_settings(self, changes: dict[str, Any]) -> None:
+        """Set the attributes of checked settings."""
+        for attr, value in changes.items():
+            setattr(self, attr, value)
+        self._drop_unsupported_settings()
+
+    def _drop_unsupported_settings(self) -> None:
+        """Clear the settings that the other settings don't allow."""
 
     @callback
     def handle_entity_update(self, msg: dict[str, Any]) -> dict[str, Any] | None:
@@ -142,11 +417,12 @@ class NodeRedEntity(Entity):
 
     @contextmanager
     def _undo_on_error(self) -> Generator[None]:
-        """Restore the update attributes if the block raises.
+        """Restore the update and setting attributes if the block raises.
 
         The block must not await, so nothing else can read a rejected update.
         """
-        saved = {name: getattr(self, name, _UNSET) for name in self.update_attrs}
+        names = (*self.update_attrs, *(setting.attr for setting in self.settings))
+        saved = {name: getattr(self, name, _UNSET) for name in names}
         try:
             yield
         except Exception:
@@ -180,6 +456,10 @@ class NodeRedEntity(Entity):
             msg = f"State is longer than {HA_MAX_STATE_LENGTH} characters"
             raise vol.Invalid(msg, path=[CONF_STATE])
 
+    @callback
+    def async_discard(self) -> None:
+        """Release what the entity holds, as it won't be added."""
+
     async def _async_remove_from_hass(self) -> None:
         """Remove entity state and registry entry.
 
@@ -202,10 +482,35 @@ class NodeRedEntity(Entity):
             self.hass.async_create_task(self._async_remove_from_hass())
             return
 
-        self.update_discovery_device_info(msg)
-        if CONF_CONFIG in msg:
-            self.update_discovery_config(msg)
-        self.async_write_ha_state()
+        settings, values = split_message(msg)
+        try:
+            # Undoes the settings and value if the device can't be applied
+            with self._undo_on_error():
+                changes = (
+                    {}
+                    if settings is None
+                    else self._setting_changes(settings, replace=True)
+                )
+                # Before anything moves, as the value can rule the settings out
+                applied = self._apply(changes, values, replace=True)
+                self.update_discovery_device_info(msg)
+        except InvalidSettingError:
+            self._reject_discovery()
+            raise
+        self._accept_discovery(msg, connection)
+        self._write_applied(applied)
+        if settings is not None:
+            self._config = settings
+
+    @callback
+    def _accept_discovery(
+        self, msg: dict[str, Any], connection: ActiveConnection
+    ) -> None:
+        """Prepare for a re-discovery whose settings can be used."""
+
+    @callback
+    def _reject_discovery(self) -> None:
+        """React to a re-discovery with a bad setting, which changes nothing."""
 
     def entity_category_mapper(self, category: str) -> None | EntityCategory:
         """Map Node-RED category strings to Home Assistant EntityCategory."""
@@ -215,30 +520,67 @@ class NodeRedEntity(Entity):
             return EntityCategory.DIAGNOSTIC
         return None
 
-    def update_discovery_config(self, msg: dict[str, Any]) -> None:
-        """Apply discovery config fields to the entity attributes."""
-        self._config = msg[CONF_CONFIG]
-        self._attr_icon = self._config.get(CONF_ICON)
-        self._attr_name = self._config.get(CONF_NAME, f"{DOMAIN} {self._node_id}")
-        self._attr_device_class = self._config.get(CONF_DEVICE_CLASS)
-        self._attr_entity_category = self.entity_category_mapper(
-            self._config.get(CONF_ENTITY_CATEGORY)
+    def _keep_compat_name(self) -> None:
+        """Don't set has_entity_name if it would lose the user's own name.
+
+        Home Assistant 2026.11 and later keep a name the user gave the entity
+        before that version without the device name, as compat_name. Changing
+        has_entity_name clears it, which adds the device name.
+        """
+        entity_registry = async_get(self.hass)
+        entity_id = entity_registry.async_get_entity_id(
+            self.component, DOMAIN, self._attr_unique_id
         )
-        self._attr_entity_picture = self._config.get(CONF_ENTITY_PICTURE)
-        self._attr_unit_of_measurement = self._config.get(CONF_UNIT_OF_MEASUREMENT)
+        if entity_id is None:
+            return
+        entry = entity_registry.async_get(entity_id)
+        if (
+            entry is not None
+            and not entry.has_entity_name
+            and getattr(entry, "compat_name", None) is not None
+        ):
+            self._attr_has_entity_name = False
 
-    def update_config(self, msg: dict[str, Any]) -> None:
-        """Apply runtime config updates to the entity."""
-        config = msg.get(CONF_CONFIG, {})
+    @property
+    def name(self) -> str | None:
+        """Return the name from Node-RED without the device name at its start.
 
-        if config.get(CONF_NAME):
-            self._attr_name = config.get(CONF_NAME)
-        if config.get(CONF_ICON):
-            self._attr_icon = config.get(CONF_ICON)
-        if config.get(CONF_ENTITY_PICTURE):
-            self._attr_entity_picture = config.get(CONF_ENTITY_PICTURE)
-        if config.get(CONF_OPTIONS):
-            self._attr_options = config.get(CONF_OPTIONS)
+        Home Assistant adds the device name. Worked out on each read, as the
+        device can be renamed or removed. None if it's the same as the device's.
+        """
+        name = self._attr_name
+        if name is None:
+            return None
+        for device_name in self._device_names():
+            if (stripped := strip_device_name(name, device_name)) is not None:
+                return stripped or None
+        return name
+
+    def _device_names(self) -> list[str]:
+        """Return the names the device goes by, the user's own first."""
+        device_registry = dr.async_get(self.hass)
+        if self.registry_entry is not None:
+            device_id = self.registry_entry.device_id
+            device = device_registry.async_get(device_id) if device_id else None
+            node_red_name = device.name if device else None
+        elif self._attr_device_info is not None and self._device_id is not None:
+            # Not added yet, so the device may not exist or still have its old name
+            device = async_get_device(self.hass, device_registry, self._device_id)
+            node_red_name = self._attr_device_info.get("name")
+        else:
+            return []
+        names = (device.name_by_user if device else None, node_red_name)
+        return [name for name in names if name]
+
+    @property
+    def _default_name(self) -> str:
+        """Return the name to use when Node-RED doesn't set one."""
+        return f"{DOMAIN} {self._node_id}"
+
+    def update_discovery_config(self, settings: dict[str, Any]) -> None:
+        """Replace all settings with a discovery's."""
+        self._assign_settings(self._setting_changes(settings, replace=True))
+        self._config = settings
 
     def update_discovery_device_info(self, msg: dict[str, Any]) -> None:
         """Update or remove device info for this entity based on discovery msg."""
@@ -252,8 +594,9 @@ class NodeRedEntity(Entity):
         )
         device_info = msg.get(CONF_DEVICE_INFO)
 
-        # Exit early when there is no device info. If an entity existed, dissociate it from any device.
-        if device_info is None:
+        # Exit early when there is no device id, as creation does.
+        # If an entity existed, dissociate it from any device.
+        if device_info is None or not device_info.get("id"):
             if entity_id is not None:
                 entity_registry.async_update_entity(entity_id, device_id=None)
             return
@@ -284,19 +627,19 @@ class NodeRedEntity(Entity):
         if entity_id is not None:
             entity_registry.async_update_entity(entity_id, device_id=device.id)
 
-    def _request_entity_id_from_object_id(self, config: dict[str, Any]) -> None:
-        """Ask Home Assistant for an entity_id based on the config's object_id.
+    def _request_entity_id_from_object_id(self, settings: dict[str, Any]) -> None:
+        """Ask Home Assistant for an entity_id based on object_id, at creation only.
 
         Home Assistant only uses the request when the unique_id isn't
         registered yet, so it never renames an existing entity. Sets
         `_requested_entity_id` when a request was made.
         """
         self._requested_entity_id = None
-        object_id = config.get(CONF_CONFIG, {}).get(CONF_OBJECT_ID)
+        object_id = settings.get(CONF_OBJECT_ID)
         if not isinstance(object_id, str) or not object_id.strip():
             return
         if async_get(self.hass).async_get_entity_id(
-            self.component, DOMAIN, self.unique_id
+            self.component, DOMAIN, self._attr_unique_id
         ):
             return
         entity_id_format = f"{self.component}.{{}}"
@@ -342,18 +685,48 @@ class NodeRedBidirectionalEntity(NodeRedEntity):
         config: dict[str, Any],
         connection: ActiveConnection | None = None,
     ) -> None:
-        """Initialize the entity with the connection that discovered it."""
+        """Initialize the entity and subscribe the discovery that made it."""
         if connection is None:
             msg = f"{type(self).__name__} requires a connection"
             raise TypeError(msg)
-        self._message_id = config[CONF_ID]
-        self._connection = connection
         super().__init__(hass, config, connection)
+        # Now, not once added: the connection can close in between
+        self._subscribe(connection, config[CONF_ID])
+        # Also runs if adding is aborted
+        self.async_on_remove(self._detach)
+
+    @callback
+    def _subscribe(self, connection: ActiveConnection, message_id: int) -> None:
+        self._subscription = async_subscribe(
+            self.hass, connection, message_id, self._handle_subscription_closed
+        )
+
+    @callback
+    def _detach(self) -> None:
+        self._subscription.detach()
+
+    @callback
+    def async_discard(self) -> None:
+        """Detach the Subscription: an entity never added is never removed."""
+        self._detach()
+
+    @property
+    def available(self) -> bool:
+        """Return False without a Subscription, whatever Node-RED last said."""
+        return not self._subscription.closed and super().available
 
     @callback
     def send_event(self, event: dict[str, Any]) -> None:
         """Send an event to Node-RED on the discovery's subscription."""
-        self._connection.send_message(event_message(self._message_id, event))
+        self._subscription.send(event)
+
+    @callback
+    def _handle_subscription_closed(self) -> None:
+        if self.platform is None:
+            # Not added yet, so there is no state to write
+            self._attr_available = False
+        else:
+            self.handle_lost_connection()
 
     @callback
     def handle_lost_connection(self) -> None:
@@ -361,24 +734,8 @@ class NodeRedBidirectionalEntity(NodeRedEntity):
         self._attr_available = False
         self.async_write_ha_state()
 
-    async def async_added_to_hass(self) -> None:
-        """Go unavailable when the discovery's connection closes."""
-        await super().async_added_to_hass()
-        self._connection.subscriptions[self._message_id] = self.handle_lost_connection
-        self.async_on_remove(self._unsubscribe_lost_connection)
-
     @callback
-    def _unsubscribe_lost_connection(self) -> None:
-        """Stop watching the subscription's connection.
-
-        The subscription is left alone if something else took it over.
-        """
-        subscriptions = self._connection.subscriptions
-        if subscriptions.get(self._message_id) == self.handle_lost_connection:
-            del subscriptions[self._message_id]
-
-    @callback
-    def handle_discovery_update(
+    def _accept_discovery(
         self, msg: dict[str, Any], connection: ActiveConnection
     ) -> None:
         """Move to the re-discovery's connection and subscription.
@@ -386,20 +743,24 @@ class NodeRedBidirectionalEntity(NodeRedEntity):
         The old connection may close after the re-discovery, as when Home
         Assistant notices a dropped connection only after Node-RED reconnects.
         """
-        if not msg.get(CONF_REMOVE) and CONF_ID in msg:
-            self._unsubscribe_lost_connection()
+        if CONF_ID in msg:
+            self._detach()
             self._attr_available = msg.get(CONF_AVAILABLE, True)
-            self._message_id = msg[CONF_ID]
-            self._connection = connection
-            connection.subscriptions[msg[CONF_ID]] = self.handle_lost_connection
-        super().handle_discovery_update(msg, connection)
+            self._subscribe(connection, msg[CONF_ID])
+
+    @callback
+    def _reject_discovery(self) -> None:
+        """Go unavailable with no Subscription: the node isn't in effect."""
+        self._detach()
+        self.handle_lost_connection()
 
 
-class NodeRedInputEntity(NodeRedBidirectionalEntity):
+class NodeRedInputEntity(NodeRedBidirectionalEntity, RestoreEntity):
     """Like HA's input helpers: the value can be set from Node-RED or Home Assistant."""
 
     # The _attr_ that holds the entity's value
     value_attr: ClassVar[str] = "_attr_native_value"
+    update_attrs = (*NodeRedBidirectionalEntity.update_attrs, "_value_version")
     # (time sent, value) for each value_change an older contrib will echo.
     # None until the first value_change is sent, False if contrib doesn't echo.
     _pending_echoes: deque[tuple[float, Any]] | Literal[False] | None = None
@@ -421,7 +782,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         super().__init__(hass, config, connection)
 
     @property
-    def value(self) -> Any:
+    def input_value(self) -> Any:
         """Return the entity's value."""
         return getattr(self, self.value_attr, None)
 
@@ -474,7 +835,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         saved = await self._async_get_restored_version()
         restored = await self.async_get_restored_value()
         from_node_red = self._pick_value(restored, saved)
-        if self.value is None:
+        if self.input_value is None:
             self._value_version = saved
             return
         self._value_version = self._pick_version(restored, saved, from_node_red)
@@ -492,14 +853,14 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         value that accept_value adjusts is a new value, not Node-RED's.
         """
         contrib_version = self._discovered_version
-        if self.value is not None and (
+        if self.input_value is not None and (
             contrib_version is None or contrib_version >= saved
         ):
             return self._accept_node_red_value()
         if (value := self._accepted_or_none(restored)) is not None:
             setattr(self, self.value_attr, value)
             return False
-        if self.value is not None:
+        if self.input_value is not None:
             # Node-RED's value, as the newer restored one can't be used
             return self._accept_node_red_value()
         setattr(self, self.value_attr, self._accepted_or_none(self.default_value()))
@@ -511,9 +872,9 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         The value passed validate_state at discovery, but a number's limits
         are only set after its value.
         """
-        sent = self.value
+        sent = self.input_value
         setattr(self, self.value_attr, self.accept_value(sent))
-        return self.value == sent
+        return bool(self.input_value == sent)
 
     def _pick_version(self, restored: Any, saved: int, from_node_red: bool) -> int:
         """Return the version for the value picked."""
@@ -523,7 +884,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
             # as sent or as accept_value adjusted it
             return contrib_version if from_node_red else contrib_version + 1
         # Only the restored value as it was keeps the saved version
-        return saved + 1 if self.value != restored else saved
+        return saved + 1 if self.input_value != restored else saved
 
     async def _async_get_restored_version(self) -> int:
         """Return the value version saved before Home Assistant restarted."""
@@ -556,8 +917,8 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         """
         data = super().extra_restore_state_data
         value = None
-        if data is None and self.value is not None:
-            value = self.value_to_node_red(self.value)
+        if data is None and self.input_value is not None:
+            value = self.value_to_node_red(self.input_value)
         return VersionedExtraStoredData(data, self._value_version, value)
 
     @callback
@@ -580,7 +941,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
             # First value_change on this subscription
             self._pending_echoes = (
                 deque()
-                if contrib_echoes_value_change(self.hass, self._connection)
+                if contrib_echoes_value_change(self.hass, self._subscription.connection)
                 else False
             )
         if self._pending_echoes is not False:
@@ -624,7 +985,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         if pending and pending[0][1] == msg[CONF_STATE]:
             pending.popleft()
             # The last echo is applied only if a real update moved the value
-            if pending or self.value_to_node_red(self.value) == msg[CONF_STATE]:
+            if pending or self.value_to_node_red(self.input_value) == msg[CONF_STATE]:
                 del msg[CONF_STATE]
 
     @callback
@@ -635,28 +996,33 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
         super().handle_lost_connection()
 
     @callback
-    def handle_discovery_update(
+    def _accept_discovery(
         self, msg: dict[str, Any], connection: ActiveConnection
     ) -> None:
-        """Forget values sent on the old subscription, then compare values.
+        """Forget values sent on the old subscription."""
+        if CONF_ID in msg:
+            self._pending_echoes = None
+        super()._accept_discovery(msg, connection)
+
+    def _apply_rediscovered_values(self, values: dict[str, Any]) -> bool:
+        """Compare Node-RED's value with the entity's.
 
         Without Node-RED's version, the state is ignored and the value kept.
         """
-        if CONF_ID in msg:
-            self._pending_echoes = None
-        super().handle_discovery_update(msg, connection)
-        if not msg.get(CONF_REMOVE) and CONF_STATE in msg and CONF_VERSION in msg:
-            self._sync_rediscovered_value(msg[CONF_STATE], msg[CONF_VERSION])
+        if CONF_STATE in values and CONF_VERSION in values:
+            return self._sync_rediscovered_value(
+                values[CONF_STATE], values[CONF_VERSION]
+            )
+        return False
 
-    @callback
-    def _sync_rediscovered_value(self, state: Any, contrib_version: int) -> None:
-        """Apply Node-RED's value unless it's older, and send what it's missing.
+    def _sync_rediscovered_value(self, state: Any, contrib_version: int) -> bool:
+        """Apply Node-RED's value unless it's older, and return if it's missing one.
 
         A value from Node-RED that the entity rejects is replaced by the
         entity's own value.
         """
         if contrib_version >= self._value_version:
-            previous = self.value
+            previous = self.input_value
             try:
                 with self._undo_on_error():
                     self.update_entity_state_attributes({CONF_STATE: state})
@@ -672,12 +1038,20 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
             else:
                 if contrib_version > self._value_version:
                     self._value_version = contrib_version
-                elif self.value != previous:
+                elif self.input_value != previous:
                     self._value_version += 1
-                self.async_write_ha_state()
-                if self._value_version == contrib_version:
-                    return
-        self.send_entity_sync()
+                return self._value_version != contrib_version
+        return True
+
+    @callback
+    def _write_applied(self, applied: AppliedSettings) -> None:
+        """Write the state, and tell Node-RED about a value it doesn't have."""
+        super()._write_applied(applied)
+        # value_change carries the value and version, so it covers a sync too
+        if applied.send_value_change:
+            self.send_value_change(self.input_value)
+        elif applied.unsynced:
+            self.send_entity_sync()
 
     @callback
     def send_entity_sync(self) -> None:
@@ -689,7 +1063,7 @@ class NodeRedInputEntity(NodeRedBidirectionalEntity):
                 CONF_PAYLOAD: [
                     {
                         CONF_TYPE: CONF_STATE,
-                        CONF_VALUE: self.value_to_node_red(self.value),
+                        CONF_VALUE: self.value_to_node_red(self.input_value),
                     }
                 ],
             }
@@ -734,7 +1108,7 @@ def reject_null_state(msg: dict[str, Any]) -> None:
 @callback
 def async_setup_discovery(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: NodeRedConfigEntry,
     entity_class: type[NodeRedEntity],
     async_add_entities: AddEntitiesCallback,
 ) -> None:
@@ -743,12 +1117,33 @@ def async_setup_discovery(
     @callback
     def discover(config: dict[str, Any], connection: ActiveConnection) -> None:
         entity = entity_class(hass, config, connection)
-        entity.validate_state()
+        try:
+            entity.validate_state()
+        except Exception:
+            entity.async_discard()
+            raise
         async_add_entities([entity])
 
     config_entry.async_on_unload(
-        async_register_platform(hass, entity_class.component, discover)
+        async_register_platform(config_entry, entity_class.component, discover)
     )
+
+
+def strip_device_name(name: str, device_name: str) -> str | None:
+    """Return the name without the device name at its start, or None if not there.
+
+    Follows what Home Assistant does for entities without has_entity_name, so
+    setting it doesn't change their names.
+    """
+    match = re.match(
+        rf"{re.escape(device_name)}(?:[ :-]+|\Z)(.*)", name, re.IGNORECASE | re.DOTALL
+    )
+    if match is None:
+        return None
+    stripped = match[1]
+    if stripped.partition(" ")[0].islower():
+        return stripped[0].upper() + stripped[1:]
+    return stripped
 
 
 def generate_device_identifiers(device_id: str) -> set[tuple[str, str]]:

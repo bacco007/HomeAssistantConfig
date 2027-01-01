@@ -1,8 +1,8 @@
 ---
 - name: bom_average
   resource_template: "http://www.bom.gov.au/jsp/ncc/cdio/calendar/climate-calendar?stn_num=055325&month={{now().strftime('%m')|string}}&day={{now().strftime('%d')|string}}"
-  scan_interval: 21600
-  log_response: true
+  scan_interval: 0
+  log_response: false
   timeout: 60
   headers:
     User-Agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/111.0.0.0 Safari/537.36"
@@ -12,8 +12,10 @@
   sensor:
     - unique_id: bom_average
       name: BOM Average
-      # select: "#content > div.date-modified"
-      value_template: "{{now()}}"
+      select: "#temperature1 > tbody > tr:nth-child(3) > td:nth-child(2)"
+      value_template: >-
+        {% set average = value | replace(' °C', '') | trim %}
+        {{ now() if is_number(average) else 'unknown' }}
       on_error:
         log: warning
         value: last
@@ -62,12 +64,6 @@
             value: last
         - name: rainfall_average
           select: "#typical1 > tbody > tr:nth-child(4) > td:nth-child(2)"
-          value_template: "{{value | replace(' mm', '')}}"
-          on_error:
-            log: warning
-            value: last
-        - name: rainfall_highest
-          select: "#rainfall1 > tbody > tr:nth-child(2) > td:nth-child(2)"
           value_template: "{{value | replace(' mm', '')}}"
           on_error:
             log: warning

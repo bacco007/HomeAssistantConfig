@@ -1,0 +1,67 @@
+---
+# Five-minute snapshots; live integration entities remain unchanged.
+triggers:
+  - trigger: time_pattern
+    minutes: "/5"
+    seconds: "17"
+  - trigger: homeassistant
+    event: start
+
+sensor:
+  - name: "Starlink Sample Ping"
+    unique_id: starlink_sample_ping
+    default_entity_id: sensor.starlink_sample_ping
+    unit_of_measurement: "ms"
+    state_class: measurement
+    device_class: duration
+    availability: >-
+      {% set n = states('sensor.starlink_ping') | float(none) %}
+      {{ n is not none and n >= 0 }}
+    state: >-
+      {{ states('sensor.starlink_ping') | float(0) | round(1) }}
+
+  - name: "Starlink Sample Ping loss"
+    unique_id: starlink_sample_loss
+    default_entity_id: sensor.starlink_sample_loss
+    unit_of_measurement: "%"
+    state_class: measurement
+    availability: >-
+      {% set n = states('sensor.starlink_ping_drop_rate') | float(none) %}
+      {{ n is not none and n >= 0 and n <= 100 }}
+    state: >-
+      {{ states('sensor.starlink_ping_drop_rate') | float(0) | round(2) }}
+
+  - name: "Starlink Sample Signal quality"
+    unique_id: starlink_sample_signal
+    default_entity_id: sensor.starlink_sample_signal
+    unit_of_measurement: "%"
+    state_class: measurement
+    availability: >-
+      {% set n = states('sensor.starlink_roof_signal_quality') | float(none) %}
+      {{ n is not none and n >= 0 and n <= 100 }}
+    state: >-
+      {{ states('sensor.starlink_roof_signal_quality') | float(0) | round(1) }}
+
+  - name: "Starlink Sample Obstruction"
+    unique_id: starlink_sample_obstruction
+    default_entity_id: sensor.starlink_sample_obstruction
+    unit_of_measurement: "%"
+    state_class: measurement
+    availability: >-
+      {% set n = states('sensor.starlink_roof_obstruction') | float(none) %}
+      {{ n is not none and n >= 0 and n <= 100 }}
+    state: >-
+      {{ states('sensor.starlink_roof_obstruction') | float(0) | round(2) }}
+
+  - name: "Starlink Sample Dish power"
+    unique_id: starlink_sample_power
+    default_entity_id: sensor.starlink_sample_power
+    unit_of_measurement: "W"
+    state_class: measurement
+    device_class: power
+    availability: >-
+      {% set n = states('sensor.starlink_power') | float(none) %}
+      {{ n is not none and n >= 0 }}
+    state: >-
+      {{ states('sensor.starlink_power') | float(0) | round(1) }}
+

@@ -4,6 +4,8 @@ sensor:
   unique_id: ha_entity_registry
   command: >
     python3 /config/python_scripts/integration_entity_counts.py
+  # Inventory / registry analytics are not real-time health monitoring.
+  # The availability snapshot handles fast checks separately.
   scan_interval: 900
   command_timeout: 40
   value_template: "{{ value_json.state }}"

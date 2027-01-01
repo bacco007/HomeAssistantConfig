@@ -5,9 +5,8 @@ cards:
     card_type: separator
     name: GDACS alerts
     icon: mdi:alert-circle-outline
-    styles: |-
-      .bubble-line { background: var(--ha-card-background); opacity: 1; }
-  - type: custom:tailwindcss-template-card
+    styles: '.bubble-line { background: var(--ha-card-background); opacity: 1; }'
+  - type: custom:tailwind-template-card
     ignore_line_breaks: true
     content: |-
       {% set ns = namespace(rows=[]) %}
@@ -50,3 +49,4 @@ cards:
         {% if ns.rows|count > 10 %}<div class="text-xs opacity-70">Showing 10 events, severity then distance.</div>{% endif %}
         <div class="text-xs opacity-65" style="margin-top:8px">Regional/global feed, not a local emergency warning. Dates are reported event dates.</div>
       </div>
+    parse_jinja: true

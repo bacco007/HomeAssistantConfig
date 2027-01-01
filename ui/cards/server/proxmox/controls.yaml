@@ -3,17 +3,15 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: pop-up
-    hash: "#proxmox-controls"
+    hash: '#proxmox-controls'
     name: Proxmox Management
     icon: mdi:server-security
     width_desktop: 600px
     close_on_click: false
-
   - type: custom:bubble-card
     card_type: separator
     name: Node Controls
     icon: mdi:server
-
   - type: custom:auto-entities
     show_empty: false
     card:
@@ -22,8 +20,7 @@ cards:
       show_header_toggle: false
     filter:
       include:
-        - integration: proxmoxve_custom
-          entity_id: button.node_pvetbsh_*
+        - entity_id: button.node_pvetbsh_*
           options:
             type: button
             action_name: RUN
@@ -34,33 +31,10 @@ cards:
                 entity_id: this.entity_id
               confirmation:
                 text: Execute this Proxmox node action?
-
-  - type: custom:auto-entities
-    show_empty: false
-    card:
-      type: entities
-      title: pveNuc
-      show_header_toggle: false
-    filter:
-      include:
-        - integration: proxmoxve_custom
-          entity_id: button.node_pvenuc_*
-          options:
-            type: button
-            action_name: RUN
-            tap_action:
-              action: perform-action
-              perform_action: button.press
-              target:
-                entity_id: this.entity_id
-              confirmation:
-                text: Execute this Proxmox node action?
-
   - type: custom:bubble-card
     card_type: separator
     name: Virtual Machine Controls
     icon: mdi:monitor
-
   - type: custom:auto-entities
     show_empty: false
     card:
@@ -83,7 +57,6 @@ cards:
     sort:
       method: friendly_name
       ignore_case: true
-
   - type: custom:auto-entities
     show_empty: false
     card:

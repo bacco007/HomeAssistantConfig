@@ -1,33 +1,33 @@
 ---
 id: alert_mobile_cleared
 alias: "[Notifications] Mobile Notification Cleared"
-mode: parallel
-# variables:
-# device: >
-#   {% if trigger.event.data['device_id'] == '9e09ff6838383746ba31fe9914a10e47' %} mobile_app_jtablet
-#   {% elif trigger.event.data['device_id'] == 'a19e6cef95aa2710caafa1235d82aef9' %} mobile_app_jphone
-#   {% else %} {{ none }}
-#   {% endif %}
-trigger:
-  - platform: event
-    event_type: mobile_app_notification_cleared
-condition:
-  # - "{{ device != none }}"
-  - "{{ trigger.event.data.tag is defined  }}"
-action:
-  - service: automation.turn_off
-    target:
-      entity_id: automation.notifications_mobile_notification_cleared
-    data:
-      stop_actions: false
+description: "Mirror a manual dismissal of a known shared notification to the other devices."
+mode: queued
+max: 25
 
-  - service: notify.alert
+triggers:
+  - trigger: event
+    event_type: mobile_app_notification_cleared
+
+variables:
+  event_data: >-
+    {{ trigger.event.data if trigger is defined and trigger.event is defined else {} }}
+  tag: "{{ event_data.get('tag', '') }}"
+  shared_tags: >-
+    {%- from 'notification_alerts.jinja' import get_shared_notification_tags -%}
+    {{ (get_shared_notification_tags | as_function)() }}
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ tag is string and tag in shared_tags
+         and event_data.get('message') != 'clear_notification' }}
+
+actions:
+  # Clearing a notification is not the same as acknowledging an alert.
+  # An explicit Pause Alert button is still required to stop reminders.
+  - action: notify.alert
     data:
       message: clear_notification
       data:
-        tag: "{{ trigger.event.data['tag'] }}"
-    continue_on_error: true
-
-  - service: automation.turn_on
-    target:
-      entity_id: automation.notifications_mobile_notification_cleared
+        tag: "{{ tag }}"

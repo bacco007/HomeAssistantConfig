@@ -1,16 +1,26 @@
 ---
-id: "fan_set_speed"
+id: fan_set_speed
 alias: "[Fan] Set Speed"
-description: "[Fan] Set Speed"
-trigger:
-  - platform: state
-    entity_id:
-      - input_number.office_fan_speed
-action:
-  - service: script.fan_set_speed
+description: Wait for the Office fan slider to settle before sending the latest valid speed.
+mode: queued
+max: 3
+
+triggers:
+  - trigger: state
+    entity_id: input_number.office_fan_speed
+    to: null
+    for:
+      seconds: 1
+
+actions:
+  - variables:
+      speed: "{{ states('input_number.office_fan_speed') | float(none) }}"
+  - condition: template
+    value_template: >-
+      {{ trigger is defined and trigger.to_state is defined and trigger.to_state is not none
+         and trigger.to_state.state == states('input_number.office_fan_speed')
+         and speed is not none and 0 <= speed <= 3 }}
+  - action: script.fan_set_speed
     data:
-      fan: "{{ fan }}"
-      speed: "{{ states(trigger.entity_id)| round (0, 'floor') }}"
-variables:
-  fan: "{{ trigger.entity_id | regex_replace(find='input_number.', replace='', ignorecase=False) | regex_replace(find='_speed',\
-    \ replace='', ignorecase=False) }}"
+      fan: office_fan
+      speed: "{{ speed | round(0, 'floor') | int }}"

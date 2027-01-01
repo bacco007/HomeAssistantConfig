@@ -1,0 +1,16 @@
+---
+alias: '[Sonos Favourites] Play 92.9 Tamworth'
+description: Play 92.9 Tamworth on Sonos
+id: sonos_favourites_play_92_9_tamworth
+mode: single
+triggers:
+  - trigger: webhook
+    webhook_id: sonos_92_9_tamworth
+    allowed_methods:
+      - POST
+      - PUT
+    local_only: true
+actions:
+  - action: script.sonos_favourites_play_favourite
+    data:
+      favourite: 92.9 Tamworth

@@ -1,0 +1,48 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Generation Balance · 24 hours
+    icon: mdi:chart-line
+    styles: ".bubble-line { background: var(--ha-card-background); opacity: 1; }"
+  - type: custom:statistics-graph-chart-card
+    hours_to_show: 24
+    height: 225
+    points_per_hour: 4
+    show_grid: true
+    x_grid_style: dashed
+    y_grid_style: dashed
+    y_grid_opacity: 0.15
+    entities:
+      - entity: sensor.opennem_nsw_demand
+        ref_entity: sensor.opennem_nsw_generation
+        ref_op: reverse_subtract
+        name: Generation balance
+        unit: MW
+        graph_type: line
+        aggregate_func: avg
+        decimals: 0
+        color: "#60a5fa"
+        show_state: false
+        show_in_legend: true
+        legend_stats:
+          - min
+          - avg
+          - max
+        gradient: false
+        color_thresholds:
+          enabled: true
+          direction: vertical
+          transition: hard
+          values:
+            - value: -100000
+              color: "#60a5fa"
+            - value: 0
+              color: "#34d399"
+    annotations:
+      - type: threshold
+        value: 0
+        color: "#94a3b8"
+        line_style: solid
+        show_values: false

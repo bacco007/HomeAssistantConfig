@@ -1,0 +1,587 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Storage Manager",
+        "description": "Dodaje panel boczny, który pokazuje, co zajmuje dysk, i pozwala bezpiecznie odzyskać miejsce. Nic nie jest usuwane bez Twojego potwierdzenia."
+      }
+    },
+    "abort": {
+      "already_configured": "Storage Manager jest już skonfigurowany.",
+      "single_instance_allowed": "Storage Manager jest już skonfigurowany."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opcje Storage Manager",
+        "data": {
+          "low_space_percent": "Ostrzegaj poniżej wolnego miejsca",
+          "forecast_warning_days": "Ostrzegaj, gdy pełny w ciągu",
+          "backup_rotation": "Przerzedzanie lokalnych kopii",
+          "keep_daily": "Zachowaj dzienne",
+          "keep_weekly": "Zachowaj tygodniowe",
+          "keep_monthly": "Zachowaj miesięczne",
+          "require_offsite": "Usuwaj tylko, gdy zapisana gdzie indziej",
+          "backup_before_delete": "Kopia zapasowa przed usuwaniem z bazy danych",
+          "targeted_backup": "Kopia wybranych wierszy z Cofnij zamiast pełnej kopii",
+          "nightly_run": "Nocna konserwacja o 04:37",
+          "update_interval": "Interwał aktualizacji",
+          "analysis_hour": "Codzienna analiza bazy danych o",
+          "extra_folders": "Więcej folderów dla przeglądarki folderów",
+          "notify_services": "Wysyłaj powiadomienia do",
+          "notify_disk": "Powiadamiaj, gdy dysk jest prawie lub wkrótce pełny",
+          "notify_backups": "Powiadamiaj, gdy ochrona kopii zapasowych jest czerwona",
+          "notify_database": "Powiadamiaj, gdy baza danych jest uszkodzona",
+          "notify_test": "Przy zapisywaniu wyślij powiadomienie testowe"
+        },
+        "data_description": {
+          "low_space_percent": "Tworzy zgłoszenie naprawy, gdy wolne miejsce spadnie poniżej tego udziału.",
+          "forecast_warning_days": "Liczba dni do zapełnienia dysku według trendu wzrostu.",
+          "backup_rotation": "Usuwaj lokalne kopie spoza schematu dziennego/tygodniowego/miesięcznego: co noc z nocną konserwacją (widoczne w aktywności) i przy sprzątaniu. Jedyna kopia kopii zapasowej zostaje, dopóki wymagana jest kopia poza urządzeniem. Wymaga nocnej konserwacji (lub akcji); bez niej przerzedzanie działa tylko przy sprzątaniu.",
+          "require_offsite": "Zachowuje lokalną kopię, chyba że ta sama kopia zapasowa istnieje w innej lokalizacji (NAS, chmura).",
+          "backup_before_delete": "Gdy „Kopia wybranych wierszy z Cofnij zamiast pełnej kopii” jest wyłączona albo nie może zapisać usuwanych wierszy (za dużo wierszy, za mało miejsca), najpierw tworzona i sprawdzana jest kopia zapasowa Home Assistant z bazą danych. Kopia z bazą danych z ostatnich dziesięciu minut jest używana ponownie. Gdy ta opcja jest wyłączona, a tamta włączona, takie usuwanie się zatrzymuje (sprzątanie pyta, czy kontynuować bez kopii). Gdy obie są wyłączone, przed usunięciem nic nie jest zapisywane: podgląd to mówi, a usuwanie następuje po twoim potwierdzeniu.",
+          "targeted_backup": "Przed usunięciem w bazie danych (historia usuniętych encji, statystyki, martwe encje, zdarzenia, zmiany przechowywania, reguły dla urządzenia, integracji i typu zdarzenia, statystyki długoterminowe według wieku (pierwsze uruchomienie), przeniesione statystyki) zapisywane są tylko usuwane wiersze, a aktywność oferuje Cofnij do 14 dni. Jeśli to niemożliwe (za dużo wierszy, za mało miejsca), zamiast tego tworzona jest pełna kopia, a gdy „Kopia zapasowa przed usuwaniem z bazy danych” jest wyłączona, usuwanie się zatrzymuje. Jednorazowe usunięcie całej historii starszej niż okres przechowywania (własne czyszczenie Home Assistant) nie ma Cofnij: dopóki nocne czyszczenie Home Assistant jest włączone, nic nie jest zapisywane (to czyszczenie i tak usuwa te wiersze), w przeciwnym razie potrzebna jest pełna kopia. Nocne uruchomienia, które pilnują reguł, również nie mają Cofnij.",
+          "nightly_run": "Co noc stosuje przechowywanie (dla encji, urządzenia, integracji i typu zdarzenia) i limity statystyk długoterminowych oraz przerzedza lokalne kopie, jeśli to włączone. Wyłącz, aby uruchamiać akcję storage_manager.run_nightly z własnej automatyzacji; bez żadnego z nich działają tylko wtedy, gdy je zmieniasz.",
+          "extra_folders": "Ścieżki bezwzględne folderów, które przeglądarka folderów może też skanować, na przykład zamontowany dysk. Tylko odczyt: nic w nich nie jest zmieniane ani usuwane. Foldery systemowe, takie jak /proc, są niedozwolone.",
+          "notify_services": "Telefony (aplikacja Home Assistant) lub inne usługi powiadomień. Puste: brak powiadomień; naprawy i czujnik problemu pozostają. Każdy problem jest zgłaszany raz, gdy się zaczyna, ponownie dopiero po tym, jak zniknął na jeden dzień, i nie ponownie po ponownym uruchomieniu.",
+          "notify_disk": "Wolne miejsce poniżej progu ostrzeżenia lub dysk pełny w ciągu ustawionej wyżej liczby dni.",
+          "notify_backups": "Ostatnia automatyczna kopia zapasowa się nie powiodła albo nie ma żadnej kopii z bazą danych. Albo małe kopie nie udają się kilka razy z rzędu.",
+          "notify_database": "Sprawdzenie integralności bazy danych wykryło uszkodzenia.",
+          "notify_test": "Przy zapisywaniu wysyła jedną wiadomość do usług wybranych wyżej; jeśli żadna jej nie przyjmie, opcje nie zostaną zapisane.",
+          "keep_daily": "Z każdego z tylu dni zostaje najnowsza lokalna kopia. Od 1 do 60.",
+          "keep_weekly": "Z każdego z tylu tygodni zostaje jedna lokalna kopia. 0 wyłącza tę regułę.",
+          "keep_monthly": "Z każdego z tylu miesięcy zostaje jedna lokalna kopia. 0 wyłącza tę regułę.",
+          "update_interval": "Co ile minut odświeżane są wolne miejsce i czujniki. Kopie zapasowe są i tak odczytywane raz na godzinę.",
+          "analysis_hour": "Godzina, o której odczytywana jest cała baza danych (5 minut po pełnej godzinie). Najlepiej w spokojnej porze; niczego to nie zmienia."
+        }
+      },
+      "thinning": {
+        "title": "Przerzedzać lokalne kopie co noc?",
+        "description": "Przy tych opcjach następny przebieg trwale usunie z tego urządzenia:\n\n- lokalne kopie: **{count}** ({size})\n- w tym takie, których nie ma nigdzie indziej: **{only_here}**\n\nDziała to przy każdym sprzątaniu, a gdy nocna konserwacja jest włączona, także co noc, bez ponownego pytania. Usuniętych kopii zapasowych nie można przywrócić. To, co usunięto, widać potem w aktywności. Nazwy są na stronie Kopie zapasowe w [Storage Manager]({panel}), w *Przerzedzanie lokalnych kopii*.\n\nPotwierdź, aby zapisać wszystkie opcje. Aby zmienić liczby lub zostawić przerzedzanie wyłączone, zamknij to okno: nic nie zostanie wtedy zapisane."
+      }
+    },
+    "error": {
+      "folder_not_absolute": "Wpisz ścieżki bezwzględne zaczynające się od /.",
+      "folder_system": "Folderów systemowych (/, /proc, /sys, /dev, /run) nie można skanować.",
+      "folder_symlink": "Ta ścieżka to dowiązanie symboliczne. Wpisz folder, na który wskazuje.",
+      "folder_missing": "Ten folder nie istnieje lub nie jest widoczny dla Home Assistant.",
+      "notify_no_services": "Wybierz co najmniej jedną usługę, do której ma trafić test.",
+      "notify_test_failed": "Żadna z wybranych usług nie przyjęła wiadomości testowej. Przyczyna jest w dzienniku.",
+      "notify_not_loaded": "Storage Manager nie działa; testu nie można teraz wysłać.",
+      "options_changed": "Opcje zostały w międzyczasie zmienione gdzie indziej. Oto aktualne: wprowadź zmiany jeszcze raz."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "disk_free": {
+        "name": "Wolne miejsce na dysku"
+      },
+      "disk_used_percent": {
+        "name": "Zajętość dysku"
+      },
+      "days_until_full": {
+        "name": "Dni do zapełnienia"
+      },
+      "growth_per_day": {
+        "name": "Wzrost dziennie"
+      },
+      "database_size": {
+        "name": "Rozmiar bazy danych"
+      },
+      "local_backups_size": {
+        "name": "Lokalne kopie zapasowe"
+      },
+      "reclaimable": {
+        "name": "Do odzyskania"
+      },
+      "open_recommendations": {
+        "name": "Otwarte zalecenia"
+      },
+      "freed_total": {
+        "name": "Zwolniono łącznie"
+      },
+      "last_small_backup": {
+        "name": "Ostatnia mała kopia zapasowa"
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Problem"
+      }
+    },
+    "button": {
+      "safe_cleanup": {
+        "name": "Bezpieczne czyszczenie"
+      },
+      "analyze_database": {
+        "name": "Analizuj bazę danych"
+      },
+      "repack_database": {
+        "name": "Zmniejsz plik bazy danych"
+      }
+    }
+  },
+  "issues": {
+    "low_space": {
+      "title": "Kończy się miejsce na dysku",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Bezpieczne czyszczenie",
+            "description": "Wolne: {free} ({percent} % dysku).\n\nTo usuwa na zawsze, bez cofania:\n- starsze kopie zapasowe na tym dysku, których twoja reguła przechowywania (dni, tygodnie, miesiące) już nie zatrzymuje: {backup_count} ({backups}): {backup_names}. Kopie w innych lokalizacjach zostają; kopia bez innej kopii znika.\n- pliki, które Home Assistant sam tworzy od nowa, np. pamięć podręczna i stare logi ({files}).\n\nBaza danych nie jest tu ruszana: otwórz [panel Storage Manager]({panel})."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager nie jest załadowany.",
+          "nothing_to_clean": "Teraz nie da się niczego bezpiecznie usunąć. Otwórz [panel Storage Manager]({panel}), aby skrócić przechowywanie największych encji w bazie danych.",
+          "failed": "Nie udało się: {error}"
+        }
+      }
+    },
+    "disk_full_forecast": {
+      "title": "Dysk wkrótce się zapełni",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Bezpieczne czyszczenie",
+            "description": "Wolne: {free} ({percent} % dysku).\n\nTo usuwa na zawsze, bez cofania:\n- starsze kopie zapasowe na tym dysku, których twoja reguła przechowywania (dni, tygodnie, miesiące) już nie zatrzymuje: {backup_count} ({backups}): {backup_names}. Kopie w innych lokalizacjach zostają; kopia bez innej kopii znika.\n- pliki, które Home Assistant sam tworzy od nowa, np. pamięć podręczna i stare logi ({files}).\n\nBaza danych nie jest tu ruszana: otwórz [panel Storage Manager]({panel})."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager nie jest załadowany.",
+          "nothing_to_clean": "Teraz nie da się niczego bezpiecznie usunąć. Otwórz [panel Storage Manager]({panel}), aby skrócić przechowywanie największych encji w bazie danych.",
+          "failed": "Nie udało się: {error}"
+        }
+      }
+    },
+    "restart_required": {
+      "title": "Uruchom ponownie, aby zastosować zmiany recordera",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Uruchom ponownie Home Assistant",
+            "description": "Storage Manager zmienił konfigurację recordera (wykluczenia, ustawienia lub wyłączone statystyki). Zmiany: {count}. Recorder czyta ją tylko przy starcie: zadziałają po restarcie.\n\n**Potwierdzenie od razu uruchamia Home Assistant ponownie.** Dopóki nie wróci, automatyzacje nie działają."
+          }
+        },
+        "abort": {
+          "failed": "Nie udało się: {error}"
+        }
+      }
+    },
+    "package_file_edited": {
+      "title": "Plik pakietu recordera został zmieniony",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Zapisać plik ponownie?",
+            "description": "{file} nie jest taki, jak zapisał go Storage Manager: zmieniono go ręcznie albo w międzyczasie nastąpiła awaria. Recorder kieruje się plikiem, a nie panelem.\n\n**Dni historii: teraz {now}, po zapisie i restarcie {then}** (∞: nic nie jest usuwane). Encje przechowywane dłużej mają własną liczbę. Przy mniejszej liczbie dni Home Assistant trwale usunie starszą historię w nocy po restarcie. Aby zachować więcej, wpisz liczbę w panelu, w Reguły → Ustawienia recordera, i zapisz: to też zapisuje plik.\n\nPonowny zapis zmieni to (+ dochodzi, - znika). Wymienione tu encje to te, które *nie* są zapisywane; statistics_off oznacza brak statystyk długoterminowych:\n\n```\n{changes}\n```\n\nZniknie też wszystko inne, co dodano do pliku. Obecny plik zostanie obok jako kopia ({file}.bak). Potem uruchom ponownie Home Assistant.\n\nJeśli plik ma pozostać bez zmian, zignoruj ten komunikat. Dopóki nie zostanie zapisany ponownie, zmiany takie jak zmiana nazwy encji nie docierają do recordera. Następna zmiana ustawień recordera lub wykluczeń w panelu i tak zapisze plik, więc własne wiersze trzymaj w osobnym pliku pakietu. Większa liczba dni w pliku lub wyłączone w nim usuwanie zostają nawet wtedy, dopóki nie potwierdzisz tutaj lub nie zmienisz tego ustawienia w panelu."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager nie jest załadowany.",
+          "failed": "Nie udało się: {error}",
+          "no_packages": "W configuration.yaml nie ma wiersza packages: z wcięciem pod homeassistant:.",
+          "as_written": "Plik jest znowu taki, jak zapisał go Storage Manager. Nie trzeba nic więcej robić."
+        },
+        "error": {
+          "changed": "Plik zmienił się w międzyczasie. Sprawdź go ponownie."
+        }
+      }
+    },
+    "packages_missing": {
+      "title": "Skonfiguruj packages, aby przestać zapisywać encje",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Skonfiguruj packages",
+            "description": "Storage Manager zapisuje wykluczenia recordera we własnym pliku package i nigdy nie zmienia Twojego configuration.yaml. Dodaj do niego te wiersze samodzielnie:\n\n```yaml\n{snippet}```\n\n> [!WARNING]\n> Wiersz packages: musi stać pod homeassistant:, wcięty o dwie spacje. Przy lewej krawędzi Home Assistant zgłasza błąd i nie czyta żadnego package.\n\n- Jeśli sekcja homeassistant: już istnieje, dodaj pod nią tylko wiersz packages:.\n- Jeśli Twoja konfiguracja jest podzielona i zawiera homeassistant: !include, dodaj wiersz packages: do dołączonego pliku, tam bez wcięcia. Folder jest wtedy szukany obok tego pliku.\n\nUruchom *Sprawdź konfigurację* w Home Assistant. Jeśli nie pojawi się błąd, potwierdź tutaj i uruchom ponownie.\n\n[Pełna instrukcja]({docs})"
+          }
+        },
+        "error": {
+          "not_found": "W configuration.yaml nie ma wiersza packages: z wcięciem pod homeassistant:."
+        },
+        "abort": {
+          "failed": "Nie udało się: {error}"
+        }
+      }
+    },
+    "settings_not_taken_over": {
+      "title": "Home Assistant nie używa ustawień recordera ze Storage Manager",
+      "description": "Przy ostatnim starcie plik pakietu Storage Manager zawierał ustawienia, bez których działa recorder (*purge_keep_days*: liczba w pliku → liczba obowiązująca; *exclude*: wykluczone encje, które nadal są zapisywane):\n\n{settings}\n\nEncje, które mają być przechowywane dłużej, mogą w nocy stracić historię, a wykluczone mogą być nadal zapisywane.\n\nTypowe przyczyny:\n- twój własny YAML ustawia to samo dla recordera, więc Home Assistant pomija plik (w logu widać `storage_manager`)\n- brakowało pliku pakietu albo linii packages (Storage Manager zapisuje plik ponownie)\n- ta wersja Home Assistant trzyma ustawienia recordera gdzie indziej\n\nJeśli czeka ponowne uruchomienie, najpierw je wykonaj. Jeśli komunikat zostanie, otwórz Storage Manager → Reguły: tam widać, czego brakuje."
+    },
+    "heavy_writers": {
+      "title": "Encje nagle zapisują znacznie więcej historii",
+      "description": "Encje zapisujące co najmniej dziesięć razy więcej wierszy dziennie niż zwykle ({count}; zwykle → teraz): {entities}\n\nCzęsto następuje to po aktualizacji urządzenia lub integracji. Otwórz Storage Manager → Baza danych, aby zobaczyć encję, skrócić jej historię lub ją wyłączyć albo oznaczyć tam nowe tempo jako normalne. Najbardziej pomaga ograniczenie u źródła (na przykład w ESPHome)."
+    },
+    "purge_stuck": {
+      "title": "Home Assistant nie kończy usuwania starej historii",
+      "description": "Najstarsza historia w bazie danych ma {days} dni. Ustawienie Home Assistant (w dniach) to {keep}, a resztę powinien był usunąć w nocy (04:12). Baza danych rośnie, dopóki to nie zadziała.\n\nPowodu stąd nie widać; zwykle jest to błąd recordera. Poszukaj „recorder” w Ustawienia → System → Dzienniki. W Storage Manager → Baza danych możesz uruchomić czyszczenie ręcznie i zobaczyć, czy dobiegnie końca."
+    },
+    "purge_stuck_offline": {
+      "title": "Home Assistant nie kończy usuwania starej historii",
+      "description": "Najstarsza historia w bazie danych ma {days} dni. Ustawienie Home Assistant (w dniach) to {keep}, a resztę powinien był usunąć w nocy (04:12). Baza danych rośnie, dopóki to nie zadziała.\n\nW ostatnie noce Home Assistant był o tej porze wyłączony lub zatrzymał się krótko potem. Przenieś zaplanowany restart lub wyłączenie na inną porę. W Storage Manager → Baza danych możesz uruchomić czyszczenie ręcznie."
+    },
+    "purge_stuck_space": {
+      "title": "Home Assistant nie kończy usuwania starej historii",
+      "description": "Najstarsza historia w bazie danych ma {days} dni. Ustawienie Home Assistant (w dniach) to {keep}, a resztę powinien był usunąć w nocy (04:12). Baza danych rośnie, dopóki to nie zadziała.\n\nDysk jest prawie pełny, a usuwanie wymaga najpierw wolnego miejsca. Otwórz Storage Manager, aby zobaczyć, co można usunąć."
+    },
+    "database_damaged": {
+      "title": "Baza danych recordera jest uszkodzona",
+      "description": "Sprawdzenie integralności SQLite wykryło błędy: {details}\n\nStorage Manager nic nie usuwa z bazy danych, dopóki sprawdzenie znów się nie powiedzie. Gdy Home Assistant sam natrafi na uszkodzenie, odkłada bazę danych na bok i zaczyna nową, pustą. Opcje opisuje dokumentacja recordera; przywróć kopię zapasową, jeśli potrzebujesz starej historii, i uruchom sprawdzenie ponownie z panelu Storage Manager."
+    },
+    "schema_unknown": {
+      "title": "Storage Manager nie zna tego schematu recordera",
+      "description": "W bazie danych recordera (schemat {version}) brakuje tego, czego potrzebują własne zapytania Storage Manager: {missing}.\n\nAnaliza, czyszczenie w bazie danych, przechowywanie według typu zdarzenia i limit statystyk długoterminowych są wyłączone do czasu aktualizacji Storage Manager; nic nie zostało zmienione. Kopie zapasowe, pliki, przechowywanie według poziomów, ustawienia recordera i Cofnij działają dalej."
+    },
+    "post_disable": {
+      "title": "Po wyłączeniu encji coś przestało działać",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Włącz ponownie",
+            "description": "Po tym, jak Storage Manager wyłączył {disabled} ({integration}), te encje tej samej integracji stały się niedostępne i od godzin nie mają wartości: {failed}\n\nTo wskazówka, nie dowód: mogą korzystać z tego samego urządzenia lub połączenia. Włącz ponownie wyłączone encje, jeśli należą do siebie; w przeciwnym razie zignoruj tę wskazówkę. Znika, gdy znów pokażą wartości, najpóźniej 60 dni po akcji.\n\nPo potwierdzeniu zostaną ponownie włączone. Historia usunięta razem z nimi w ten sposób nie wróci; do tego służy „Cofnij” w panelu Storage Manager."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager nie jest załadowany.",
+          "watch_gone": "Wskazówka jest nieaktualna: encje znów działają lub zostały już włączone.",
+          "failed": "Nie udało się: {error}"
+        }
+      }
+    },
+    "nightly_thinning": {
+      "title": "Czy przerzedzać lokalne kopie zapasowe także co noc?",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Przerzedzać co noc?",
+            "description": "Od wersji 2.0 lokalne kopie zapasowe są przerzedzane też co noc, nie tylko podczas czyszczenia. Przerzedzanie było już włączone, więc nocne czeka na Twoją zgodę.\n\nNastępny przebieg trwale usunąłby lokalne kopie (liczba: {count}, w tym nieobecne nigdzie indziej: {only_here}): każdą lokalną kopię spoza planu dziennego, tygodniowego i miesięcznego, także utworzone ręcznie (przy włączonym „Usuwaj tylko, gdy zapisana gdzie indziej” tylko te, które są też poza tym urządzeniem). Najpierw obejrzyj oś czasu w Kopiach zapasowych w [Storage Manager]({panel}).\n\nPotwierdź, aby przerzedzać co noc. Do tego czasu kopie są przerzedzane tylko podczas sprzątania, jak w 1.x; wyłączenie przerzedzania zatrzymuje je także tam."
+          }
+        },
+        "abort": {
+          "failed": "Nie udało się: {error}",
+          "not_loaded": "Storage Manager nie jest załadowany."
+        }
+      }
+    },
+    "usage_dropped": {
+      "title": "Reguły czekają: używanych jest dużo mniej encji niż wcześniej",
+      "description": "Liczba encji wskazanych przez pulpity, pomocników i pulpit Energia: teraz {now}, wcześniej {before}. Często pulpitu nie udało się jeszcze wczytać, na przykład tuż po starcie, albo brakuje pliku pulpitu, albo zawiera on błąd.\n\nDopóki to powiadomienie jest widoczne, reguły dla urządzeń, integracji i rodzajów czujników niczego nie skracają. Gdy liczba znów wzrośnie, powiadomienie zniknie samo. Jeśli po jednym dniu nadal będzie tak niska, zostanie uznana za prawdziwą: to powiadomienie zniknie, a drugie wskaże encje, których starszą historię reguły skrócą najwcześniej dzień później (przy następnym uruchomieniu). Napraw więc brakujący lub uszkodzony pulpit w ciągu jednego dnia. Jeśli celowo usunięto pulpity, nic nie trzeba robić."
+    },
+    "rule_notice": {
+      "title": "Reguła wkrótce skróci historię, do której wcześniej nie sięgała",
+      "description": "Reguły dla urządzenia lub integracji obejmują teraz encje, których starszej historii wcześniej nie skracały (encje: {count}): {entities}\n\nDzieje się tak, gdy encja trafia do urządzenia z regułą albo gdy pulpit lub pomocnik nie czyta jej już przez dłuższy czas. Aby nic nie zniknęło bez ostrzeżenia, te reguły czekają co najmniej jeden dzień, zanim zaczną skracać. Aby zachować historię encji, otwórz Storage Manager → Reguły, znajdź ją wśród encji w *Przechowuj dłużej lub krócej* i wybierz *Standard*. W przeciwnym razie nic nie trzeba robić: powiadomienie zniknie, gdy reguły zostaną wykonane."
+    },
+    "keep_lapsed": {
+      "title": "Dłuższa historia niektórych encji zostanie wkrótce usunięta",
+      "description": "Dotąd obowiązywał dłuższy czas, na przykład ustawiony dla pomieszczenia: {names} (encje: {count}). Teraz reguła już nie pasuje, na przykład dlatego, że urządzenie zostało przeniesione.\n\nAby nic nie zniknęło bez ostrzeżenia, przez co najmniej jeden dzień nic nie zostanie usunięte. W [Storage Manager → Reguły]({panel}) wybierzesz, czy historia zostaje, czy może zostać usunięta."
+    },
+    "statistics_wait": {
+      "title": "Stare statystyki czekają na twoją zgodę",
+      "description": "Dotyczy: {count} ({statistics}). Mają wpisy znacznie starsze niż twój limit wieku, na przykład dlatego, że zostały zaimportowane, pochodzą od poprzednika lub nie ma ich już w panelu energii. Storage Manager nie usuwa ich sam.\n\nAby je zachować: Storage Manager → Reguły → statystyki długoterminowe pokazuje każdą z przyciskiem zachowania na zawsze. Możesz też wydłużyć limit albo dodać encję z powrotem do panelu energii. Aby je usunąć: w tym samym miejscu zapisz i zastosuj teraz, z podglądem i cofaniem."
+    },
+    "influx_failing": {
+      "title": "Kopia do InfluxDB stoi od ponad doby",
+      "description": "Storage Manager nie może skopiować statystyk długoterminowych do InfluxDB. W Home Assistant niczego nie brakuje, a gdy tylko znów zadziała, wszystko zostanie uzupełnione.\n\nPrzyczynę znajdziesz w [Storage Manager → Baza danych]({panel}) w części InfluxDB. Jeśli nie potrzebujesz już kopii, wyłącz ją tam."
+    },
+    "influx_archive": {
+      "title": "Zarchiwizowana historia od ponad dnia nie jest potwierdzona",
+      "description": "Storage Manager nie mógł w pełni porównać historii z InfluxDB. Do tego czasu nie usuwa nic z archiwizowanych encji. Home Assistant sam jednak usuwa wszystko po zwykłym czasie, od {date} także wartości, których może jeszcze brakować w archiwum.\n\n[Storage Manager → Baza danych]({panel}) podaje powód w części *Archiwizuj historię*."
+    },
+    "influx_archive_held": {
+      "title": "Zarchiwizowana historia od ponad dnia nie jest potwierdzona",
+      "description": "Storage Manager nie mógł w pełni porównać historii z InfluxDB. Do tego czasu nic z archiwizowanych encji nie jest usuwane, więc baza danych trochę rośnie.\n\n[Storage Manager → Baza danych]({panel}) podaje powód w części *Archiwizuj historię*."
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "Storage Manager nie jest załadowany."
+    },
+    "busy": {
+      "message": "Trwa inne czyszczenie. Spróbuj ponownie, gdy się zakończy."
+    },
+    "schema_unknown": {
+      "message": "Baza danych recordera ma schemat, którego Storage Manager nie zna. Jego funkcje bazy danych są wyłączone do aktualizacji."
+    },
+    "emergency_targets": {
+      "message": "Ścieżka awaryjna usuwa z bazy danych tylko historię usuniętych encji i zdarzenia wykluczonych typów."
+    },
+    "emergency_server": {
+      "message": "Ścieżka awaryjna nic tu nie zwalnia: baza danych jest na innym komputerze lub dysku."
+    },
+    "emergency_not_needed": {
+      "message": "Jest wystarczająco dużo wolnego miejsca: użyj zwykłego czyszczenia."
+    },
+    "cleanup_blocked": {
+      "message": "Z bazy danych nic nie zostało usunięte: zatrzymał to krok bezpieczeństwa. Pliki i kopie zapasowe z tego samego wywołania zostały wyczyszczone jak zwykle. {reason}"
+    },
+    "retention_blocked": {
+      "message": "Okres przechowywania nie został zmieniony: zatrzymał to krok bezpieczeństwa. {reason}"
+    },
+    "orphans_not_ready": {
+      "message": "Home Assistant wciąż się uruchamia: encje integracji, które się ładują, wyglądałyby na usunięte. Spróbuj ponownie po uruchomieniu."
+    },
+    "removed_settings_kept": {
+      "message": "Storage Manager został usunięty. Jego ustawienia recordera ({settings}) pozostają w {file}: bez nich recorder wróciłby do wartości domyślnych, a następne nocne czyszczenie mogłoby usunąć historię, którą chcesz zachować. Usuń plik samodzielnie i uruchom ponownie, gdy zechcesz wartości domyślne."
+    },
+    "recorder_stopped": {
+      "message": "Recorder Home Assistant zatrzymał się. W bazie danych nic więcej nie jest zmieniane; uruchom ponownie Home Assistant."
+    },
+    "recorder_stuck": {
+      "message": "Recorder Home Assistant nie może zapisać ostatnich wartości. W bazie danych nic więcej nie jest zmieniane; uruchom ponownie Home Assistant. Przyczynę podaje jego dziennik."
+    },
+    "removed_package_unreadable": {
+      "message": "Storage Manager został usunięty. Nie udało się odczytać {file} (zmieniony ręcznie?), więc pozostaje bez zmian{settings}. Sprawdź go, a potem usuń samodzielnie i uruchom ponownie, gdy nie będzie potrzebny."
+    },
+    "database_unavailable": {
+      "message": "Baza danych jest teraz niedostępna (Home Assistant się uruchamia lub serwer bazy danych się restartuje). Nic nie zostało zmienione; spróbuj za chwilę."
+    },
+    "notify_no_services": {
+      "message": "W opcjach Storage Manager nie wybrano żadnej usługi powiadomień."
+    },
+    "notify_low_space_title": {
+      "message": "Storage Manager: dysk prawie pełny"
+    },
+    "notify_low_space": {
+      "message": "Wolne: tylko {free} ({percent} %)."
+    },
+    "notify_can_free": {
+      "message": "Storage Manager może zwolnić {reclaimable}: otwórz Storage Manager → Sprzątanie."
+    },
+    "notify_open_cleanup": {
+      "message": "Otwórz Storage Manager → Sprzątanie, aby zobaczyć, co zajmuje miejsce."
+    },
+    "notify_disk_forecast_title": {
+      "message": "Storage Manager: dysk wkrótce pełny"
+    },
+    "notify_disk_forecast": {
+      "message": "Dni do zapełnienia dysku przy obecnym przyroście: około {days}."
+    },
+    "notify_backups_title": {
+      "message": "Storage Manager: kopie zapasowe wymagają uwagi"
+    },
+    "notify_backups": {
+      "message": "Ostatnia automatyczna kopia zapasowa się nie powiodła albo nie ma żadnej kopii z bazą danych. Otwórz Storage Manager → Kopie zapasowe."
+    },
+    "notify_database_damaged_title": {
+      "message": "Storage Manager: baza danych uszkodzona"
+    },
+    "notify_database_damaged": {
+      "message": "Sprawdzenie integralności wykryło uszkodzenia w bazie danych. Otwórz Storage Manager → Baza danych, zanim cokolwiek usuniesz."
+    },
+    "notify_test_title": {
+      "message": "Storage Manager: test"
+    },
+    "notify_test": {
+      "message": "To jest powiadomienie testowe. Storage Manager odezwie się tutaj, gdy dysk będzie prawie pełny, kopie zapasowe zawiodą lub baza danych będzie uszkodzona."
+    },
+    "backup_unavailable": {
+      "message": "Integracja kopii zapasowych Home Assistant jest niedostępna."
+    },
+    "backup_no_location": {
+      "message": "Żadna z lokalizacji kopii nie jest dostępna."
+    },
+    "backup_busy": {
+      "message": "Home Assistant już tworzy lub przywraca kopię. Spróbuj ponownie po zakończeniu."
+    },
+    "backup_failed": {
+      "message": "Tworzenie kopii nie powiodło się: {detail}"
+    },
+    "backup_not_verified": {
+      "message": "Kopia została rozpoczęta, ale nie ma jej na liście lub brakuje jej części."
+    },
+    "backup_no_space": {
+      "message": "Za mało wolnego miejsca na kopię."
+    },
+    "backup_no_supervisor": {
+      "message": "Aplikacje i foldery można wybrać tylko w Home Assistant OS i Supervised."
+    },
+    "backup_supervisor": {
+      "message": "Supervisor nie odpowiada, więc aplikacji nie da się teraz zapisać. Nie utworzono kopii zapasowej."
+    },
+    "backup_no_key": {
+      "message": "Nie utworzono kopii: konfiguracja kopii w Home Assistant nie jest ukończona, więc nie ma klucza. Leżałaby niezaszyfrowana w {detail}, ze wszystkimi hasłami z konfiguracji. Ukończ ją w Ustawienia → System → Kopie zapasowe albo podaj tylko miejsca na tym urządzeniu."
+    },
+    "backup_no_series": {
+      "message": "Nadaj kopiom nazwę w polu series, aby keep liczył i usuwał tylko je."
+    },
+    "notify_small_backups_title": {
+      "message": "Storage Manager: małe kopie się nie udają"
+    },
+    "notify_small_backups": {
+      "message": "Małe kopie nie udały się kilka razy z rzędu. Tam, gdzie brakuje nowej, nic nie usunięto. Otwórz Storage Manager → Kopie, aby zobaczyć powód."
+    },
+    "stopped_schema_unknown": {
+      "message": "W bazie danych recordera brakuje tego, czego Storage Manager potrzebuje do usuwania ({detail}). Nic nie zostanie tu usunięte, dopóki Storage Manager nie zostanie zaktualizowany."
+    },
+    "stopped_undo_failed": {
+      "message": "Nie udało się najpierw zapisać usuwanych wierszy, a pełna kopia zapasowa jest wyłączona w opcjach. Dlatego nic nie zostanie usunięte: nie byłoby cofnięcia."
+    },
+    "stopped_undo_failed_purge": {
+      "message": "Przestarzałych wierszy nie można zapisać na potrzeby cofnięcia, a pełna kopia zapasowa jest wyłączona w opcjach („Kopia zapasowa przed usuwaniem z bazy danych”). Dlatego z bazy danych nic nie usunięto. Włącz tę opcję albo posprzątaj w panelu: tam można kontynuować bez kopii."
+    },
+    "stopped_no_space": {
+      "message": "Usuwanie i kopia bezpieczeństwa wymagają około {detail} wolnego miejsca. Najpierw wyczyść kopie zapasowe, pliki lub obrazy Dockera."
+    },
+    "stopped_corrupt": {
+      "message": "Sprawdzenie integralności wykryło uszkodzenia. Dopóki baza danych jest uszkodzona, Storage Manager nic z niej nie usuwa."
+    },
+    "stopped_integrity_error": {
+      "message": "Nie udało się przeprowadzić sprawdzenia integralności ({detail}). Bez niego Storage Manager nic nie usuwa. Spróbuj ponownie później."
+    },
+    "stopped_integrity_timeout": {
+      "message": "Nic nie usunięto: sprawdzanie bazy danych pod kątem uszkodzeń nie zakończyło się na czas, nawet szybkie. Bez sprawdzonej bazy Storage Manager nic nie usuwa. Spróbuj ponownie później, gdy Home Assistant będzie mniej obciążony."
+    },
+    "stopped_backup_unavailable": {
+      "message": "Funkcja kopii zapasowych Home Assistant jest niedostępna."
+    },
+    "stopped_backup_no_location": {
+      "message": "Brak lokalizacji dla kopii zapasowej."
+    },
+    "stopped_backup_failed": {
+      "message": "Kopia zapasowa przed usunięciem nie powiodła się."
+    },
+    "stopped_backup_without_database": {
+      "message": "Kopia zapasowa Home Assistant nie zawiera tej bazy danych (działa na serwerze baz danych, nie w Home Assistant). Dlatego nic nie zostanie usunięte. Zrób samodzielnie kopię bazy danych, a potem wyłącz „Kopia zapasowa przed usuwaniem z bazy danych” w opcjach, aby kontynuować."
+    },
+    "stopped_backup_not_verified": {
+      "message": "Kopia zapasowa została utworzona, ale potem nie znaleziono jej na liście kopii."
+    },
+    "keep_longer_yaml": {
+      "message": "Tyle dni będzie możliwe dopiero, gdy liczba przy „purge_keep_days” w configuration.yaml będzie większa. Po zmianie trzeba uruchomić ponownie Home Assistant."
+    },
+    "keep_longer_purge_off": {
+      "message": "Nocne usuwanie w Home Assistant jest wyłączone (auto_purge), więc historia i tak zostaje."
+    },
+    "keep_longer_only": {
+      "message": "Pomieszczenia i rodzaje czujników można przechowywać tylko dłużej niż standard."
+    },
+    "analysis_stopped": {
+      "message": "Analiza została zatrzymana."
+    },
+    "recorder_tasks_missing": {
+      "message": "Ta wersja Home Assistant nie ma funkcji rejestratora, których potrzebuje Storage Manager. Niczego nie zmieniono; rozwiąże to aktualizacja Storage Manager."
+    }
+  },
+  "selector": {
+    "cleanup_targets": {
+      "options": {
+        "backups": "Lokalne kopie zapasowe (przerzedzanie)",
+        "files": "Pamięć podręczna i stare logi",
+        "orphans": "Historia usuniętych encji",
+        "statistics": "Statystyki usuniętych encji",
+        "purge": "Usuń teraz historię starszą niż okres przechowywania",
+        "unused_statistics": "Statystyki, których nikt nie potrzebuje",
+        "events": "Zdarzenia wykluczonych typów",
+        "unused_attributes": "Osierocone atrybuty",
+        "repack": "Zmniejsz plik bazy danych",
+        "docker": "Nieużywane obrazy Dockera (Supervisor)"
+      }
+    },
+    "retention_tier": {
+      "options": {
+        "default": "Standard",
+        "7": "7 dni",
+        "3": "3 dni",
+        "1": "1 dzień",
+        "drop": "Tylko ostatnia godzina"
+      }
+    },
+    "backup_folders": {
+      "options": {
+        "share": "Share",
+        "media": "Multimedia",
+        "local_addons": "Aplikacje lokalne"
+      }
+    }
+  },
+  "services": {
+    "cleanup": {
+      "name": "Wyczyść",
+      "description": "Odzyskaj miejsce na dysku. Domyślnie bezpieczne cele.",
+      "fields": {
+        "targets": {
+          "name": "Cele",
+          "description": "Co wyczyścić."
+        },
+        "dry_run": {
+          "name": "Próba",
+          "description": "Tylko podaj, co zostałoby zwolnione."
+        }
+      }
+    },
+    "run_nightly": {
+      "name": "Uruchom nocną konserwację",
+      "description": "Stosuje teraz przechowywanie (dla encji, urządzenia, integracji i typu zdarzenia), limity statystyk długoterminowych oraz, jeśli włączone, przerzedzanie lokalnych kopii, tak jak nocne uruchomienie. Po zakończeniu wywołuje storage_manager_nightly_run."
+    },
+    "analyze_database": {
+      "name": "Analizuj bazę danych",
+      "description": "Oszacuj rozmiar każdej zapisywanej encji."
+    },
+    "set_retention": {
+      "name": "Ustaw przechowywanie",
+      "description": "Przechowuj historię encji krócej niż w ustawieniu globalnym.",
+      "fields": {
+        "entity_id": {
+          "name": "Encje",
+          "description": "Encje do zmiany."
+        },
+        "tier": {
+          "name": "Przechowywanie",
+          "description": "Jak długo przechowywana jest historia."
+        },
+        "purge_now": {
+          "name": "Usuń teraz",
+          "description": "Usuń starszą historię od razu, po krokach bezpieczeństwa i z Cofnij, zamiast przy następnym zaplanowanym uruchomieniu."
+        }
+      }
+    },
+    "send_test_notification": {
+      "name": "Wyślij powiadomienie testowe",
+      "description": "Wysyła jedną wiadomość testową do usług powiadomień wybranych w opcjach Storage Manager."
+    },
+    "create_backup": {
+      "name": "Utwórz kopię zapasową",
+      "description": "Tworzy kopię wszystkiego poza tym, co wykluczysz, w jednej lub kilku lokalizacjach, także w chmurze. Używa klucza szyfrowania automatycznych kopii Home Assistant, jeśli istnieje. Niczego nie usuwa, chyba że podasz liczbę kopii.",
+      "fields": {
+        "name": {
+          "name": "Nazwa",
+          "description": "Nazwa kopii. Bez niej otrzyma datę i godzinę."
+        },
+        "exclude_addons": {
+          "name": "Pomiń aplikacje",
+          "description": "Nazwy lub identyfikatory aplikacji (dodatków), także z * jako symbolem zastępczym."
+        },
+        "exclude_folders": {
+          "name": "Pomiń foldery",
+          "description": "Foldery, które nie trafią do kopii."
+        },
+        "include_database": {
+          "name": "Z bazą danych",
+          "description": "Bez niej kopia jest dużo mniejsza, ale nie zawiera historii."
+        },
+        "locations": {
+          "name": "Lokalizacje",
+          "description": "Nazwy lub identyfikatory lokalizacji. Bez nich trafia tam, gdzie kopie automatyczne."
+        },
+        "include_addons": {
+          "name": "Tylko te aplikacje",
+          "description": "Tylko te aplikacje zamiast wszystkich. Foldery tylko wtedy, gdy wybrano je poniżej."
+        },
+        "include_folders": {
+          "name": "Tylko te foldery",
+          "description": "Tylko te foldery zamiast wszystkich. Aplikacje tylko wtedy, gdy wybrano je powyżej."
+        },
+        "series": {
+          "name": "Seria",
+          "description": "Nazwa kopii, które należą do siebie, np. codzienna. Potrzebna do liczby zachowywanych kopii."
+        },
+        "keep": {
+          "name": "Zachowaj",
+          "description": "Ile kopii tej serii zostaje w każdej lokalizacji. Starsze kopie serii są trwale usuwane, gdy ta zostanie tam zapisana. Bez liczby nic nie jest usuwane."
+        }
+      }
+    }
+  }
+}

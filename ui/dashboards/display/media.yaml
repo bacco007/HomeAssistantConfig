@@ -12,7 +12,12 @@ cards:
     rotate_seconds: 45
     display_settings: !include /config/ui/dashboards/display/common/display_settings.yaml
     notifications: !include /config/ui/dashboards/display/common/notifications.yaml
+    media_rotation: true
+    media_rotate_seconds: 8
     entities:
+      media_data: sensor.display_media
+      sonarr_upcoming: sensor.sonarr_upcoming_media
+      radarr_upcoming: sensor.radarr_upcoming_media
       sonarr_count: sensor.sonarr_series_count
       sonarr_queue: sensor.sonarr_queue_size
       sonarr_wanted: sensor.sonarr_wanted_media

@@ -1,0 +1,60 @@
+---
+type: custom:tailwind-template-card
+parse_jinja: false
+entities:
+  - sensor.aemo_nem_nsw1_current_5min_period_price
+  - sensor.aemo_nem_nsw1_total_demand
+  - sensor.opennem_nsw_renewable_percentage
+  - sensor.opennem_nsw_data_age
+  - sensor.aemo_nsw_unified_forecast
+  - binary_sensor.aemonem_nsw1_apc_flag
+  - binary_sensor.aemonem_nsw1_market_suspended_flag
+  - binary_sensor.energy_grid_outage
+bindings:
+  - selector: '[data-body]'
+    type: html
+    bind: |
+      return (() => {
+        const raw=id=>hass.states[id]?.state;
+        const attr=(id,k)=>hass.states[id]?.attributes?.[k];
+        const num=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&v.trim()!==''&&Number.isFinite(Number(v))?Number(v):null;
+        const n=id=>num(raw(id));
+        const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        const fmt=(v,d=1)=>v===null?'—':v.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});
+        const cents=v=>v===null?'—':fmt(v*100)+'¢/kWh';
+        const mw=v=>v===null?'—':Math.abs(v)>=1000?fmt(v/1000,2)+' GW':fmt(v,0)+' MW';
+        const pct=v=>v===null?'—':fmt(v)+'%';
+        const available=id=>!['unknown','unavailable',''].includes(String(raw(id)??''));
+        const note=v=>'<div style="color:var(--secondary-text-color);font-size:12px;line-height:1.4">'+esc(v)+'</div>';
+        const title=(v,sub='')=>'<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:12px"><strong style="font-size:16px">'+esc(v)+'</strong>'+(sub?note(sub):'')+'</div>';
+        const tile=(label,value,colour='var(--primary-text-color)',sub='')=>'<div style="background:rgba(128,128,128,.07);border:1px solid var(--divider-color);border-radius:10px;padding:11px;min-width:0">'+note(label)+'<div style="font-size:23px;font-weight:700;line-height:1.35;color:'+colour+';overflow-wrap:anywhere">'+esc(value)+'</div>'+(sub?note(sub):'')+'</div>';
+        const grid=(html,min=130)=>'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,'+min+'px),1fr));gap:8px">'+html+'</div>';
+        const badge=(s,c)=>'<span style="display:inline-block;padding:5px 8px;border-radius:7px;border:1px solid '+c+'55;color:'+c+';font-size:12px;background:'+c+'10">'+esc(s)+'</span>';
+        const priceColour=p=>p===null?'var(--secondary-text-color)':p<0?'#4ade80':p>=1?'#fb7185':p>=.5?'#fbbf24':'#60a5fa';
+        const tz=hass.config?.time_zone||'Australia/Sydney';
+        const time=t=>new Intl.DateTimeFormat('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(t*1000));
+        const date=t=>new Intl.DateTimeFormat('en-AU',{timeZone:tz,weekday:'short',day:'numeric',month:'short'}).format(new Date(t*1000));
+
+        const price=n('sensor.aemo_nem_nsw1_current_5min_period_price');
+        const f=available('sensor.aemo_nsw_unified_forecast')?attr('sensor.aemo_nsw_unified_forecast','summaries')?.['24']:null;
+        const lo=num(f?.minimum),hi=num(f?.maximum);
+        const age=n('sensor.opennem_nsw_data_age');
+        const flags=[];
+        const apc=raw('binary_sensor.aemonem_nsw1_apc_flag'),susp=raw('binary_sensor.aemonem_nsw1_market_suspended_flag'),home=raw('binary_sensor.energy_grid_outage');
+        if(susp==='on')flags.push(badge('Market suspended','#fb7185'));
+        if(apc==='on')flags.push(badge('Administered pricing','#fbbf24'));
+        if(apc==='off'&&susp==='off')flags.push(badge('No market alerts reported','#4ade80'));
+        else if(apc!=='on'&&susp!=='on')flags.push(badge('Market status unknown','#fbbf24'));
+        if(home==='on')flags.push(badge('Home grid outage','#fb7185'));
+        if(age===null||age<0||age>90)flags.push(badge('Generation data stale / unknown','#fbbf24'));
+        return title('NSW electricity market','AEMO · OpenNEM')+
+         grid(tile('Wholesale price now',cents(price),priceColour(price),'5-minute dispatch')+
+         tile('Next 24h low / high',lo===null||hi===null?'—':fmt(lo*100)+' / '+fmt(hi*100)+'¢', 'var(--primary-text-color)', 'Forecast per kWh')+
+         tile('NSW grid demand',mw(n('sensor.aemo_nem_nsw1_total_demand')))+
+         tile('Renewable generation share',pct(n('sensor.opennem_nsw_renewable_percentage')),'#4ade80'),170)+
+         '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">'+flags.join('')+'</div>'+
+         '<div style="margin-top:8px">'+note('Wholesale market prices, not your Globird retail tariff.')+'</div>';
+      })();
+content: <div class="p-3 min-w-0" data-body>Loading data…</div>
+view_layout:
+  grid-column: 1 / -1

@@ -1,0 +1,117 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Year in review
+    icon: mdi:chart-timeline-variant
+    styles: |
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: entities
+    show_header_toggle: false
+    entities:
+      - entity: input_select.personal_review_period
+        name: Period
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.date
+      - input_select.personal_review_period
+      - sensor.archive_homerain_365day
+      - sensor.archive_homeoutsidetemp_max_365day
+      - sensor.archive_homeoutsidetemp_min_365day
+      - sensor.thomas_baxter_songs_by_year
+      - sensor.thomas_baxter_listening_duration_by_year
+      - sensor.untappd_stats_by_checkinsbyyear
+      - sensor.archive_untappd_beers_365day
+    content: |
+      <div style="padding:12px;min-width:0;font-variant-numeric:tabular-nums" data-personal>Waiting for data…</div>
+    bindings:
+      - selector: '[data-personal]'
+        type: html
+        bind: |
+          return (() => {
+            const raw = id => hass.states[id]?.state;
+            const attributes = id => hass.states[id]?.attributes || {};
+            const ready = id => typeof raw(id)==='string' && !['','unknown','unavailable','none','null'].includes(raw(id).toLowerCase());
+            const num = v => (typeof v==='number'||typeof v==='string'&&v.trim()!=='')&&Number.isFinite(Number(v))?Number(v):null;
+            const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+            const fmt = (v,d=0) => num(v)===null?'—':Number(v).toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});
+            const tz = hass.config?.time_zone || 'Australia/Sydney';
+            const dateFormatter = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'});
+            const day = value => {
+              if(typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)){
+                const ts=Date.parse(value+'T00:00:00Z');
+                return Number.isFinite(ts)&&new Date(ts).toISOString().slice(0,10)===value?ts:null;
+              }
+              if(typeof value==='string'&&!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value))return null;
+              const ts=typeof value==='number'?value:Date.parse(value);
+              if(!Number.isFinite(ts))return null;
+              const p=Object.fromEntries(dateFormatter.formatToParts(ts).map(x=>[x.type,x.value]));
+              return Date.UTC(+p.year,+p.month-1,+p.day);
+            };
+            const today = day(raw('sensor.date')) ?? day(Date.now());
+            const DAY = 86400000;
+            const dateLabel=(t,year=false)=>t===null?'—':new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short',...(year?{year:'numeric'}:{})}).format(t);
+            const label=(v)=>'<div style="font-size:12px;color:var(--secondary-text-color);overflow-wrap:anywhere">'+esc(v)+'</div>';
+            const value=(v,c='var(--primary-text-color)',size=22)=>'<div style="font-weight:650;font-size:'+size+'px;line-height:1.25;color:'+c+';overflow-wrap:anywhere">'+esc(v)+'</div>';
+            const box=(s)=>'<div style="background:rgba(128,128,128,.07);border:1px solid var(--divider-color);border-radius:10px;padding:9px;min-width:0">'+s+'</div>';
+            const grid=(tiles,min=132)=>'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,'+min+'px),1fr));gap:7px">'+tiles.join('')+'</div>';
+            const ico=(id,c)=>'<ha-icon icon="'+id+'" style="color:'+c+';--mdc-icon-size:19px;flex:none"></ha-icon>';
+            const row=(a,b)=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:7px;min-width:0">'+a+b+'</div>';
+            const bar=(p,c)=>'<div style="height:6px;margin:7px 0 4px;border-radius:5px;background:rgba(128,128,128,.18);overflow:hidden"><div style="height:100%;width:'+Math.max(0,Math.min(100,p))+'%;background:'+c+';border-radius:5px"></div></div>';
+            const section=(name)=>'<div style="font-weight:600;font-size:13px;margin:12px 0 6px">'+esc(name)+'</div>';
+            const blue='#60a5fa',green='#4ade80',purple='#a78bfa',amber='#fbbf24',cyan='#22d3ee',muted='var(--secondary-text-color)';
+            const thisYear=new Date(today).getUTCFullYear();
+            const year=raw('input_select.personal_review_period')==='This year'?thisYear:thisYear-1;
+            const start=Date.UTC(year,0,1),end=Math.min(Date.UTC(year+1,0,1),today);
+            const expected=Math.max(0,Math.round((end-start)/DAY));
+            const points=id=>{
+              if(!ready(id))return [];
+              const out=new Map();
+              for(const [k,v] of Object.entries(attributes(id))){
+                if(!/^\d{4}-\d{2}-\d{2}(?:$|T| )/.test(k))continue;
+                const d=day(k),n=num(v);
+                if(d===null||n===null||d<start||d>=end)continue;
+                out.set(d,n);
+              }
+              return [...out].sort((a,b)=>a[0]-b[0]);
+            };
+            const stat=(id,method,unit,digits,c,name)=>{
+              const p=points(id),v=p.map(x=>x[1]);
+              const result=v.length?(method==='sum'?v.reduce((s,n)=>s+n,0):method==='max'?Math.max(...v):Math.min(...v)):null;
+              return box(label(name)+value(result===null?'—':fmt(result,digits)+' '+unit,c,21)+label(p.length+' / '+expected+' completed days recorded')+(expected?bar(p.length/expected*100,c):''));
+            };
+            const yearly=(id,field,attr='items',key='date')=>{
+              if(!ready(id)||attributes(id).stale===true)return null;
+              const rows=attributes(id)[attr];
+              if(!Array.isArray(rows))return null;
+              const match=rows.filter(r=>r&&new RegExp('^'+year+'(?:$|-)').test(String(r[key])));
+              const vals=match.map(r=>num(r[field]));
+              return vals.length&&vals.every(n=>n!==null&&n>=0)?vals.reduce((s,n)=>s+n,0):null;
+            };
+            const plays=yearly('sensor.thomas_baxter_songs_by_year','plays');
+            const duration=yearly('sensor.thomas_baxter_listening_duration_by_year','duration_ms');
+            const records=yearly('sensor.untappd_stats_by_checkinsbyyear','count','data','item');
+            let html=row(value(String(year),'var(--primary-text-color)',27),label(year===thisYear?'Year to date':'Calendar year'));
+            html+=section('Weather · recorded observations')+grid([
+              stat('sensor.archive_homerain_365day','sum','mm',1,cyan,'Recorded rainfall'),
+              stat('sensor.archive_homeoutsidetemp_max_365day','max','°C',1,amber,'Highest recorded'),
+              stat('sensor.archive_homeoutsidetemp_min_365day','min','°C',1,blue,'Lowest recorded')
+            ],115);
+            html+='<div style="margin-top:5px">'+label('Rolling archive; missing days are not zero. Weather excludes today. Partial coverage means these are not complete annual statistics.')+'</div>';
+            html+=section('Listening · Your Spotify')+grid([
+              box(label('Song plays')+value(fmt(plays),green)),
+              box(label('Listening hours')+value(duration===null?'—':fmt(duration/3600000,1)+' h',green))
+            ]);
+            html+=section('Untappd')+grid([box(label('Annual beer records')+value(fmt(records),amber))]);
+            const beers=points('sensor.archive_untappd_beers_365day');
+            if(beers.length>=2){
+             const first=beers[0],last=beers[beers.length-1],diff=last[1]-first[1];
+             html+='<div style="margin-top:7px">'+box(row(label('Change in archived unique count'),value((diff>=0?'+':'')+fmt(diff),amber,19))+label(dateLabel(first[0])+' to '+dateLabel(last[0])+' · observed change, not annual total'))+'</div>';
+            }
+            return html;
+          })();

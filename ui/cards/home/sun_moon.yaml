@@ -1,9 +1,6 @@
 ---
 type: vertical-stack
 cards:
-
-  # Sun and Moon separator
-
   - type: custom:bubble-card
     card_type: separator
     name: Sun and Moon
@@ -18,13 +15,8 @@ cards:
         show_background: false
         tap_action:
           action: navigate
-          navigation_path: "#weather"
-
-  # Sun, daylight and daylight saving overview
-
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
-
+          navigation_path: '#weather'
+  - type: custom:tailwind-template-card
     card_mod:
       style: |
         ha-card {
@@ -33,494 +25,251 @@ cards:
           box-shadow: none !important;
           border: none !important;
         }
-
-    content: |-
-      {% set neutral = 'var(--secondary-text-color)' %}
-
-      {# Solar status #}
-
-      {% set sun_state = states('sun.sun') %}
-      {% set sun_up = sun_state == 'above_horizon' %}
-      {% set sun_available = has_value('sun.sun') %}
-
-      {% set daylight_entity = 'sensor.tbsmarthome_sun_daylight' %}
-      {% set night_entity = 'sensor.tbsmarthome_sun_night' %}
-
-      {% set daylight_colour = '#fbbf24' %}
-      {% set night_colour = '#818cf8' %}
-      {% set sunset_colour = '#fb923c' %}
-
-      {% set sun_colour =
-        neutral if not sun_available
-        else daylight_colour if sun_up
-        else night_colour %}
-
-      {% set periods = [
-        {
-          'label': 'Today',
-          'attribute': 'today_hms'
-        },
-        {
-          'label': 'Tomorrow',
-          'attribute': 'tomorrow_hms'
-        }
-      ] %}
-
-      {# Daylight saving #}
-
-      {% set dst_entity = 'sensor.daylight_saving_status' %}
-      {% set dst_status = states(dst_entity) %}
-
-      {% set dst_active =
-        now().dst() is not none
-        and now().dst().total_seconds() > 0 %}
-
-      {# Convert HH:MM:SS or HH:MM durations to seconds #}
-
-      {% macro duration_seconds(value) -%}
-
-        {%- if value is not none -%}
-
-          {%- set parts =
-            (value | string | trim).split(':') -%}
-
-          {%- if parts | length in [2, 3]
-              and parts[0] | int(none) is not none
-              and parts[1] | int(none) is not none
-              and (
-                parts | length == 2
-                or parts[2] | float(none) is not none
-              ) -%}
-
-            {{ (parts[0] | int * 3600)
-               + (parts[1] | int * 60)
-               + (
-                 parts[2] | float
-                 if parts | length == 3
-                 else 0
-               ) }}
-
-          {%- else -%}
-
-            unknown
-
-          {%- endif -%}
-
-        {%- else -%}
-
-          unknown
-
-        {%- endif -%}
-
-      {%- endmacro %}
-
-      {# Format durations for compact display #}
-
-      {% macro duration_display(value) -%}
-
-        {%- set seconds =
-          duration_seconds(value) | float(none) -%}
-
-        {%- if seconds is not none and seconds >= 0 -%}
-
-          {{ (seconds // 3600) | int }}h
-          {{ ((seconds % 3600) // 60) | int }}m
-
-        {%- else -%}
-
-          —
-
-        {%- endif -%}
-
-      {%- endmacro %}
-
-      {# Sunrise and sunset definitions #}
-
-      {% set solar_events = [
-        {
-          'label': 'Next sunrise',
-          'entity': 'sensor.next_sunrise',
-          'icon': 'mdi:weather-sunset-up',
-          'colour': daylight_colour,
-          'background': 'rgba(251,191,36,0.06)'
-        },
-        {
-          'label': 'Next sunset',
-          'entity': 'sensor.next_sunset',
-          'icon': 'mdi:weather-sunset-down',
-          'colour': sunset_colour,
-          'background': 'rgba(251,146,60,0.06)'
-        }
-      ] %}
-
-      {% set today_daylight =
-        state_attr(daylight_entity, 'today_hms') %}
-
-      {% set today_seconds =
-        duration_seconds(today_daylight) | float(none) %}
-
-      <div class="p-2">
-
-        <!-- Sunrise and sunset -->
-
-        <div class="grid grid-cols-2 gap-1.5">
-
-          {% for event in solar_events %}
-
-            {% set available = has_value(event.entity) %}
-
-            <div class="rounded-lg flex items-center gap-2 p-1.5 min-w-0"
-                 style="background:{{ event.background }}">
-
-              <ha-icon
-                icon="{{ event.icon }}"
-                style="
-                  color:{{ event.colour if available else neutral }};
-                  --mdc-icon-size:26px;
-                  flex-shrink:0;
-                ">
-              </ha-icon>
-
-              <div class="flex-1 min-w-0">
-
-                <div class="text-xs opacity-60 leading-tight">
-
-                  {{ event.label }}
-
-                </div>
-
-                <div class="text-lg font-semibold leading-tight mt-0.5"
-                     style="font-variant-numeric:tabular-nums">
-
-                  {{ states(event.entity) | e
-                     if available else '—' }}
-
-                </div>
-
-              </div>
-
-            </div>
-
-          {% endfor %}
-
-        </div>
-
-        <!-- Current solar status -->
-
-        <div class="flex items-center justify-between gap-2 mt-1.5">
-
-          <div class="flex items-center gap-1">
-
-            <ha-icon
-              icon="{{ 'mdi:help-circle-outline'
-                if not sun_available
-                else 'mdi:weather-sunny'
-                if sun_up
-                else 'mdi:weather-night' }}"
-              style="
-                --mdc-icon-size:16px;
-                color:{{ sun_colour }};
-              ">
-            </ha-icon>
-
-            <div class="text-xs font-medium"
-                 style="color:{{ sun_colour }}">
-
-              {% if not sun_available %}
-
-                Sun status unavailable
-
-              {% elif sun_up %}
-
-                Sun above horizon
-
-              {% else %}
-
-                Sun below horizon
-
-              {% endif %}
-
-            </div>
-
-          </div>
-
-          <!-- Compact DST status -->
-
-          <div class="flex items-center gap-1">
-
-            <ha-icon
-              icon="mdi:clock-outline"
-              style="
-                --mdc-icon-size:14px;
-                color:{{ daylight_colour if dst_active else neutral }};
-              ">
-            </ha-icon>
-
-            <div class="text-xs opacity-60">
-
-              {{ 'DST active' if dst_active else 'DST inactive' }}
-
-            </div>
-
-          </div>
-
-        </div>
-
-        <!-- Collapsible daylight comparison -->
-
-        <details class="mt-2 pt-2"
-                 style="border-top:1px solid rgba(128,128,128,0.15)">
-
-          <summary class="flex items-center gap-1.5"
-                   style="
-                     cursor:pointer;
-                     list-style:none;
-                     user-select:none;
-                   ">
-
-            <ha-icon
-              icon="mdi:theme-light-dark"
-              style="
-                color:{{ neutral }};
-                --mdc-icon-size:17px;
-                flex-shrink:0;
-              ">
-            </ha-icon>
-
-            <div class="text-sm font-semibold flex-1">
-
-              Daylight and night
-
-            </div>
-
-            <div class="text-xs font-medium"
-                 style="
-                   color:{{ daylight_colour
-                     if today_seconds is not none
-                        and today_seconds >= 0
-                     else neutral }};
-                   font-variant-numeric:tabular-nums;
-                 ">
-
-              {% if today_seconds is not none
-                    and today_seconds >= 0 %}
-
-                {{ duration_display(today_daylight) }} daylight
-
-              {% else %}
-
-                Unavailable
-
-              {% endif %}
-
-            </div>
-
-            <ha-icon
-              icon="mdi:chevron-down"
-              style="
-                color:{{ neutral }};
-                --mdc-icon-size:18px;
-                flex-shrink:0;
-              ">
-            </ha-icon>
-
-          </summary>
-
-          <!-- Expanded content -->
-
-          <div class="mt-2">
-
-            <!-- Daylight and night legend -->
-
-            <div class="flex items-center justify-end gap-2 mb-1.5">
-
-              <div class="flex items-center gap-1">
-
-                <div class="rounded-sm"
-                     style="
-                       width:7px;
-                       height:7px;
-                       background:{{ daylight_colour }};
-                     ">
-                </div>
-
-                <div class="text-xs opacity-60">
-                  Daylight
-                </div>
-
-              </div>
-
-              <div class="flex items-center gap-1">
-
-                <div class="rounded-sm"
-                     style="
-                       width:7px;
-                       height:7px;
-                       background:{{ night_colour }};
-                     ">
-                </div>
-
-                <div class="text-xs opacity-60">
-                  Night
-                </div>
-
-              </div>
-
-            </div>
-
-            <!-- Daylight and night duration comparison -->
-
-            {% for period in periods %}
-
-              {% set daylight =
-                state_attr(daylight_entity, period.attribute) %}
-
-              {% set night =
-                state_attr(night_entity, period.attribute) %}
-
-              {% set daylight_seconds =
-                duration_seconds(daylight) | float(none) %}
-
-              {% set night_seconds =
-                duration_seconds(night) | float(none) %}
-
-              {% set valid =
-                daylight_seconds is not none
-                and night_seconds is not none
-                and daylight_seconds >= 0
-                and night_seconds >= 0
-                and daylight_seconds + night_seconds > 0 %}
-
-              {% set daylight_pct =
-                daylight_seconds
-                / (daylight_seconds + night_seconds) * 100
-                if valid else 0 %}
-
-              <div class="{{ 'mt-2' if not loop.first else '' }}">
-
-                <!-- Duration labels -->
-
-                <div class="flex items-center justify-between gap-2 mb-1">
-
-                  <div class="text-xs font-semibold">
-
-                    {{ period.label }}
-
-                  </div>
-
-                  <div class="flex items-center gap-1.5 text-xs font-medium"
-                       style="font-variant-numeric:tabular-nums">
-
-                    <span style="color:{{ daylight_colour }}">
-
-                      {{ duration_display(daylight) }}
-
-                    </span>
-
-                    <span class="opacity-40">/</span>
-
-                    <span style="color:#a5b4fc">
-
-                      {{ duration_display(night) }}
-
-                    </span>
-
-                  </div>
-
-                </div>
-
-                <!-- Daylight and night proportions -->
-
-                <div class="flex rounded-full overflow-hidden"
-                     style="
-                       height:5px;
-                       background:rgba(128,128,128,0.15);
-                     ">
-
-                  {% if valid %}
-
-                    <div style="
-                      width:{{ daylight_pct }}%;
-                      height:100%;
-                      background:{{ daylight_colour }};
-                    ">
-                    </div>
-
-                    <div style="
-                      width:{{ 100 - daylight_pct }}%;
-                      height:100%;
-                      background:{{ night_colour }};
-                    ">
-                    </div>
-
-                  {% endif %}
-
-                </div>
-
-              </div>
-
-            {% endfor %}
-
-            <!-- Daylight saving details -->
-
-            <div class="flex items-center gap-2 mt-2 pt-2"
-                 style="border-top:1px solid rgba(128,128,128,0.15)">
-
-              <div class="rounded-lg flex items-center justify-center"
-                   style="
-                     width:30px;
-                     height:30px;
-                     flex-shrink:0;
-                     background:rgba(128,128,128,0.08);
-                   ">
-
-                <ha-icon
-                  icon="mdi:clock-time-four-outline"
-                  style="
-                    --mdc-icon-size:19px;
-                    color:{{ daylight_colour
-                      if dst_active else neutral }};
-                  ">
-                </ha-icon>
-
-              </div>
-
-              <div class="flex-1 min-w-0">
-
-                <div class="text-sm font-semibold leading-tight">
-
-                  Daylight Saving
-
-                </div>
-
-                <div class="text-xs opacity-60 mt-0.5">
-
-                  {{ 'Currently active'
-                     if dst_active
-                     else 'Currently inactive' }}
-
-                </div>
-
-              </div>
-
-              <div class="text-right min-w-0"
-                   style="max-width:55%">
-
-                <div class="text-xs font-semibold"
-                     style="font-variant-numeric:tabular-nums">
-
-                  {{ dst_status | e
-                     if has_value(dst_entity)
-                     else 'Status unavailable' }}
-
-                </div>
-
-              </div>
-
-            </div>
-
-          </div>
-
-        </details>
-
-      </div>
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    content: |
+      <div class="@container p-2" style="padding:8px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums"><div style="display:grid;grid-template-columns:repeat(1,minmax(0,1fr));grid-template-columns:repeat(auto-fit,minmax(min(100%,max(100px,calc((100% - 6px)/2))),1fr));gap:6px;margin-top:6px" class="grid grid-cols-1 @xs:grid-cols-2 gap-1.5 mt-1.5"><div data-bind="b1" class="cursor-pointer focus-visible:outline" style="cursor:pointer;" data-entity="sensor.next_sunrise" role="button" tabindex="0" aria-label="next sunrise details"></div><div data-bind="b2" class="cursor-pointer focus-visible:outline" style="cursor:pointer;" data-entity="sensor.next_sunset" role="button" tabindex="0" aria-label="next sunset details"></div></div><div data-bind="b3" class="cursor-pointer focus-visible:outline" style="cursor:pointer;" data-entity="sun.sun" role="button" tabindex="0" aria-label="sun details"></div><details class="group mt-2 pt-2" style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(128,128,128,.15)"><summary data-bind="b4" class="flex items-center gap-1.5 cursor-pointer list-none" style="display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;"></summary><div data-bind="b5" class="" style=""></div><div data-bind="b6" class="cursor-pointer focus-visible:outline" style="cursor:pointer;" data-entity="sensor.daylight_saving_status" role="button" tabindex="0" aria-label="daylight saving status details"></div></details><details class="group mt-2 pt-2" style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(128,128,128,.15)"><summary data-bind="b7" class="flex items-center gap-1.5 cursor-pointer list-none" style="display:flex;align-items:center;gap:6px;cursor:pointer;list-style:none;"></summary><div style="display:grid;grid-template-columns:repeat(1,minmax(0,1fr));grid-template-columns:repeat(auto-fit,minmax(min(100%,max(100px,calc((100% - 6px)/2))),1fr));gap:6px;margin-top:6px" class="grid grid-cols-1 @xs:grid-cols-2 gap-1.5 mt-1.5"><div data-bind="b8" class="cursor-pointer focus-visible:outline" style="cursor:pointer;" data-entity="sensor.tamworth_moon_rise" role="button" tabindex="0" aria-label="tamworth moon rise details"></div><div data-bind="b9" class="cursor-pointer focus-visible:outline" style="cursor:pointer;" data-entity="sensor.tamworth_moon_set" role="button" tabindex="0" aria-label="tamworth moon set details"></div></div><div style="display:grid;grid-template-columns:repeat(1,minmax(0,1fr));grid-template-columns:repeat(auto-fit,minmax(min(100%,max(100px,calc((100% - 12px)/3))),1fr));gap:6px;margin-top:6px" class="grid grid-cols-1 @xs:grid-cols-3 gap-1.5 mt-1.5"><div data-bind="b10" class="cursor-pointer focus-visible:outline" style="cursor:pointer;" data-entity="sensor.tamworth_moon_illumination_fraction" role="button" tabindex="0" aria-label="tamworth moon illumination fraction details"></div><div data-bind="b11" class="cursor-pointer focus-visible:outline" style="cursor:pointer;" data-entity="sensor.tamworth_moon_altitude" role="button" tabindex="0" aria-label="tamworth moon altitude details"></div><div data-bind="b12" class="cursor-pointer focus-visible:outline" style="cursor:pointer;" data-entity="sensor.tamworth_moon_distance" role="button" tabindex="0" aria-label="tamworth moon distance details"></div></div></details></div>
+    parse_jinja: false
+    entities:
+      - sensor.date
+      - sensor.daylight_saving_status
+      - sensor.moon
+      - sensor.next_sunrise
+      - sensor.next_sunset
+      - sensor.tamworth_moon_altitude
+      - sensor.tamworth_moon_distance
+      - sensor.tamworth_moon_illumination_fraction
+      - sensor.tamworth_moon_phase
+      - sensor.tamworth_moon_rise
+      - sensor.tamworth_moon_set
+      - sensor.tbsmarthome_sun_daylight
+      - sensor.tbsmarthome_sun_night
+      - sun.sun
+    bindings:
+      - selector: '[data-bind="b1"]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const a = (id,k) => hass.states[id]?.attributes?.[k];
+          const valid = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && !['','unknown','unavailable','none','null','nan','infinity','-infinity','undefined','n/a'].includes(v.trim().toLowerCase()));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const txt = (v,fallback='—') => valid(v)?esc(v):esc(fallback);
+          const title = v => valid(v)?String(v).replace(/[_-]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()):'Unavailable';
+          const neutral='var(--secondary-text-color)', blue='#60a5fa', green='#4ade80', amber='#fbbf24', red='#f87171', purple='#a78bfa';
+          const ic = (i,c=neutral,size=17) => `<ha-icon icon="${esc(i)}" style="color:${c};--mdc-icon-size:${size}px;flex-shrink:0"></ha-icon>`;
+          const small = v => `<div style="font-size:11px;opacity:0.65;line-height:1.25" class="text-xs opacity-65 leading-tight">${v}</div>`;
+          const head = (l,i,c=neutral,end='') => `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px" class="flex items-center gap-1.5 mb-1.5">${ic(i,c)}<div style="font-size:13px;font-weight:600;flex:1;min-width:0" class="text-sm font-semibold flex-1">${esc(l)}</div>${end}</div>`;
+          const row = (l,v,c='var(--primary-text-color)') => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-block:4px;font-size:11px" class="flex justify-between items-center gap-2 py-1 text-xs"><span style="opacity:0.7" class="opacity-70">${esc(l)}</span><strong style="color:${c};text-align:right;overflow-wrap:anywhere">${v}</strong></div>`;
+          const tile = (l,v,i,c=neutral,sub='') => `<div class="rounded-lg p-1.5 min-w-0 h-full" style="border-radius:8px;padding:6px;min-width:0;height:100%;box-sizing:border-box;background:rgba(128,128,128,.075)"><div style="display:flex;align-items:center;gap:4px;font-size:11px;opacity:0.75" class="flex items-center gap-1 text-xs opacity-75">${ic(i,c,15)}${esc(l)}</div><div class="text-lg font-bold leading-tight mt-0.5" style="font-size:18px;font-weight:700;line-height:1.25;margin-top:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:${c===neutral?'var(--primary-text-color)':c}">${v}</div>${sub?small(sub):''}</div>`;
+          return tile('Next sunrise',txt(raw('sensor.next_sunrise')),'mdi:weather-sunset-up',amber);
+      - selector: '[data-bind="b2"]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const a = (id,k) => hass.states[id]?.attributes?.[k];
+          const valid = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && !['','unknown','unavailable','none','null','nan','infinity','-infinity','undefined','n/a'].includes(v.trim().toLowerCase()));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const txt = (v,fallback='—') => valid(v)?esc(v):esc(fallback);
+          const title = v => valid(v)?String(v).replace(/[_-]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()):'Unavailable';
+          const neutral='var(--secondary-text-color)', blue='#60a5fa', green='#4ade80', amber='#fbbf24', red='#f87171', purple='#a78bfa';
+          const ic = (i,c=neutral,size=17) => `<ha-icon icon="${esc(i)}" style="color:${c};--mdc-icon-size:${size}px;flex-shrink:0"></ha-icon>`;
+          const small = v => `<div style="font-size:11px;opacity:0.65;line-height:1.25" class="text-xs opacity-65 leading-tight">${v}</div>`;
+          const head = (l,i,c=neutral,end='') => `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px" class="flex items-center gap-1.5 mb-1.5">${ic(i,c)}<div style="font-size:13px;font-weight:600;flex:1;min-width:0" class="text-sm font-semibold flex-1">${esc(l)}</div>${end}</div>`;
+          const row = (l,v,c='var(--primary-text-color)') => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-block:4px;font-size:11px" class="flex justify-between items-center gap-2 py-1 text-xs"><span style="opacity:0.7" class="opacity-70">${esc(l)}</span><strong style="color:${c};text-align:right;overflow-wrap:anywhere">${v}</strong></div>`;
+          const tile = (l,v,i,c=neutral,sub='') => `<div class="rounded-lg p-1.5 min-w-0 h-full" style="border-radius:8px;padding:6px;min-width:0;height:100%;box-sizing:border-box;background:rgba(128,128,128,.075)"><div style="display:flex;align-items:center;gap:4px;font-size:11px;opacity:0.75" class="flex items-center gap-1 text-xs opacity-75">${ic(i,c,15)}${esc(l)}</div><div class="text-lg font-bold leading-tight mt-0.5" style="font-size:18px;font-weight:700;line-height:1.25;margin-top:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:${c===neutral?'var(--primary-text-color)':c}">${v}</div>${sub?small(sub):''}</div>`;
+          return tile('Next sunset',txt(raw('sensor.next_sunset')),'mdi:weather-sunset-down','#fb923c');
+      - selector: '[data-bind="b3"]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const a = (id,k) => hass.states[id]?.attributes?.[k];
+          const valid = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && !['','unknown','unavailable','none','null','nan','infinity','-infinity','undefined','n/a'].includes(v.trim().toLowerCase()));
+          const n = v => valid(v) && Number.isFinite(Number(v)) ? Number(v) : null;
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const txt = (v,fallback='—') => valid(v)?esc(v):esc(fallback);
+          const title = v => valid(v)?String(v).replace(/[_-]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()):'Unavailable';
+          const neutral='var(--secondary-text-color)', blue='#60a5fa', green='#4ade80', amber='#fbbf24', red='#f87171', purple='#a78bfa';
+          const ic = (i,c=neutral,size=17) => `<ha-icon icon="${esc(i)}" style="color:${c};--mdc-icon-size:${size}px;flex-shrink:0"></ha-icon>`;
+          const head = (l,i,c=neutral,end='') => `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px" class="flex items-center gap-1.5 mb-1.5">${ic(i,c)}<div style="font-size:13px;font-weight:600;flex:1;min-width:0" class="text-sm font-semibold flex-1">${esc(l)}</div>${end}</div>`;
+          const row = (l,v,c='var(--primary-text-color)') => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-block:4px;font-size:11px" class="flex justify-between items-center gap-2 py-1 text-xs"><span style="opacity:0.7" class="opacity-70">${esc(l)}</span><strong style="color:${c};text-align:right;overflow-wrap:anywhere">${v}</strong></div>`;
+          const hourmin = v => n(v)===null||n(v)<0?'—':Math.floor(n(v)/60)+'h '+Math.floor(n(v)%60)+'m';
+          const daylight='sensor.tbsmarthome_sun_daylight',night='sensor.tbsmarthome_sun_night',sun=raw('sun.sun'),up=sun==='above_horizon';
+          const dur=v=>{if(!valid(v))return null;const x=String(v).split(':');return [2,3].includes(x.length)&&x.every(z=>n(z)!==null&&n(z)>=0)?Number(x[0])*3600+Number(x[1])*60+Number(x[2]||0):null;};
+          const duration=v=>{const s=dur(v);return s===null?'—':hourmin(s/60);};
+          return row(valid(sun)?(up?'Sun above horizon':'Sun below horizon'):'Sun status unavailable',duration(a(daylight,'today_hms'))+' daylight',valid(sun)?up?amber:'#818cf8':neutral)+row('Daylight saving',txt(raw('sensor.daylight_saving_status'),'Status unavailable'));
+      - selector: '[data-bind="b4"]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const a = (id,k) => hass.states[id]?.attributes?.[k];
+          const valid = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && !['','unknown','unavailable','none','null','nan','infinity','-infinity','undefined','n/a'].includes(v.trim().toLowerCase()));
+          const n = v => valid(v) && Number.isFinite(Number(v)) ? Number(v) : null;
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => valid(v)?String(v).replace(/[_-]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()):'Unavailable';
+          const neutral='var(--secondary-text-color)', blue='#60a5fa', green='#4ade80', amber='#fbbf24', red='#f87171', purple='#a78bfa';
+          const ic = (i,c=neutral,size=17) => `<ha-icon icon="${esc(i)}" style="color:${c};--mdc-icon-size:${size}px;flex-shrink:0"></ha-icon>`;
+          const small = v => `<div style="font-size:11px;opacity:0.65;line-height:1.25" class="text-xs opacity-65 leading-tight">${v}</div>`;
+          const hourmin = v => n(v)===null||n(v)<0?'—':Math.floor(n(v)/60)+'h '+Math.floor(n(v)%60)+'m';
+          const daylight='sensor.tbsmarthome_sun_daylight',night='sensor.tbsmarthome_sun_night',sun=raw('sun.sun'),up=sun==='above_horizon';
+          const dur=v=>{if(!valid(v))return null;const x=String(v).split(':');return [2,3].includes(x.length)&&x.every(z=>n(z)!==null&&n(z)>=0)?Number(x[0])*3600+Number(x[1])*60+Number(x[2]||0):null;};
+          const duration=v=>{const s=dur(v);return s===null?'—':hourmin(s/60);};
+          return ic("mdi:theme-light-dark",amber)+`<span style="font-size:13px;font-weight:600;flex:1;min-width:0" class="text-sm font-semibold flex-1">Daylight & night</span>`+small(duration(a(daylight,'today_hms'))+' today')+ic("mdi:chevron-down");
+      - selector: '[data-bind="b5"]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const a = (id,k) => hass.states[id]?.attributes?.[k];
+          const valid = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && !['','unknown','unavailable','none','null','nan','infinity','-infinity','undefined','n/a'].includes(v.trim().toLowerCase()));
+          const n = v => valid(v) && Number.isFinite(Number(v)) ? Number(v) : null;
+          const val = id => n(raw(id));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const f = (v,d=0) => n(v)===null?'—':Number(v).toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});
+          const title = v => valid(v)?String(v).replace(/[_-]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()):'Unavailable';
+          const neutral='var(--secondary-text-color)', blue='#60a5fa', green='#4ade80', amber='#fbbf24', red='#f87171', purple='#a78bfa';
+          const ic = (i,c=neutral,size=17) => `<ha-icon icon="${esc(i)}" style="color:${c};--mdc-icon-size:${size}px;flex-shrink:0"></ha-icon>`;
+          const head = (l,i,c=neutral,end='') => `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px" class="flex items-center gap-1.5 mb-1.5">${ic(i,c)}<div style="font-size:13px;font-weight:600;flex:1;min-width:0" class="text-sm font-semibold flex-1">${esc(l)}</div>${end}</div>`;
+          const row = (l,v,c='var(--primary-text-color)') => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-block:4px;font-size:11px" class="flex justify-between items-center gap-2 py-1 text-xs"><span style="opacity:0.7" class="opacity-70">${esc(l)}</span><strong style="color:${c};text-align:right;overflow-wrap:anywhere">${v}</strong></div>`;
+          const reading = (id,d=0,unit=null) => val(id)===null?'—':f(val(id),d)+(valid(unit??a(id,'unit_of_measurement'))?' <span style="font-size:11px;font-weight:400;opacity:0.75" class="text-xs font-normal opacity-75">'+esc(unit??a(id,'unit_of_measurement'))+'</span>':'');
+          const stamp = v => {if(!valid(v))return null;const k=n(v);const t=k===null?Date.parse(v):k>0?(k<1e11?k*1000:k):NaN;return Number.isFinite(t)&&Math.abs(t)<=8.64e15?t:null;};
+          const join = xs => xs.filter(valid).map(x=>esc(x)).join(' · ');
+          const hourmin = v => n(v)===null||n(v)<0?'—':Math.floor(n(v)/60)+'h '+Math.floor(n(v)%60)+'m';
+          const daylight='sensor.tbsmarthome_sun_daylight',night='sensor.tbsmarthome_sun_night',sun=raw('sun.sun'),up=sun==='above_horizon';
+          const dur=v=>{if(!valid(v))return null;const x=String(v).split(':');return [2,3].includes(x.length)&&x.every(z=>n(z)!==null&&n(z)>=0)?Number(x[0])*3600+Number(x[1])*60+Number(x[2]||0):null;};
+          const duration=v=>{const s=dur(v);return s===null?'—':hourmin(s/60);};
+
+          return [['Today','today_hms'],['Tomorrow','tomorrow_hms']].map(([l,k])=>{const d=dur(a(daylight,k)),nt=dur(a(night,k)),p=d!==null&&nt!==null&&d+nt>0?d/(d+nt)*100:null;return `<div style="margin-top:6px" class="mt-1.5">${row(l,'<span style="color:'+amber+'">'+duration(a(daylight,k))+'</span> · <span style="color:#818cf8">'+duration(a(night,k))+'</span>')}${p===null?'':`<div class="rounded-full overflow-hidden" style="border-radius:999px;overflow:hidden;display:flex;height:6px;background:rgba(128,128,128,.15)"><div style="width:${p}%;background:${amber}"></div><div style="width:${100-p}%;background:#818cf8"></div></div>`}</div>`;}).join('');
+      - selector: '[data-bind="b6"]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const a = (id,k) => hass.states[id]?.attributes?.[k];
+          const valid = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && !['','unknown','unavailable','none','null','nan','infinity','-infinity','undefined','n/a'].includes(v.trim().toLowerCase()));
+          const n = v => valid(v) && Number.isFinite(Number(v)) ? Number(v) : null;
+          const val = id => n(raw(id));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const f = (v,d=0) => n(v)===null?'—':Number(v).toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});
+          const txt = (v,fallback='—') => valid(v)?esc(v):esc(fallback);
+          const title = v => valid(v)?String(v).replace(/[_-]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()):'Unavailable';
+          const neutral='var(--secondary-text-color)', blue='#60a5fa', green='#4ade80', amber='#fbbf24', red='#f87171', purple='#a78bfa';
+          const ic = (i,c=neutral,size=17) => `<ha-icon icon="${esc(i)}" style="color:${c};--mdc-icon-size:${size}px;flex-shrink:0"></ha-icon>`;
+          const small = v => `<div style="font-size:11px;opacity:0.65;line-height:1.25" class="text-xs opacity-65 leading-tight">${v}</div>`;
+          const head = (l,i,c=neutral,end='') => `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px" class="flex items-center gap-1.5 mb-1.5">${ic(i,c)}<div style="font-size:13px;font-weight:600;flex:1;min-width:0" class="text-sm font-semibold flex-1">${esc(l)}</div>${end}</div>`;
+          const row = (l,v,c='var(--primary-text-color)') => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-block:4px;font-size:11px" class="flex justify-between items-center gap-2 py-1 text-xs"><span style="opacity:0.7" class="opacity-70">${esc(l)}</span><strong style="color:${c};text-align:right;overflow-wrap:anywhere">${v}</strong></div>`;
+          const reading = (id,d=0,unit=null) => val(id)===null?'—':f(val(id),d)+(valid(unit??a(id,'unit_of_measurement'))?' <span style="font-size:11px;font-weight:400;opacity:0.75" class="text-xs font-normal opacity-75">'+esc(unit??a(id,'unit_of_measurement'))+'</span>':'');
+          const tz = hass.config?.time_zone || 'Australia/Sydney';
+          const offset=d=>{const o=new Intl.DateTimeFormat('en-AU',{timeZone:tz,timeZoneName:'shortOffset'}).formatToParts(d).find(x=>x.type==='timeZoneName')?.value||'';const m=o.match(/GMT([+-])(\d+)(?::(\d+))?/);return m?(m[1]==='-'?-1:1)*(Number(m[2])*60+Number(m[3]||0)):0;};const now=new Date(Date.now()),year=now.getUTCFullYear(),active=offset(now)>Math.min(offset(new Date(Date.UTC(year,0,1))),offset(new Date(Date.UTC(year,6,1))));return row('Daylight Saving',txt(raw('sensor.daylight_saving_status'),'Status unavailable'),active?amber:neutral)+small(active?'Currently active':'Currently inactive');
+      - selector: '[data-bind="b7"]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const a = (id,k) => hass.states[id]?.attributes?.[k];
+          const valid = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && !['','unknown','unavailable','none','null','nan','infinity','-infinity','undefined','n/a'].includes(v.trim().toLowerCase()));
+          const n = v => valid(v) && Number.isFinite(Number(v)) ? Number(v) : null;
+          const val = id => n(raw(id));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const f = (v,d=0) => n(v)===null?'—':Number(v).toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});
+          const title = v => valid(v)?String(v).replace(/[_-]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()):'Unavailable';
+          const first = v => Array.isArray(v)&&v[0]&&typeof v[0]==='object'?v[0]:{};
+          const neutral='var(--secondary-text-color)', blue='#60a5fa', green='#4ade80', amber='#fbbf24', red='#f87171', purple='#a78bfa';
+          const ic = (i,c=neutral,size=17) => `<ha-icon icon="${esc(i)}" style="color:${c};--mdc-icon-size:${size}px;flex-shrink:0"></ha-icon>`;
+          const small = v => `<div style="font-size:11px;opacity:0.65;line-height:1.25" class="text-xs opacity-65 leading-tight">${v}</div>`;
+          const ph=valid(raw('sensor.tamworth_moon_phase'))?raw('sensor.tamworth_moon_phase'):raw('sensor.moon'),key=String(ph??'').toLowerCase().replace(/[ -]/g,'_'),icons={new_moon:'mdi:moon-new',waxing_crescent:'mdi:moon-waxing-crescent',first_quarter:'mdi:moon-first-quarter',waxing_gibbous:'mdi:moon-waxing-gibbous',full_moon:'mdi:moon-full',waning_gibbous:'mdi:moon-waning-gibbous',last_quarter:'mdi:moon-last-quarter',third_quarter:'mdi:moon-last-quarter',waning_crescent:'mdi:moon-waning-crescent'},il=val('sensor.tamworth_moon_illumination_fraction');return ic(icons[key]||'mdi:help-circle-outline','#a5b4fc',20)+'<span style="font-size:13px;font-weight:600;flex:1;min-width:0" class="text-sm font-semibold flex-1">Moon</span>'+small(valid(ph)?esc(title(ph))+(il!==null&&il>=0&&il<=100?' · '+f(il)+'%':''):'Phase unavailable')+ic('mdi:chevron-down');
+      - selector: '[data-bind="b8"]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const a = (id,k) => hass.states[id]?.attributes?.[k];
+          const valid = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && !['','unknown','unavailable','none','null','nan','infinity','-infinity','undefined','n/a'].includes(v.trim().toLowerCase()));
+          const n = v => valid(v) && Number.isFinite(Number(v)) ? Number(v) : null;
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => valid(v)?String(v).replace(/[_-]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()):'Unavailable';
+          const neutral='var(--secondary-text-color)', blue='#60a5fa', green='#4ade80', amber='#fbbf24', red='#f87171', purple='#a78bfa';
+          const ic = (i,c=neutral,size=17) => `<ha-icon icon="${esc(i)}" style="color:${c};--mdc-icon-size:${size}px;flex-shrink:0"></ha-icon>`;
+          const small = v => `<div style="font-size:11px;opacity:0.65;line-height:1.25" class="text-xs opacity-65 leading-tight">${v}</div>`;
+          const head = (l,i,c=neutral,end='') => `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px" class="flex items-center gap-1.5 mb-1.5">${ic(i,c)}<div style="font-size:13px;font-weight:600;flex:1;min-width:0" class="text-sm font-semibold flex-1">${esc(l)}</div>${end}</div>`;
+          const row = (l,v,c='var(--primary-text-color)') => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-block:4px;font-size:11px" class="flex justify-between items-center gap-2 py-1 text-xs"><span style="opacity:0.7" class="opacity-70">${esc(l)}</span><strong style="color:${c};text-align:right;overflow-wrap:anywhere">${v}</strong></div>`;
+          const tile = (l,v,i,c=neutral,sub='') => `<div class="rounded-lg p-1.5 min-w-0 h-full" style="border-radius:8px;padding:6px;min-width:0;height:100%;box-sizing:border-box;background:rgba(128,128,128,.075)"><div style="display:flex;align-items:center;gap:4px;font-size:11px;opacity:0.75" class="flex items-center gap-1 text-xs opacity-75">${ic(i,c,15)}${esc(l)}</div><div class="text-lg font-bold leading-tight mt-0.5" style="font-size:18px;font-weight:700;line-height:1.25;margin-top:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:${c===neutral?'var(--primary-text-color)':c}">${v}</div>${sub?small(sub):''}</div>`;
+          const stamp = v => {if(!valid(v))return null;const k=n(v);const t=k===null?Date.parse(v):k>0?(k<1e11?k*1000:k):NaN;return Number.isFinite(t)&&Math.abs(t)<=8.64e15?t:null;};
+          const tz = hass.config?.time_zone || 'Australia/Sydney';
+          const dt = (v,options) => {const t=stamp(v);return t===null?'—':new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(t);};
+          const clock = v => dt(v,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const t=stamp(raw('sensor.tamworth_moon_rise'));return tile('Moonrise',clock(t),'mdi:arrow-up-bold','#a5b4fc',t===null?'':dt(t,{weekday:'short',day:'numeric',month:'short'}));
+      - selector: '[data-bind="b9"]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const a = (id,k) => hass.states[id]?.attributes?.[k];
+          const valid = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && !['','unknown','unavailable','none','null','nan','infinity','-infinity','undefined','n/a'].includes(v.trim().toLowerCase()));
+          const n = v => valid(v) && Number.isFinite(Number(v)) ? Number(v) : null;
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => valid(v)?String(v).replace(/[_-]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()):'Unavailable';
+          const neutral='var(--secondary-text-color)', blue='#60a5fa', green='#4ade80', amber='#fbbf24', red='#f87171', purple='#a78bfa';
+          const ic = (i,c=neutral,size=17) => `<ha-icon icon="${esc(i)}" style="color:${c};--mdc-icon-size:${size}px;flex-shrink:0"></ha-icon>`;
+          const small = v => `<div style="font-size:11px;opacity:0.65;line-height:1.25" class="text-xs opacity-65 leading-tight">${v}</div>`;
+          const head = (l,i,c=neutral,end='') => `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px" class="flex items-center gap-1.5 mb-1.5">${ic(i,c)}<div style="font-size:13px;font-weight:600;flex:1;min-width:0" class="text-sm font-semibold flex-1">${esc(l)}</div>${end}</div>`;
+          const row = (l,v,c='var(--primary-text-color)') => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-block:4px;font-size:11px" class="flex justify-between items-center gap-2 py-1 text-xs"><span style="opacity:0.7" class="opacity-70">${esc(l)}</span><strong style="color:${c};text-align:right;overflow-wrap:anywhere">${v}</strong></div>`;
+          const tile = (l,v,i,c=neutral,sub='') => `<div class="rounded-lg p-1.5 min-w-0 h-full" style="border-radius:8px;padding:6px;min-width:0;height:100%;box-sizing:border-box;background:rgba(128,128,128,.075)"><div style="display:flex;align-items:center;gap:4px;font-size:11px;opacity:0.75" class="flex items-center gap-1 text-xs opacity-75">${ic(i,c,15)}${esc(l)}</div><div class="text-lg font-bold leading-tight mt-0.5" style="font-size:18px;font-weight:700;line-height:1.25;margin-top:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:${c===neutral?'var(--primary-text-color)':c}">${v}</div>${sub?small(sub):''}</div>`;
+          const stamp = v => {if(!valid(v))return null;const k=n(v);const t=k===null?Date.parse(v):k>0?(k<1e11?k*1000:k):NaN;return Number.isFinite(t)&&Math.abs(t)<=8.64e15?t:null;};
+          const tz = hass.config?.time_zone || 'Australia/Sydney';
+          const dt = (v,options) => {const t=stamp(v);return t===null?'—':new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(t);};
+          const clock = v => dt(v,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const t=stamp(raw('sensor.tamworth_moon_set'));return tile('Moonset',clock(t),'mdi:arrow-down-bold','#a5b4fc',t===null?'':dt(t,{weekday:'short',day:'numeric',month:'short'}));
+      - selector: '[data-bind="b10"]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const a = (id,k) => hass.states[id]?.attributes?.[k];
+          const valid = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && !['','unknown','unavailable','none','null','nan','infinity','-infinity','undefined','n/a'].includes(v.trim().toLowerCase()));
+          const n = v => valid(v) && Number.isFinite(Number(v)) ? Number(v) : null;
+          const val = id => n(raw(id));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const f = (v,d=0) => n(v)===null?'—':Number(v).toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});
+          const title = v => valid(v)?String(v).replace(/[_-]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()):'Unavailable';
+          const neutral='var(--secondary-text-color)', blue='#60a5fa', green='#4ade80', amber='#fbbf24', red='#f87171', purple='#a78bfa';
+          const ic = (i,c=neutral,size=17) => `<ha-icon icon="${esc(i)}" style="color:${c};--mdc-icon-size:${size}px;flex-shrink:0"></ha-icon>`;
+          const small = v => `<div style="font-size:11px;opacity:0.65;line-height:1.25" class="text-xs opacity-65 leading-tight">${v}</div>`;
+          const head = (l,i,c=neutral,end='') => `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px" class="flex items-center gap-1.5 mb-1.5">${ic(i,c)}<div style="font-size:13px;font-weight:600;flex:1;min-width:0" class="text-sm font-semibold flex-1">${esc(l)}</div>${end}</div>`;
+          const row = (l,v,c='var(--primary-text-color)') => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-block:4px;font-size:11px" class="flex justify-between items-center gap-2 py-1 text-xs"><span style="opacity:0.7" class="opacity-70">${esc(l)}</span><strong style="color:${c};text-align:right;overflow-wrap:anywhere">${v}</strong></div>`;
+          const tile = (l,v,i,c=neutral,sub='') => `<div class="rounded-lg p-1.5 min-w-0 h-full" style="border-radius:8px;padding:6px;min-width:0;height:100%;box-sizing:border-box;background:rgba(128,128,128,.075)"><div style="display:flex;align-items:center;gap:4px;font-size:11px;opacity:0.75" class="flex items-center gap-1 text-xs opacity-75">${ic(i,c,15)}${esc(l)}</div><div class="text-lg font-bold leading-tight mt-0.5" style="font-size:18px;font-weight:700;line-height:1.25;margin-top:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:${c===neutral?'var(--primary-text-color)':c}">${v}</div>${sub?small(sub):''}</div>`;
+          const reading = (id,d=0,unit=null) => val(id)===null?'—':f(val(id),d)+(valid(unit??a(id,'unit_of_measurement'))?' <span style="font-size:11px;font-weight:400;opacity:0.75" class="text-xs font-normal opacity-75">'+esc(unit??a(id,'unit_of_measurement'))+'</span>':'');
+          return tile("Illumination",reading("sensor.tamworth_moon_illumination_fraction",1,null),"mdi:brightness-6",'#a5b4fc');
+      - selector: '[data-bind="b11"]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const a = (id,k) => hass.states[id]?.attributes?.[k];
+          const valid = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && !['','unknown','unavailable','none','null','nan','infinity','-infinity','undefined','n/a'].includes(v.trim().toLowerCase()));
+          const n = v => valid(v) && Number.isFinite(Number(v)) ? Number(v) : null;
+          const val = id => n(raw(id));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const f = (v,d=0) => n(v)===null?'—':Number(v).toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});
+          const title = v => valid(v)?String(v).replace(/[_-]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()):'Unavailable';
+          const neutral='var(--secondary-text-color)', blue='#60a5fa', green='#4ade80', amber='#fbbf24', red='#f87171', purple='#a78bfa';
+          const ic = (i,c=neutral,size=17) => `<ha-icon icon="${esc(i)}" style="color:${c};--mdc-icon-size:${size}px;flex-shrink:0"></ha-icon>`;
+          const small = v => `<div style="font-size:11px;opacity:0.65;line-height:1.25" class="text-xs opacity-65 leading-tight">${v}</div>`;
+          const head = (l,i,c=neutral,end='') => `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px" class="flex items-center gap-1.5 mb-1.5">${ic(i,c)}<div style="font-size:13px;font-weight:600;flex:1;min-width:0" class="text-sm font-semibold flex-1">${esc(l)}</div>${end}</div>`;
+          const row = (l,v,c='var(--primary-text-color)') => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-block:4px;font-size:11px" class="flex justify-between items-center gap-2 py-1 text-xs"><span style="opacity:0.7" class="opacity-70">${esc(l)}</span><strong style="color:${c};text-align:right;overflow-wrap:anywhere">${v}</strong></div>`;
+          const tile = (l,v,i,c=neutral,sub='') => `<div class="rounded-lg p-1.5 min-w-0 h-full" style="border-radius:8px;padding:6px;min-width:0;height:100%;box-sizing:border-box;background:rgba(128,128,128,.075)"><div style="display:flex;align-items:center;gap:4px;font-size:11px;opacity:0.75" class="flex items-center gap-1 text-xs opacity-75">${ic(i,c,15)}${esc(l)}</div><div class="text-lg font-bold leading-tight mt-0.5" style="font-size:18px;font-weight:700;line-height:1.25;margin-top:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:${c===neutral?'var(--primary-text-color)':c}">${v}</div>${sub?small(sub):''}</div>`;
+          const reading = (id,d=0,unit=null) => val(id)===null?'—':f(val(id),d)+(valid(unit??a(id,'unit_of_measurement'))?' <span style="font-size:11px;font-weight:400;opacity:0.75" class="text-xs font-normal opacity-75">'+esc(unit??a(id,'unit_of_measurement'))+'</span>':'');
+          return tile("Altitude",reading("sensor.tamworth_moon_altitude",1,null),"mdi:angle-acute",'#a5b4fc');
+      - selector: '[data-bind="b12"]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const a = (id,k) => hass.states[id]?.attributes?.[k];
+          const valid = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && !['','unknown','unavailable','none','null','nan','infinity','-infinity','undefined','n/a'].includes(v.trim().toLowerCase()));
+          const n = v => valid(v) && Number.isFinite(Number(v)) ? Number(v) : null;
+          const val = id => n(raw(id));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const f = (v,d=0) => n(v)===null?'—':Number(v).toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});
+          const title = v => valid(v)?String(v).replace(/[_-]/g,' ').replace(/\b\w/g,c=>c.toUpperCase()):'Unavailable';
+          const neutral='var(--secondary-text-color)', blue='#60a5fa', green='#4ade80', amber='#fbbf24', red='#f87171', purple='#a78bfa';
+          const ic = (i,c=neutral,size=17) => `<ha-icon icon="${esc(i)}" style="color:${c};--mdc-icon-size:${size}px;flex-shrink:0"></ha-icon>`;
+          const small = v => `<div style="font-size:11px;opacity:0.65;line-height:1.25" class="text-xs opacity-65 leading-tight">${v}</div>`;
+          const head = (l,i,c=neutral,end='') => `<div style="display:flex;align-items:center;gap:6px;margin-bottom:6px" class="flex items-center gap-1.5 mb-1.5">${ic(i,c)}<div style="font-size:13px;font-weight:600;flex:1;min-width:0" class="text-sm font-semibold flex-1">${esc(l)}</div>${end}</div>`;
+          const row = (l,v,c='var(--primary-text-color)') => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-block:4px;font-size:11px" class="flex justify-between items-center gap-2 py-1 text-xs"><span style="opacity:0.7" class="opacity-70">${esc(l)}</span><strong style="color:${c};text-align:right;overflow-wrap:anywhere">${v}</strong></div>`;
+          const tile = (l,v,i,c=neutral,sub='') => `<div class="rounded-lg p-1.5 min-w-0 h-full" style="border-radius:8px;padding:6px;min-width:0;height:100%;box-sizing:border-box;background:rgba(128,128,128,.075)"><div style="display:flex;align-items:center;gap:4px;font-size:11px;opacity:0.75" class="flex items-center gap-1 text-xs opacity-75">${ic(i,c,15)}${esc(l)}</div><div class="text-lg font-bold leading-tight mt-0.5" style="font-size:18px;font-weight:700;line-height:1.25;margin-top:2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:${c===neutral?'var(--primary-text-color)':c}">${v}</div>${sub?small(sub):''}</div>`;
+          const reading = (id,d=0,unit=null) => val(id)===null?'—':f(val(id),d)+(valid(unit??a(id,'unit_of_measurement'))?' <span style="font-size:11px;font-weight:400;opacity:0.75" class="text-xs font-normal opacity-75">'+esc(unit??a(id,'unit_of_measurement'))+'</span>':'');
+          return tile("Distance",reading("sensor.tamworth_moon_distance",0,null),"mdi:arrow-expand-horizontal",'#a5b4fc');

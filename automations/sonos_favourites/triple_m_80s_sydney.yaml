@@ -11,6 +11,6 @@ triggers:
       - PUT
     local_only: true
 actions:
-  - action: script.sonos_play_favourite
+  - action: script.sonos_favourites_play_favourite
     data:
       favourite: Triple M 80s (Sydney)

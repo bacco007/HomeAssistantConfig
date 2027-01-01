@@ -177,6 +177,9 @@
       "sun_next_setting_astro": {
         "name": "الغروب الفلكي التالي للشمس"
       },
+      "sun_next_sunset": {
+        "name": "غروب الشمس التالي في الأفق"
+      },
       "sun_next_rising": {
         "name": "الشروق التالي للشمس"
       },
@@ -185,6 +188,9 @@
       },
       "sun_next_rising_astro": {
         "name": "الشروق الفلكي التالي للشمس"
+      },
+      "sun_next_sunrise": {
+        "name": "شروق الشمس التالي في الأفق"
       },
       "sun_constellation": {
         "name": "كوكبة الشمس"

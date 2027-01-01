@@ -1,16 +1,42 @@
 ---
+id: webhook_mediavolume
 alias: Webhook - Set Media Volume
-description: ""
+description: Validate local media-player targets and volume before applying the latest request.
 initial_state: true
-trigger:
-  platform: webhook
-  webhook_id: set_media_volume
-  allowed_methods:
-    - POST
-    - PUT
-  local_only: true
-action:
-  - service: media_player.volume_set
+mode: restart
+
+triggers:
+  - trigger: webhook
+    webhook_id: set_media_volume
+    allowed_methods:
+      - POST
+      - PUT
+    local_only: true
+
+actions:
+  - variables:
+      request: >-
+        {%- set event = trigger | default({}) -%}
+        {%- set j = event.json | default(none) -%}
+        {%- set d = event.data | default(none) -%}
+        {%- set p = j if j is mapping else d if d is mapping else {} -%}
+        {{ {'entities': p.get('entities'), 'parameter': p.get('parameter')} }}
+  - variables:
+      players: >-
+        {%- set raw = request.get('entities') -%}
+        {{ raw.split(',') | map('trim') | list if raw is string
+           else raw | list if raw is sequence and raw is not mapping
+           else [] }}
+      volume: "{{ request.get('parameter') | float(none) }}"
+  - condition: template
+    value_template: >-
+      {{ request.get('parameter') is not boolean
+         and volume is not none and 0 <= volume <= 1
+         and players | count > 0
+         and players | select('string')
+           | select('match', '^media_player[.][a-z0-9_]+$') | list | count == players | count }}
+  - action: media_player.volume_set
+    target:
+      entity_id: "{{ players }}"
     data:
-      entity_id: "{{ trigger.json.entities }}"
-      volume_level: "{{ trigger.json.parameter }}"
+      volume_level: "{{ volume }}"

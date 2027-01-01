@@ -1,6 +1,7 @@
 ---
 type: custom:statistics-graph-chart-card
-title: Check-ins · 365 days
+card_header: Check-ins · 365 days
+y_axis_decimals: 0
 entities:
   - entity: sensor.untappd_bacco007_untappd_total_checkins_bacco007
     name: Check-ins

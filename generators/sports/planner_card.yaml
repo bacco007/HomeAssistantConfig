@@ -1,0 +1,11 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Sports planner
+    icon: mdi:calendar-star
+  - type: custom:tailwind-template-card
+    parse_jinja: true
+    ignore_line_breaks: true
+    content: __PLANNER_CONTENT__

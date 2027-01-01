@@ -1,30 +1,267 @@
 ---
+id: watchguard_z2m
 alias: "[Addon Watchguard] Zigbee2MQTT"
-description: ""
+description: >-
+  Recover the standard Zigbee2MQTT add-on only after sustained failure.
+  Limit automatic attempts until confirmed bridge recovery.
+  Manual notification actions share the same recovery path.
 mode: single
+max_exceeded: silent
+
 triggers:
-  - minutes: /5
-    trigger: time_pattern
-conditions:
-  - condition: or
-    conditions:
-      - condition: state
-        entity_id: binary_sensor.zigbee2mqtt_bridge_connection_state
-        state: "off"
-      - condition: state
-        entity_id: binary_sensor.zigbee2mqtt_bridge_connection_state
-        state: unavailable
+  - trigger: time_pattern
+    minutes: "/2"
+    id: automatic
+  - trigger: event
+    event_type: tbsh_zigbee2mqtt_recovery_requested
+    id: manual
+
+variables:
+  # Central configuration: both automatic and manual recovery use this slug.
+  addon_slug: 45df7312_zigbee2mqtt
+  running_entity: binary_sensor.zigbee2mqtt_running
+  broker_entity: binary_sensor.mqtt_status_command_line
+  bridge_primary: binary_sensor.zigbee2mqtt_bridge_connection_state
+  bridge_secondary: binary_sensor.status_zigbee2mqtt
+  office_lamp: light.office_lamp
+  bedroom_lamp: light.bedroom_lamp
+
+  enabled_entity: input_boolean.zigbee2mqtt_watchdog_enabled
+  startup_entity: input_boolean.ha_startup_pending
+  attempts_entity: counter.zigbee2mqtt_watchdog_attempts
+  last_attempt_entity: input_datetime.zigbee2mqtt_watchdog_last_attempt
+  status_entity: input_text.zigbee2mqtt_watchdog_status
+
+  # Seconds: 5 min startup, fault and healthy confirmation; 15 min
+  # missing-data confirmation; 20 min between automatic requests.
+  startup_grace: 300
+  fault_grace: 300
+  healthy_grace: 300
+  missing_grace: 900
+  cooldown: 1200
+  manual_cooldown: 120
+  max_attempts: 2
+
 actions:
-  - data:
-      addon: 45df7312_zigbee2mqtt
-    action: hassio.addon_restart
-  - action: notify.alert
-    data:
-      title: Zigbee2MQTT Restarted
-      message: Zigbee2MQTT connectivity has stopped, addon has been restarted
-      data:
-        tag: watchguard_z2m
-        notification_id: watchguard_z2m
-        push:
-          badge: 1
-          sound: none
+  - variables:
+      manual: "{{ trigger is defined and trigger.id == 'manual' }}"
+      attempts: "{{ states(attempts_entity) | int(-1) }}"
+      last_attempt: "{{ state_attr(last_attempt_entity, 'timestamp') | float(0) }}"
+      previous_status: "{{ states(status_entity) }}"
+      running: "{{ states(running_entity) }}"
+      elapsed: "{{ as_timestamp(now()) - last_attempt }}"
+      diagnosis: >-
+        {%- macro stable(entity, values, seconds) -%}
+          {%- set s = states[entity] -%}
+          {{- 'yes' if s is defined and s is not none
+            and s.state in values
+            and as_timestamp(now()) - as_timestamp(s.last_changed, 0) >= seconds
+            else 'no' -}}
+        {%- endmacro -%}
+        {%- set a = states(bridge_primary) -%}
+        {%- set b = states(bridge_secondary) -%}
+        {%- set missing = ['unknown', 'unavailable'] -%}
+        {%- set online = a == 'on' or b == 'on' -%}
+        {%- set offline = a == 'off' or b == 'off' -%}
+        {%- if not is_state(enabled_entity, 'on') -%}
+          Disabled
+        {%- elif stable(enabled_entity, ['on'], startup_grace) != 'yes'
+          or stable(startup_entity, ['off'], startup_grace) != 'yes' -%}
+          Startup grace
+        {%- elif running not in ['on', 'off'] -%}
+          Add-on status unavailable
+        {%- elif not is_state(broker_entity, 'on') -%}
+          MQTT broker not confirmed reachable
+        {%- elif online and (offline or running == 'off') -%}
+          Conflicting health signals
+        {%- elif running == 'on' and online -%}
+          {%- if stable(running_entity, ['on'], healthy_grace) == 'yes'
+            and elapsed >= healthy_grace
+            and (stable(bridge_primary, ['on'], healthy_grace) == 'yes'
+            or stable(bridge_secondary, ['on'], healthy_grace) == 'yes') -%}
+            Healthy
+          {%- else -%}
+            Confirming recovery
+          {%- endif -%}
+        {%- elif running == 'off' -%}
+          {{- 'Add-on stopped' if stable(running_entity, ['off'], fault_grace) == 'yes'
+            else 'Confirming failure' -}}
+        {%- elif offline -%}
+          {{- 'Bridge offline' if
+            stable(bridge_primary, ['off'], fault_grace) == 'yes'
+            or stable(bridge_secondary, ['off'], fault_grace) == 'yes'
+            else 'Confirming failure' -}}
+        {%- elif a in missing and b in missing -%}
+          {%- if states[bridge_primary] is none or states[bridge_secondary] is none -%}
+            Bridge monitoring unavailable
+          {%- elif stable(bridge_primary, missing, missing_grace) == 'yes'
+            and stable(bridge_secondary, missing, missing_grace) == 'yes'
+            and stable(office_lamp, missing, missing_grace) == 'yes'
+            and stable(bedroom_lamp, missing, missing_grace) == 'yes' -%}
+            Bridge and both lamps unavailable
+          {%- elif stable(bridge_primary, missing, missing_grace) == 'yes'
+            and stable(bridge_secondary, missing, missing_grace) == 'yes' -%}
+            Bridge monitoring unavailable
+          {%- else -%}
+            Confirming failure
+          {%- endif -%}
+        {%- else -%}
+          Bridge monitoring unavailable
+        {%- endif -%}
+
+  # Fail closed if any recovery bookkeeping helper is unavailable.
+  - condition: template
+    value_template: >-
+      {{ attempts >= 0 and has_value(last_attempt_entity)
+        and states[status_entity] is defined and states[status_entity] is not none
+        and not is_state(status_entity, 'unavailable')
+        and state_attr(last_attempt_entity, 'timestamp') is number }}
+
+  - variables:
+      limit: "{{ 1 if diagnosis == 'Bridge and both lamps unavailable' else max_attempts }}"
+      recoverable: >-
+        {{ diagnosis in ['Add-on stopped', 'Bridge offline',
+                         'Bridge and both lamps unavailable'] }}
+      request_recovery: >-
+        {{ (manual and running in ['on', 'off'] and elapsed >= manual_cooldown)
+          or (not manual and recoverable and attempts < limit and elapsed >= cooldown) }}
+      status: >-
+        {%- if request_recovery -%}
+          Recovery requested
+        {%- elif manual -%}
+          {{- 'Add-on status unavailable' if running not in ['on', 'off']
+              else 'Manual request within cooldown' -}}
+        {%- elif recoverable and elapsed < cooldown -%}
+          Recovery cooldown
+        {%- elif recoverable and attempts >= limit -%}
+          Automatic retry limit reached
+        {%- else -%}
+          {{- diagnosis -}}
+        {%- endif -%}
+
+  - if:
+      - condition: template
+        value_template: "{{ status != previous_status }}"
+    then:
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.zigbee2mqtt_watchdog_status
+        data:
+          value: "{{ status }}"
+
+  - choose:
+      # All recovery requests go through one action sequence. Update
+      # persistent bookkeeping BEFORE the service call, even if it fails.
+      - conditions:
+          - condition: template
+            value_template: "{{ request_recovery }}"
+        sequence:
+          # A setting changed during evaluation must not defeat maintenance.
+          - condition: template
+            value_template: >-
+              {{ (manual or (is_state(enabled_entity, 'on')
+                and is_state(startup_entity, 'off')
+                and is_state(broker_entity, 'on')))
+                and states(running_entity) == running }}
+          - action: input_datetime.set_datetime
+            target:
+              entity_id: input_datetime.zigbee2mqtt_watchdog_last_attempt
+            data:
+              timestamp: "{{ as_timestamp(now()) }}"
+          - if:
+              - condition: template
+                value_template: "{{ not manual }}"
+            then:
+              - action: counter.increment
+                target:
+                  entity_id: counter.zigbee2mqtt_watchdog_attempts
+          - choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ running == 'off' }}"
+                sequence:
+                  - action: hassio.addon_start
+                    continue_on_error: true
+                    data:
+                      addon: "{{ addon_slug }}"
+            default:
+              - action: hassio.addon_restart
+                continue_on_error: true
+                data:
+                  addon: "{{ addon_slug }}"
+          - action: notify.alert
+            continue_on_error: true
+            data:
+              title: "Zigbee2MQTT recovery requested"
+              message: >-
+                {{ 'Manual request' if manual else diagnosis }}.
+                {{ 'Start' if running == 'off' else 'Restart' }} requested.
+                {% if not manual %}Automatic attempt {{ attempts + 1 }}/{{ limit }}.{% endif %}
+                Awaiting bridge confirmation.
+              data:
+                tag: watchguard_z2m
+                notification_id: watchguard_z2m
+                push:
+                  badge: 1
+                  sound: none
+
+      # Require a sustained online bridge before resetting the retry budget.
+      - conditions:
+          - condition: template
+            value_template: "{{ not manual and diagnosis == 'Healthy' }}"
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ attempts > 0 }}"
+            then:
+              - action: counter.reset
+                target:
+                  entity_id: counter.zigbee2mqtt_watchdog_attempts
+          - if:
+              - condition: template
+                value_template: "{{ previous_status != 'Healthy' or attempts > 0 }}"
+            then:
+              - action: persistent_notification.dismiss
+                continue_on_error: true
+                data:
+                  notification_id: watchguard_z2m
+              - action: notify.alert
+                continue_on_error: true
+                data:
+                  message: clear_notification
+                  data:
+                    tag: watchguard_z2m
+
+      # Report persistent faults and retry exhaustion only when the status changes.
+      - conditions:
+          - condition: template
+            value_template: >-
+              {{ status != previous_status and status in [
+                'Automatic retry limit reached',
+                'MQTT broker not confirmed reachable',
+                'Add-on status unavailable',
+                'Bridge monitoring unavailable',
+                'Conflicting health signals'
+              ] }}
+        sequence:
+          - action: persistent_notification.create
+            data:
+              notification_id: watchguard_z2m
+              title: "Zigbee2MQTT recovery requires attention"
+              message: >-
+                {{ status }}. Automatic attempts: {{ attempts }}/{{ max_attempts }}.
+                Check Supervisor, MQTT connectivity and the bridge sensors.
+                Automatic attempts reset only after confirmed bridge recovery
+                or an intentional counter reset.
+          - action: notify.alert
+            continue_on_error: true
+            data:
+              title: "Zigbee2MQTT recovery requires attention"
+              message: >-
+                {{ status }}. Automatic attempts: {{ attempts }}/{{ max_attempts }}.
+              data:
+                tag: watchguard_z2m
+                notification_id: watchguard_z2m
+                push:
+                  badge: 1
+                  sound: none

@@ -1,5 +1,6 @@
 ---
-type: custom:tailwindcss-template-card
+type: custom:tailwind-template-card
+parse_jinja: true
 ignore_line_breaks: true
 card_mod:
   style: |
@@ -9,7 +10,7 @@ content: |-
   {% set metrics = state_attr(h,'metrics') or {} %}
   {% set p = {'Last 7 days':'7','Last 14 days':'14','Last 30 days':'30','Last 90 days':'90','Last 180 days':'180','Last 365 days':'365'}.get(states('input_select.health_period'),'30') %}
   {% set rows = [('asleep', 'Sleep duration', 'h', '', '#a78bfa'), ('in_bed', 'Time in bed', 'h', '', '#60a5fa'), ('awake', 'Awake time', 'h', '', '#94a3b8'), ('sleep_efficiency', 'Efficiency', '%', 'sensor.whoop_thomas_sleep_efficiency', '#60a5fa'), ('sleep_consistency', 'Consistency', '%', 'sensor.whoop_thomas_sleep_consistency', '#38bdf8'), ('restorative', 'REM + deep', 'h', '', '#a78bfa'), ('sleep_debt', 'Sleep debt need', 'h', '', '#fbbf24'), ('disturbances', 'Disturbances', '', 'sensor.whoop_thomas_sleep_disturbances', '#60a5fa')] %}
-
+  
    <div class="p-3">
      <div class="flex justify-between items-center mb-2"><div class="text-sm font-semibold">Sleep trends</div><div class="text-xs opacity-70">{{ p }} days</div></div>
      <div class="grid grid-cols-2 gap-2">
@@ -29,5 +30,5 @@ content: |-
      {% endfor %}
      </div>
      <div class="text-xs opacity-70 mt-2">Average and change use collected samples only. Missing samples are not filled.</div>
-
+     
    </div>

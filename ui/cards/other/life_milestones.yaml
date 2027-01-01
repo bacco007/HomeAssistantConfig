@@ -1,0 +1,79 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Life milestones
+    icon: mdi:calendar-star
+    styles: |
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.date
+      - sensor.anniversary_days_on_earth
+      - sensor.anniversary_days_at_work
+      - sensor.anniversary_my_birthday
+      - sensor.anniversary_my_work_birthday
+    content: |
+      <div style="padding:12px;min-width:0;font-variant-numeric:tabular-nums" data-personal>Waiting for data…</div>
+    bindings:
+      - selector: '[data-personal]'
+        type: html
+        bind: |
+          return (() => {
+            const raw = id => hass.states[id]?.state;
+            const attributes = id => hass.states[id]?.attributes || {};
+            const ready = id => typeof raw(id)==='string' && !['','unknown','unavailable','none','null'].includes(raw(id).toLowerCase());
+            const num = v => (typeof v==='number'||typeof v==='string'&&v.trim()!=='')&&Number.isFinite(Number(v))?Number(v):null;
+            const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+            const fmt = (v,d=0) => num(v)===null?'—':Number(v).toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});
+            const tz = hass.config?.time_zone || 'Australia/Sydney';
+            const dateFormatter = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'});
+            const day = value => {
+              if(typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)){
+                const ts=Date.parse(value+'T00:00:00Z');
+                return Number.isFinite(ts)&&new Date(ts).toISOString().slice(0,10)===value?ts:null;
+              }
+              if(typeof value==='string'&&!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value))return null;
+              const ts=typeof value==='number'?value:Date.parse(value);
+              if(!Number.isFinite(ts))return null;
+              const p=Object.fromEntries(dateFormatter.formatToParts(ts).map(x=>[x.type,x.value]));
+              return Date.UTC(+p.year,+p.month-1,+p.day);
+            };
+            const today = day(raw('sensor.date')) ?? day(Date.now());
+            const DAY = 86400000;
+            const dateLabel=(t,year=false)=>t===null?'—':new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short',...(year?{year:'numeric'}:{})}).format(t);
+            const label=(v)=>'<div style="font-size:12px;color:var(--secondary-text-color);overflow-wrap:anywhere">'+esc(v)+'</div>';
+            const value=(v,c='var(--primary-text-color)',size=22)=>'<div style="font-weight:650;font-size:'+size+'px;line-height:1.25;color:'+c+';overflow-wrap:anywhere">'+esc(v)+'</div>';
+            const box=(s)=>'<div style="background:rgba(128,128,128,.07);border:1px solid var(--divider-color);border-radius:10px;padding:9px;min-width:0">'+s+'</div>';
+            const grid=(tiles,min=132)=>'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,'+min+'px),1fr));gap:7px">'+tiles.join('')+'</div>';
+            const ico=(id,c)=>'<ha-icon icon="'+id+'" style="color:'+c+';--mdc-icon-size:19px;flex:none"></ha-icon>';
+            const row=(a,b)=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:7px;min-width:0">'+a+b+'</div>';
+            const bar=(p,c)=>'<div style="height:6px;margin:7px 0 4px;border-radius:5px;background:rgba(128,128,128,.18);overflow:hidden"><div style="height:100%;width:'+Math.max(0,Math.min(100,p))+'%;background:'+c+';border-radius:5px"></div></div>';
+            const section=(name)=>'<div style="font-weight:600;font-size:13px;margin:12px 0 6px">'+esc(name)+'</div>';
+            const blue='#60a5fa',green='#4ade80',purple='#a78bfa',amber='#fbbf24',cyan='#22d3ee',muted='var(--secondary-text-color)';
+            const metrics=[
+              ['Life','sensor.anniversary_days_on_earth','sensor.anniversary_my_birthday','Birthday','mdi:cake-variant',purple],
+              ['Council service','sensor.anniversary_days_at_work','sensor.anniversary_my_work_birthday','Work anniversary','mdi:briefcase-outline',blue]
+            ];
+            return grid(metrics.map(([name,counter,anniversary,nextLabel,icon,c])=>{
+              const n=num(raw(counter));
+              const elapsed=n!==null&&Number.isSafeInteger(n)?Math.abs(n):null;
+              const until=num(raw(anniversary));
+              const remaining=until!==null&&Number.isSafeInteger(until)&&until>=0&&until<=366?until:null;
+              const age=ready(anniversary)?num(attributes(anniversary).years_at_anniversary):null;
+              const years=age!==null&&Number.isSafeInteger(age)&&age>=1&&remaining!==null?age-(remaining===0?0:1):null;
+              const target=elapsed===null?null:(Math.floor(elapsed/1000)+1)*1000;
+              const toGo=target===null?null:target-elapsed;
+              const head=row(label(name),ico(icon,c));
+              const annual=remaining===null?'Anniversary date unavailable':remaining===0?'Today':dateLabel(today+remaining*DAY,true)+' · '+fmt(remaining)+'d';
+              return box(head+value(fmt(elapsed),c,25)+label(name==='Life'?'Days since birth':'Calendar days of service')+
+                (years!==null?'<div style="margin-top:5px">'+label(fmt(years)+' completed years')+'</div>':'')+
+                '<div style="margin-top:9px">'+label(nextLabel)+value(annual,'var(--primary-text-color)',14)+'</div>'+
+                (target!==null?'<div style="margin-top:9px">'+row(label(fmt(target)+'-day milestone'),value(fmt(toGo)+'d',c,13))+bar((1000-toGo)/10,c)+label(dateLabel(today+toGo*DAY,true))+'</div>':''));
+            }),150);
+          })();

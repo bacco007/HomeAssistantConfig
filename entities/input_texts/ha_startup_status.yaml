@@ -1,0 +1,6 @@
+---
+ha_startup_status:
+  name: "[HA] Startup Status"
+  icon: mdi:restart-alert
+  initial: Pending
+  max: 255

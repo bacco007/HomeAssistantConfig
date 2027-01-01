@@ -85,24 +85,6 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-def _async_delete_max_tracked_issue(hass: HomeAssistant, entry_id: str) -> None:
-    """Delete the max tracked lightnings issue if it exists."""
-    issue_id = f"max_tracked_lightnings_warning_{entry_id}"
-    ir.async_delete_issue(hass, DOMAIN, issue_id)
-
-
-def _async_delete_radius_max_issue(hass: HomeAssistant, entry_id: str) -> None:
-    """Delete the radius max issue if it exists."""
-    issue_id = f"radius_max_warning_{entry_id}"
-    ir.async_delete_issue(hass, DOMAIN, issue_id)
-
-
-def _async_delete_time_window_max_issue(hass: HomeAssistant, entry_id: str) -> None:
-    """Delete the time window max issue if it exists."""
-    issue_id = f"time_window_max_warning_{entry_id}"
-    ir.async_delete_issue(hass, DOMAIN, issue_id)
-
-
 async def async_setup_entry(  # noqa: PLR0912
     hass: HomeAssistant, config_entry: BlitzortungConfigEntry
 ) -> bool:
@@ -124,6 +106,7 @@ async def async_setup_entry(  # noqa: PLR0912
     max_tracked_lightnings = config_entry.options[CONF_MAX_TRACKED_LIGHTNINGS]
     time_window_seconds = config_entry.options[CONF_TIME_WINDOW] * 60
 
+    tracked_issue_id = f"max_tracked_lightnings_warning_{config_entry.entry_id}"
     if max_tracked_lightnings > MAX_TRACKED_LIGHTNINGS_WARNING:
         _LOGGER.warning(
             "Large number of tracked lightnings: %s, it may lead to "
@@ -134,7 +117,7 @@ async def async_setup_entry(  # noqa: PLR0912
         ir.async_create_issue(
             hass,
             DOMAIN,
-            f"max_tracked_lightnings_warning_{config_entry.entry_id}",
+            tracked_issue_id,
             is_fixable=True,
             severity=ir.IssueSeverity.WARNING,
             translation_key="max_tracked_lightnings_warning",
@@ -144,12 +127,13 @@ async def async_setup_entry(  # noqa: PLR0912
                 "name": config_entry.data[CONF_NAME],
             },
             data={"entry_id": config_entry.entry_id},
+            config_entry_id=config_entry.entry_id,
         )
     else:
-        _async_delete_max_tracked_issue(hass, config_entry.entry_id)
+        ir.async_delete_issue(hass, DOMAIN, tracked_issue_id)
 
+    radius_issue_id = f"radius_max_warning_{config_entry.entry_id}"
     if radius > max_radius:
-        radius_issue_id = f"radius_max_warning_{config_entry.entry_id}"
         ir.async_create_issue(
             hass,
             DOMAIN,
@@ -164,10 +148,11 @@ async def async_setup_entry(  # noqa: PLR0912
                 "donate_url": DONATE_URL,
             },
             data={"entry_id": config_entry.entry_id},
+            config_entry_id=config_entry.entry_id,
         )
         ir.async_ignore_issue(hass, DOMAIN, radius_issue_id, False)
     else:
-        _async_delete_radius_max_issue(hass, config_entry.entry_id)
+        ir.async_delete_issue(hass, DOMAIN, radius_issue_id)
 
     # The stored value can predate the current cap and stays until the user
     # confirms the repair issue; the subscriptions must stay bounded meanwhile.
@@ -177,11 +162,12 @@ async def async_setup_entry(  # noqa: PLR0912
         )
         radius = max_radius
 
+    time_window_issue_id = f"time_window_max_warning_{config_entry.entry_id}"
     if time_window_seconds // 60 > TIME_WINDOW_MAX:
         ir.async_create_issue(
             hass,
             DOMAIN,
-            f"time_window_max_warning_{config_entry.entry_id}",
+            time_window_issue_id,
             is_fixable=True,
             severity=ir.IssueSeverity.WARNING,
             translation_key="time_window_max_warning",
@@ -191,9 +177,10 @@ async def async_setup_entry(  # noqa: PLR0912
                 "name": config_entry.data[CONF_NAME],
             },
             data={"entry_id": config_entry.entry_id},
+            config_entry_id=config_entry.entry_id,
         )
     else:
-        _async_delete_time_window_max_issue(hass, config_entry.entry_id)
+        ir.async_delete_issue(hass, DOMAIN, time_window_issue_id)
 
     if location_entity is not None:
         coordinates = get_coordinates_from_entity(hass, location_entity)
@@ -243,8 +230,7 @@ async def async_setup_entry(  # noqa: PLR0912
 
     await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
 
-    if not config_entry.update_listeners:
-        config_entry.add_update_listener(async_update_options)
+    config_entry.async_on_unload(config_entry.add_update_listener(async_update_options))
 
     return True
 
@@ -261,14 +247,18 @@ async def async_unload_entry(
     hass: HomeAssistant, config_entry: BlitzortungConfigEntry
 ) -> bool:
     """Unload a config entry."""
-    await config_entry.runtime_data.disconnect()
+    coordinator = config_entry.runtime_data
+    # The connection stays open until the platforms are gone, so a strike
+    # arriving meanwhile must not reach entities that are being removed.
+    coordinator.unloading = True
+    if not await hass.config_entries.async_unload_platforms(config_entry, PLATFORMS):
+        coordinator.unloading = False
+        return False
+
+    await coordinator.disconnect()
     _LOGGER.debug("Disconnected")
 
-    _async_delete_max_tracked_issue(hass, config_entry.entry_id)
-    _async_delete_radius_max_issue(hass, config_entry.entry_id)
-    _async_delete_time_window_max_issue(hass, config_entry.entry_id)
-
-    return await hass.config_entries.async_unload_platforms(config_entry, PLATFORMS)
+    return True
 
 
 async def async_migrate_entry(
@@ -379,6 +369,7 @@ class BlitzortungCoordinator:
         self.callbacks = []
         self.lightning_callbacks = []
         self.on_tick_callbacks = []
+        self.location_callbacks: list[Callable[[], None]] = []
 
         self._disconnect_callbacks = []
         self.unloading = False
@@ -459,6 +450,8 @@ class BlitzortungCoordinator:
             )
             for sensor in self.sensors:
                 sensor.async_write_ha_state()
+            for cb in self.location_callbacks:
+                cb()
 
     def _apply_location_entity_state(self, state: Any) -> bool:
         """Apply coordinates from a state object. Returns True if changed."""
@@ -610,6 +603,7 @@ class BlitzortungCoordinator:
         self.callbacks.clear()
         self.lightning_callbacks.clear()
         self.on_tick_callbacks.clear()
+        self.location_callbacks.clear()
 
         if self._location_unsubscribe:
             self._location_unsubscribe()
@@ -643,6 +637,8 @@ class BlitzortungCoordinator:
 
     async def on_mqtt_message(self, message: Message, *args: Any) -> None:  # noqa: ARG002
         """Handle incoming MQTT messages."""
+        if self.unloading:
+            return
         for cb in self.callbacks:
             cb(message)
         if message.topic.startswith(f"{BINARY_TOPIC_PREFIX}/"):
@@ -680,6 +676,10 @@ class BlitzortungCoordinator:
         """Register a callback to be called on each lightning strike."""
         self.lightning_callbacks.append(lightning_cb)
 
+    def register_location_receiver(self, location_cb: Callable[[], None]) -> None:
+        """Register a callback to be called when the tracked location changes."""
+        self.location_callbacks.append(location_cb)
+
     def register_on_tick(self, on_tick_cb: Callable) -> None:
         """Register a callback to be called on each tick."""
         self.on_tick_callbacks.append(on_tick_cb)
@@ -699,5 +699,7 @@ class BlitzortungCoordinator:
 
     async def _tick(self, *args: Any) -> None:  # noqa: ARG002
         """Call registered callbacks on each tick."""
+        if self.unloading:
+            return
         for cb in self.on_tick_callbacks:
             cb()

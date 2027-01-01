@@ -1,5 +1,6 @@
 ---
-type: custom:tailwindcss-template-card
+type: custom:tailwind-template-card
+parse_jinja: true
 ignore_line_breaks: true
 card_mod:
   style: |
@@ -8,7 +9,7 @@ content: |-
   {% set h = 'sensor.personal_health_history' %}
   {% set metrics = state_attr(h,'metrics') or {} %}
   {% set p = {'Last 7 days':'7','Last 14 days':'14','Last 30 days':'30','Last 90 days':'90','Last 180 days':'180','Last 365 days':'365'}.get(states('input_select.health_period'),'30') %}
-
+  
   <div class="p-3"><div class="text-sm font-semibold mb-2">Recent blood pressure measurements</div>
   {% set rows=state_attr(h,'bp_recent') or [] %}
   {% if not rows %}<div class="text-xs opacity-70">Waiting for paired measurements.</div>{% endif %}

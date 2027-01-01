@@ -14,7 +14,7 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from functools import partial
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Any, Final, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple
 
 from unifi_official_api import UniFiAuthenticationError
 from unifi_official_api.network.models import is_predefined_nat_rule
@@ -39,18 +39,17 @@ __all__ = [
     "SECTION_OUTCOME_OK",
     "SECTION_OUTCOME_UNSUPPORTED",
     "InternetActivityFetchResult",
+    "SiteNetworkConfig",
     "aggregate_internet_activity_windows",
     "aggregate_modern_internet_activity_windows",
     "async_call_site_report",
     "async_fetch_site_firewall",
     "async_fetch_site_internet_activity",
     "async_fetch_site_modern_internet_activity",
+    "async_fetch_site_network_config",
     "async_fetch_site_routes",
     "async_fetch_site_rule_section",
     "async_fetch_site_vouchers",
-    "async_fetch_site_vpn_clients",
-    "async_fetch_site_vpns",
-    "async_fetch_site_wan_configs",
     "async_fetch_site_wifi_and_links",
     "async_gather_reads",
     "async_update_site_internet_activity",
@@ -495,127 +494,139 @@ async def async_fetch_site_routes(
     return routes_dict
 
 
-async def async_fetch_site_vpn_clients(
+# The only VPN client fields that are stored. The classic networkconf record
+# also holds the VPN's credentials (password, private keys and whole client
+# configuration files), and the library's model passes unknown keys through.
+_VPN_CLIENT_KEYS: Final[frozenset[str]] = frozenset(
+    {
+        "_id",
+        "id",
+        "name",
+        "purpose",
+        "vpn_type",
+        "enabled",
+        "ip_subnet",
+        "openvpn_id",
+        "wireguard_id",
+        "remote_host",
+    }
+)
+
+
+class SiteNetworkConfig(NamedTuple):
+    """Non-secret VPN and WAN views parsed from one ``rest/networkconf`` read."""
+
+    vpn_clients: dict[str, Any]
+    site_vpns: dict[str, Any]
+    wan_configs: dict[str, Any]
+
+
+async def async_fetch_site_network_config(
     network_client: UniFiNetworkClient,
     model_to_dict: Callable[[Any], dict[str, Any]],
-    site_id: str,
-    legacy_name: str | None,
-    *,
-    semaphore: asyncio.Semaphore | None = None,
-) -> dict[str, Any]:
-    """Fetch VPN clients via the classic networkconf endpoint for a site."""
-    if not legacy_name:
-        return {}
-    try:
-        _LOGGER.debug(
-            "Config coordinator: Fetching VPN clients for site %s (%s)",
-            site_id,
-            legacy_name,
-        )
-        async with semaphore or nullcontext():
-            vpn_client_models = await network_client.vpn_clients.list_vpn_clients(
-                legacy_name
-            )
-        vpn_clients_dict: dict[str, Any] = {}
-        for vpn_client_model in vpn_client_models:
-            vpn_client = model_to_dict(vpn_client_model)
-            vpn_client_id = vpn_client.get("id") or vpn_client.get("_id")
-            if vpn_client_id:
-                vpn_clients_dict[vpn_client_id] = vpn_client
-        _LOGGER.debug(
-            "Config coordinator: Successfully fetched %d VPN clients for site %s",
-            len(vpn_clients_dict),
-            site_id,
-        )
-    except UniFiAuthenticationError:
-        raise
-    except Exception as err:
-        _LOGGER.debug(
-            "Config coordinator: VPN clients unavailable for site %s: %s",
-            site_id,
-            err,
-        )
-        return {}
-    return vpn_clients_dict
-
-
-async def async_fetch_site_vpns(
-    network_client: UniFiNetworkClient,
     site_id: str,
     legacy_name: str | None,
     *,
     legacy_mapping_failed: bool,
     prior_site_vpns: dict[str, Any],
+    prior_wan_configs: dict[str, Any],
     semaphore: asyncio.Semaphore | None = None,
-) -> dict[str, Any]:
-    """Fetch site-to-site VPN tunnels for a site."""
-    if legacy_name:
-        try:
-            vpn_endpoint = network_client.vpn_clients
-            async with semaphore or nullcontext():
-                tunnels = await vpn_endpoint.list_site_to_site_vpns(legacy_name)
-        except UniFiAuthenticationError:
-            raise
-        except Exception as err:
-            _LOGGER.debug(
-                "Config coordinator: Site-to-site VPNs unavailable for site %s: %s",
-                site_id,
-                err,
-            )
-            return prior_site_vpns
-        return {tunnel["id"]: tunnel for tunnel in tunnels}
-    if legacy_mapping_failed:
-        return prior_site_vpns
-    return {}
-
-
-async def async_fetch_site_wan_configs(
-    network_client: UniFiNetworkClient,
-    model_to_dict: Callable[[Any], dict[str, Any]],
-    site_id: str,
-    legacy_name: str | None,
-    *,
-    prior: dict[str, Any],
-    legacy_mapping_failed: bool = False,
-    semaphore: asyncio.Semaphore | None = None,
-) -> dict[str, Any]:
+) -> SiteNetworkConfig:
     """
-    Fetch a site's allowlisted WAN load-balancing configs by config ID (#607).
+    Fetch VPN clients, site-to-site VPNs and WAN configs in one read.
 
-    The library strips every credential before validation, so only WAN
-    identity and balancing fields are published. A failed read, or a failed
-    classic site mapping, keeps the prior configs, so a transient error does
-    not flap the multi-WAN sensors. HTTP 403 means the API key may not read
-    this optional section: it is unsupported, not an authentication failure.
+    Only the fields in ``_VPN_CLIENT_KEYS`` are stored for VPN clients, so no
+    VPN credential reaches the coordinator data. The library strips WAN
+    credentials before validation. An authentication error (including HTTP 403)
+    propagates to trigger reauth, matching the prior VPN reads of this same
+    endpoint. Any other error keeps the prior site-to-site VPNs and WAN configs
+    and returns empty VPN clients. An invalid WAN record (``bundle.wan_configs
+    is None``) keeps only the prior WAN configs while publishing the VPN views,
+    and an unusable VPN client record empties only the VPN clients.
     """
     if not legacy_name:
-        return prior if legacy_mapping_failed else {}
+        if legacy_mapping_failed:
+            return SiteNetworkConfig(
+                vpn_clients={},
+                site_vpns=prior_site_vpns,
+                wan_configs=prior_wan_configs,
+            )
+        return SiteNetworkConfig(vpn_clients={}, site_vpns={}, wan_configs={})
     try:
-        async with semaphore or nullcontext():
-            configs = await network_client.networks.get_legacy_wan_configs(legacy_name)
-    except UniFiAuthenticationError as err:
-        if err.status_code != HTTPStatus.FORBIDDEN:
-            raise
         _LOGGER.debug(
-            "Config coordinator: WAN load-balancing configs forbidden for site %s",
+            "Config coordinator: Fetching network config bundle for site %s (%s)",
             site_id,
+            legacy_name,
         )
-        return {}
+        async with semaphore or nullcontext():
+            bundle = await network_client.networks.get_legacy_network_config_bundle(
+                legacy_name
+            )
+    except UniFiAuthenticationError:
+        raise
     except Exception as err:
         _LOGGER.debug(
-            "Config coordinator: WAN load-balancing configs unavailable "
-            "for site %s: %s",
+            "Config coordinator: Network config bundle unavailable for site %s: %s",
             site_id,
             type(err).__name__,
         )
-        return prior
-    records: dict[str, Any] = {}
-    for config in configs:
-        record = model_to_dict(config)
-        config_id = record.get("id")
-        if isinstance(config_id, str) and config_id:
-            records[config_id] = record
-    return records
+        return SiteNetworkConfig(
+            vpn_clients={},
+            site_vpns=prior_site_vpns,
+            wan_configs=prior_wan_configs,
+        )
+
+    vpn_clients: dict[str, Any] = {}
+    try:
+        for vpn_client_model in bundle.vpn_clients:
+            vpn_client = {
+                key: value
+                for key, value in model_to_dict(vpn_client_model).items()
+                if key in _VPN_CLIENT_KEYS
+            }
+            vpn_client_id = vpn_client.get("id") or vpn_client.get("_id")
+            if vpn_client_id:
+                vpn_clients[vpn_client_id] = vpn_client
+    except Exception as err:
+        # All or nothing: a partial set would remove the switch of the client
+        # that could not be read.
+        _LOGGER.debug(
+            "Config coordinator: VPN clients invalid for site %s: %s",
+            site_id,
+            type(err).__name__,
+        )
+        vpn_clients = {}
+
+    site_vpns = {tunnel["id"]: tunnel for tunnel in bundle.site_to_site_vpns}
+
+    if bundle.wan_configs is None:
+        _LOGGER.debug(
+            "Config coordinator: WAN load-balancing configs invalid for site %s: %s",
+            site_id,
+            type(bundle.wan_error).__name__,
+        )
+        wan_configs = prior_wan_configs
+    else:
+        wan_configs = {}
+        for config in bundle.wan_configs:
+            record = model_to_dict(config)
+            config_id = record.get("id")
+            if isinstance(config_id, str) and config_id:
+                wan_configs[config_id] = record
+
+    _LOGGER.debug(
+        "Config coordinator: Successfully fetched %d VPN clients, "
+        "%d site-to-site VPNs, %d WAN configs for site %s",
+        len(vpn_clients),
+        len(site_vpns),
+        len(wan_configs),
+        site_id,
+    )
+    return SiteNetworkConfig(
+        vpn_clients=vpn_clients,
+        site_vpns=site_vpns,
+        wan_configs=wan_configs,
+    )
 
 
 # --- Internet activity reports -----------------------------------------------

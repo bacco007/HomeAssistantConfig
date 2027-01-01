@@ -10,188 +10,105 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
-
-  - type: custom:tailwindcss-template-card
+  - type: custom:tailwind-template-card
     ignore_line_breaks: true
     content: |
-      {% from 'proxmox.jinja' import
-        get_proxmox_devices,
-        get_proxmox_state,
-        get_proxmox_number %}
-
-      {% set discover = get_proxmox_devices | as_function %}
-      {% set state = get_proxmox_state | as_function %}
-      {% set number = get_proxmox_number | as_function %}
-
-      {% set disk_warning = 85 %}
-      {% set disk_critical = 95 %}
-      {% set memory_warning = 90 %}
-      {% set temperature_warning = 60 %}
-      {% set temperature_critical = 70 %}
-      {% set swap_warning = 50 %}
-      {% set io_warning = 10 %}
-
-      {% set ns = namespace(issues=[]) %}
-
-      {% for device in discover() %}
-        {% set category = device.category %}
-        {% set status = state(device,'binary_sensor','status') %}
-        {% set name = device.label
-          | replace('Node ','')
-          | replace('QEMU ','')
-          | replace('LXC ','') %}
-
-        {% if category == 'node' and status != 'on' %}
-          {% set ns.issues = ns.issues + [{
-            'name':name,
-            'message':'Node offline' if status == 'off' else 'Node status unknown',
-            'value':'Offline' if status == 'off' else 'Unknown',
-            'icon':'mdi:server-off',
-            'severity':3 if status == 'off' else 2
-          }] %}
+      {% from 'proxmox_dashboard.jinja' import panel_devices,panel_state,panel_number,panel_entity,panel_guest_status,panel_tile,panel_row %}
+      {% set discover=panel_devices|as_function %}
+      {% set read=panel_state|as_function %}
+      {% set number=panel_number|as_function %}
+      {% set find=panel_entity|as_function %}
+      {% set guest_status=panel_guest_status|as_function %}
+      {% set devices=discover() %}
+      {% set ns=namespace(issues=[],unknown=[]) %}
+      {% for d in devices %}
+        {% set cat=d.category %}
+        {% set name=d.label|replace('Node ','')|replace('QEMU ','')|replace('LXC ','') %}
+        {% set status=read(d,'binary_sensor','status') if cat=='node' else guest_status(d) if cat in ['qemu','lxc'] else 'unknown' %}
+        {% if cat=='node' %}
+          {% if status=='off' %}
+            {% set ns.issues=ns.issues+[{'name':name,'message':'Node offline','value':'Offline','severity':3}] %}
+          {% elif status!='on' %}
+            {% set ns.unknown=ns.unknown+[name ~ ': node status unknown'] %}
+          {% endif %}
+        {% elif cat in ['qemu','lxc'] and status not in ['running','stopped'] %}
+          {% set ns.unknown=ns.unknown+[name ~ ': guest status ' ~ status] %}
         {% endif %}
-
-        {% if category in ['node','qemu','lxc'] and status == 'on' %}
-          {% for suffix,label,warning,critical,icon in [
-            ('disk_used_percentage','Disk utilisation',
-              disk_warning,disk_critical,'mdi:harddisk'),
-            ('memory_used_percentage','High reported memory utilisation',
-              memory_warning,101,'mdi:memory'),
-            ('swap_used_percentage','Swap utilisation',
-              swap_warning,90,'mdi:swap-horizontal'),
-            ('io_delay','I/O delay',
-              io_warning,25,'mdi:speedometer')
-          ] %}
-            {% set value = number(device,suffix) %}
-            {% if value is not none and value >= warning %}
-              {% set ns.issues = ns.issues + [{
-                'name':name,
-                'message':label,
-                'value':('%.1f'|format(value)) ~ '%',
-                'icon':icon,
-                'severity':3 if value >= critical else 2
-              }] %}
+        {% if (cat=='node' and status=='on') or (cat in ['qemu','lxc'] and status=='running') %}
+          {% for suffix,label,warning,critical in [('disk_used_percentage','Disk utilisation',85,95),('memory_used_percentage','Reported memory utilisation',90,101),('swap_used_percentage','Swap utilisation',50,90),('io_delay','I/O delay',10,25)] %}
+            {% set val=number(d,suffix) %}
+            {% if val is not none and warning<=val<=100 %}
+              {% set ns.issues=ns.issues+[{'name':name,'message':label,'value':('%.1f%%'|format(val)),'severity':3 if val>=critical else 2}] %}
+            {% elif val is none and find(d,'sensor',suffix) and not (suffix=='swap_used_percentage' and number(d,'swap_total')==0) %}
+              {% set ns.unknown=ns.unknown+[name ~ ': ' ~ label ~ ' unavailable'] %}
             {% endif %}
           {% endfor %}
         {% endif %}
-
-        {% if category == 'node' %}
-          {% set failed = number(device,'failed_tasks') %}
-          {% set updates = number(device,'total_updates') %}
-
-          {% if failed is not none and failed > 0 %}
-            {% set ns.issues = ns.issues + [{
-              'name':name,'message':'Failed tasks',
-              'value':failed|int,
-              'icon':'mdi:clipboard-alert-outline','severity':2
-            }] %}
-          {% endif %}
-
-          {% if updates is not none and updates > 0 %}
-            {% set ns.issues = ns.issues + [{
-              'name':name,'message':'Pending package updates',
-              'value':updates|int,
-              'icon':'mdi:package-up','severity':1
-            }] %}
+        {% if cat=='node' and status=='on' %}
+          {% for suffix,label,sev in [('failed_tasks','Failed tasks',2),('total_updates','Pending package updates',1)] %}
+            {% set n=number(d,suffix) %}
+            {% if n is not none and n>0 %}
+              {% set ns.issues=ns.issues+[{'name':name,'message':label,'value':n|int,'severity':sev}] %}
+            {% elif n is none %}
+              {% set ns.unknown=ns.unknown+[name ~ ': ' ~ label ~ ' unavailable'] %}
+            {% endif %}
+          {% endfor %}
+        {% endif %}
+        {% if cat in ['disk','qemu','lxc'] and find(d,'binary_sensor','health') %}
+          {% set health=read(d,'binary_sensor','health') %}
+          {% if health=='on' %}
+            {% set ns.issues=ns.issues+[{'name':name,'message':'Health problem reported','value':'Problem','severity':3}] %}
+          {% elif health!='off' and (cat=='disk' or status=='running') %}
+            {% set ns.unknown=ns.unknown+[name ~ ': health unknown'] %}
           {% endif %}
         {% endif %}
-
-        {% if category in ['disk','qemu','lxc'] %}
-          {% if state(device,'binary_sensor','health') == 'on' %}
-            {% set ns.issues = ns.issues + [{
-              'name':name,'message':'Health problem reported',
-              'value':'Problem','icon':'mdi:alert-circle','severity':3
-            }] %}
+        {% if cat=='disk' %}
+          {% set t=number(d,'temperature') %}
+          {% if t is not none and t>=60 %}
+            {% set ns.issues=ns.issues+[{'name':name,'message':'Disk temperature','value':('%.0f°C'|format(t)),'severity':3 if t>=70 else 2}] %}
+          {% elif t is none and find(d,'sensor','temperature') %}
+            {% set ns.unknown=ns.unknown+[name ~ ': temperature unavailable'] %}
           {% endif %}
         {% endif %}
-
-        {% if category == 'disk' %}
-          {% set temperature = number(device,'temperature') %}
-          {% if temperature is not none and temperature >= temperature_warning %}
-            {% set ns.issues = ns.issues + [{
-              'name':name.split(': ',1)[-1],
-              'message':'Disk temperature',
-              'value':('%.0f'|format(temperature)) ~ '°C',
-              'icon':'mdi:thermometer-alert',
-              'severity':3 if temperature >= temperature_critical else 2
-            }] %}
+        {% if cat=='storage' %}
+          {% set active=read(d,'binary_sensor','storage_active') %}
+          {% set enabled=read(d,'binary_sensor','storage_enabled') %}
+          {% set used=number(d,'disk_used_percentage') %}
+          {% if enabled=='on' and active=='off' %}
+            {% set ns.issues=ns.issues+[{'name':name,'message':'Storage inactive','value':'Inactive','severity':3}] %}
+          {% elif enabled not in ['on','off'] or enabled=='on' and active!='on' %}
+            {% set ns.unknown=ns.unknown+[name ~ ': storage state unknown'] %}
+          {% elif active=='on' and used is not none and 85<=used<=100 %}
+            {% set ns.issues=ns.issues+[{'name':name,'message':'Storage utilisation','value':('%.1f%%'|format(used)),'severity':3 if used>=95 else 2}] %}
+          {% elif active=='on' and used is none %}
+            {% set ns.unknown=ns.unknown+[name ~ ': utilisation unavailable'] %}
           {% endif %}
         {% endif %}
-
-        {% if category == 'storage' %}
-          {% set active = state(device,'binary_sensor','storage_active') %}
-          {% set enabled = state(device,'binary_sensor','storage_enabled') %}
-          {% set used = number(device,'disk_used_percentage') %}
-
-          {% if enabled == 'on' and active != 'on' %}
-            {% set ns.issues = ns.issues + [{
-              'name':name,'message':'Storage unavailable',
-              'value':active,'icon':'mdi:database-alert','severity':3
-            }] %}
-          {% elif used is not none and used >= disk_warning %}
-            {% set ns.issues = ns.issues + [{
-              'name':name,'message':'Storage utilisation',
-              'value':('%.1f'|format(used)) ~ '%',
-              'icon':'mdi:database-alert',
-              'severity':3 if used >= disk_critical else 2
-            }] %}
-          {% endif %}
-        {% endif %}
-
-        {% if category == 'zfs' %}
-          {% set health = state(device,'sensor','health') %}
-          {% if health != 'ONLINE' %}
-            {% set ns.issues = ns.issues + [{
-              'name':name,'message':'ZFS pool health',
-              'value':health,'icon':'mdi:database-alert',
-              'severity':2 if health in ['unknown','unavailable'] else 3
-            }] %}
+        {% if cat=='zfs' %}
+          {% set health=read(d,'sensor','health')|upper %}
+          {% if health in ['UNKNOWN','UNAVAILABLE','NONE',''] %}
+            {% set ns.unknown=ns.unknown+[name ~ ': ZFS health unknown'] %}
+          {% elif health!='ONLINE' %}
+            {% set ns.issues=ns.issues+[{'name':name,'message':'ZFS pool health','value':health,'severity':3}] %}
           {% endif %}
         {% endif %}
       {% endfor %}
-
-      <div style="padding:12px;">
-
-        {% if ns.issues|count == 0 %}
-          <div style="display:flex;align-items:center;gap:12px;padding:8px;">
-            <ha-icon icon="mdi:shield-check"
-              style="color:#66bb6a;--mdc-icon-size:30px;">
-            </ha-icon>
-            <div>
-              <div style="font-weight:600;">No exceptions detected</div>
-              <div style="font-size:11px;opacity:.65;">
-                Based on available monitoring data
-              </div>
-            </div>
-          </div>
-        {% else %}
-
-          {% for issue in ns.issues|sort(attribute='severity',reverse=true) %}
-            {% set colour = '#ef5350' if issue.severity == 3
-              else '#fb923c' if issue.severity == 2
-              else 'var(--primary-color)' %}
-
-            <div style="display:flex;align-items:center;gap:10px;
-                        padding:10px 2px;
-                        {{ 'border-top:1px solid rgba(128,128,128,.12);'
-                           if not loop.first else '' }}">
-              <ha-icon icon="{{ issue.icon }}"
-                style="color:{{ colour }};--mdc-icon-size:23px;">
-              </ha-icon>
-
-              <div style="flex:1;min-width:0;">
-                <div style="font-size:13px;font-weight:500;">
-                  {{ issue.name }}
-                </div>
-                <div style="font-size:11px;opacity:.65;">
-                  {{ issue.message }}
-                </div>
-              </div>
-
-              <div style="font-size:13px;font-weight:600;color:{{ colour }};">
-                {{ issue.value }}
-              </div>
-            </div>
-          {% endfor %}
+      {% set monitored=devices|selectattr('category','in',['node','disk','qemu','lxc','storage','zfs'])|list %}
+      <div style="padding:8px;font-variant-numeric:tabular-nums">
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px">
+          {{ panel_tile('Reported exceptions',ns.issues|count if monitored else none,'#f87171' if ns.issues else '#fbbf24' if ns.unknown or not monitored else '#4ade80') }}
+          {{ panel_tile('Unknown checks',ns.unknown|count if monitored else none,'#fbbf24' if ns.unknown else 'var(--secondary-text-color)') }}
+        </div>
+        {% if not monitored %}<div style="font-size:12px;color:#fbbf24">No monitoring devices discovered.</div>
+        {% elif not ns.issues and not ns.unknown %}<div style="font-size:12px;color:#4ade80">No exceptions reported by available checks.</div>
+        {% elif not ns.issues %}<div style="font-size:12px;color:#fbbf24">No confirmed exceptions; monitoring coverage is incomplete.</div>{% endif %}
+        {% for issue in ns.issues|sort(attribute='severity',reverse=true) %}
+          {{ panel_row(issue.name ~ ' · ' ~ issue.message,issue.value,'#f87171' if issue.severity==3 else '#fbbf24' if issue.severity==2 else '#60a5fa') }}
+        {% endfor %}
+        {% if ns.unknown %}
+          <details><summary style="font-size:12px;color:#fbbf24;padding:8px 0;cursor:pointer">Unknown checks ({{ ns.unknown|count }})</summary>
+            {% for item in ns.unknown %}<div style="padding:4px 0;font-size:11px;opacity:.8;overflow-wrap:anywhere">{{ item|e }}</div>{% endfor %}
+          </details>
         {% endif %}
       </div>
+    parse_jinja: true

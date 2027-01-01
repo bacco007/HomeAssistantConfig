@@ -1,0 +1,9 @@
+---
+# No initial value: preserve the start of the current absence across restarts.
+# "idle" means no confirmed continuous absence is being tracked.
+# "completed:<ISO timestamp>" means this absence has already been handled.
+holiday_mode_away_since:
+  name: "[Presence] Household Away Since"
+  icon: mdi:calendar-clock
+  min: 0
+  max: 64

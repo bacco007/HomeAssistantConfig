@@ -5,19 +5,22 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.components.select import SelectEntity
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_ICON, CONF_STATE
+from homeassistant.const import CONF_STATE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import CONF_CONFIG, CONF_OPTIONS, CONF_SELECT, SELECT_ICON
-from .entity import NodeRedInputEntity, async_setup_discovery
+from .const import CONF_OPTIONS, CONF_SELECT
+from .data import NodeRedConfigEntry
+from .entity import NodeRedInputEntity, Setting, async_setup_discovery, convert_options
+from .errors import InvalidSettingError
+
+# Nothing polls, and actions only queue a message to Node-RED
+PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: NodeRedConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the text platform."""
@@ -25,7 +28,7 @@ async def async_setup_entry(
     async_setup_discovery(hass, config_entry, NodeRedSelect, async_add_entities)
 
 
-class NodeRedSelect(NodeRedInputEntity, SelectEntity, RestoreEntity):
+class NodeRedSelect(NodeRedInputEntity, SelectEntity):
     """Node-RED text class."""
 
     component = CONF_SELECT
@@ -34,10 +37,32 @@ class NodeRedSelect(NodeRedInputEntity, SelectEntity, RestoreEntity):
         *NodeRedInputEntity.update_attrs,
         "_attr_current_option",
     )
+    settings = (
+        *NodeRedInputEntity.settings,
+        Setting(
+            CONF_OPTIONS,
+            "_attr_options",
+            convert=convert_options,
+            null_is_ignored=True,
+        ),
+    )
+
+    def _check_settings(self, values: dict[str, Any]) -> None:
+        """Require options, as Home Assistant can't add a select without them."""
+        if not values["_attr_options"]:
+            raise InvalidSettingError("no_options")
+
+    def _fit_value(self) -> bool:
+        """Take the first option if the current one was removed."""
+        if (value := self._attr_current_option) is None or value in self._attr_options:
+            return False
+        self._attr_current_option = self.default_value()
+        return True
 
     async def async_get_restored_value(self) -> str | None:
         """Return the option saved before Home Assistant restarted, if any."""
-        if (value := await self.async_get_saved_value()) is not None:
+        value: str | None = await self.async_get_saved_value()
+        if value is not None:
             return value
         # Saved before the value was saved with its version
         if last_state := await self.async_get_last_state():
@@ -63,19 +88,3 @@ class NodeRedSelect(NodeRedInputEntity, SelectEntity, RestoreEntity):
     def value_from_node_red(self, state: Any) -> str:
         """Use the state if it's one of the options."""
         return self.accept_value(state)
-
-    def validate_state(self) -> None:
-        """Raise vol.Invalid if there are no options, which HA can't add."""
-        if not getattr(self, "_attr_options", None):
-            raise vol.Invalid(
-                "A select needs at least one option", path=[CONF_CONFIG, CONF_OPTIONS]
-            )
-        super().validate_state()
-
-    def update_discovery_config(self, msg: dict[str, Any]) -> None:
-        """Update the entity config."""
-        super().update_discovery_config(msg)
-
-        self._attr_icon = msg[CONF_CONFIG].get(CONF_ICON, SELECT_ICON)
-        if msg[CONF_CONFIG].get(CONF_OPTIONS) is not None:
-            self._attr_options = msg[CONF_CONFIG].get(CONF_OPTIONS)

@@ -42,8 +42,11 @@ _TYPE_VALUE_MAP: dict = {
     "Grünschnitt Straßensammlung": wt.GARDEN_WASTE,
     "Sonderabfall, Stadtteile": wt.HAZARDOUS,
     "Sonderabfall, Wertstoffhof": wt.HAZARDOUS,
-    # Public holidays, closing days and a flea market are not collections.
+    # Public holidays, closing days, a flea market, a litter-picking campaign
+    # and a registration deadline are not collections.
+    "Anmeldefrist Grünschnittsammlung": None,
     "Feiertag": None,
+    "Saubere Landschaft": None,
     "Trödelmarkt": None,
     "Wertstoffhof geschlossen": None,
 }
@@ -159,7 +162,9 @@ class Source(BaseSource):
     }
 
     retrieve = CTraceCalendarRetriever()
-    parse = parsers.IcsParser(regex=r"Abfuhr: (.*)")
+    parse = parsers.EachResponse(
+        parsers.IcsParser(regex=r"Abfuhr: (.*)"), skip_failures_from=1
+    )
     transform = ICSTransformer(
         type_value_map=_TYPE_VALUE_MAP,
         clean=german_bin_label_cleaner(_TYPE_VALUE_MAP),

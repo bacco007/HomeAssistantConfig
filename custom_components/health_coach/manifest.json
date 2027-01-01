@@ -1,0 +1,13 @@
+{
+  "domain": "health_coach",
+  "name": "Health Coach",
+  "after_dependencies": ["ai_task", "frontend", "http", "panel_custom", "recorder"],
+  "codeowners": ["@cbource"],
+  "config_flow": true,
+  "documentation": "https://github.com/cbource/ha-health-coach",
+  "integration_type": "service",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/cbource/ha-health-coach/issues",
+  "requirements": [],
+  "version": "0.7.0"
+}

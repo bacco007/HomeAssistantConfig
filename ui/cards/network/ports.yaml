@@ -3,15 +3,282 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: Network ports & PoE
+    name: Switch ports & PoE
     icon: mdi:ethernet-switch
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
       }
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.hateful_8_192_168_1_129_port_1_rx_bytes
+      - sensor.hateful_8_192_168_1_129_port_1_tx_bytes
+      - sensor.hateful_8_192_168_1_129_port_3_rx_bytes
+      - sensor.hateful_8_192_168_1_129_port_3_tx_bytes
+      - sensor.hateful_8_192_168_1_129_port_5_rx_bytes
+      - sensor.hateful_8_192_168_1_129_port_5_tx_bytes
+      - sensor.hateful_8_192_168_1_129_total_poe_power
+      - sensor.hateful_8_port_5_poe_power
+      - sensor.hateful_8_port_6_poe_power
+      - sensor.hateful_8_port_7_poe_power
+      - sensor.hateful_8_port_8_poe_power
+      - sensor.switchy_switch_192_168_1_21_port_11_rx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_11_tx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_15_rx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_15_tx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_16_rx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_16_tx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_1_rx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_1_tx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_2_rx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_2_tx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_3_rx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_3_tx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_5_rx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_5_tx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_6_rx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_6_tx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_7_rx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_7_tx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_8_rx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_8_tx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_9_rx_bytes
+      - sensor.switchy_switch_192_168_1_21_port_9_tx_bytes
+      - sensor.switchy_switch_192_168_1_21_total_poe_power
+      - sensor.switchy_switch_port_1_poe_power
+      - sensor.switchy_switch_port_2_poe_power
+      - sensor.switchy_switch_port_3_poe_power
+      - sensor.switchy_switch_port_4_poe_power
+      - sensor.switchy_switch_port_5_poe_power
+      - sensor.switchy_switch_port_6_poe_power
+      - sensor.switchy_switch_port_7_poe_power
+      - sensor.switchy_switch_port_8_poe_power
+      - sensor.the_dream_police_100_105_201_134_port_1_rx_bytes
+      - sensor.the_dream_police_100_105_201_134_port_1_tx_bytes
+      - sensor.the_dream_police_100_105_201_134_port_2_rx_bytes
+      - sensor.the_dream_police_100_105_201_134_port_2_tx_bytes
+      - sensor.the_dream_police_100_105_201_134_port_4_rx_bytes
+      - sensor.the_dream_police_100_105_201_134_port_4_tx_bytes
+      - sensor.the_dream_police_100_105_201_134_port_5_rx_bytes
+      - sensor.the_dream_police_100_105_201_134_port_5_tx_bytes
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-ports-0]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const ports=[[1, "sensor.switchy_switch_192_168_1_21_port_1_rx_bytes", "sensor.switchy_switch_192_168_1_21_port_1_tx_bytes", "sensor.switchy_switch_port_1_poe_power"], [2, "sensor.switchy_switch_192_168_1_21_port_2_rx_bytes", "sensor.switchy_switch_192_168_1_21_port_2_tx_bytes", "sensor.switchy_switch_port_2_poe_power"], [3, "sensor.switchy_switch_192_168_1_21_port_3_rx_bytes", "sensor.switchy_switch_192_168_1_21_port_3_tx_bytes", "sensor.switchy_switch_port_3_poe_power"], [4, null, null, "sensor.switchy_switch_port_4_poe_power"], [5, "sensor.switchy_switch_192_168_1_21_port_5_rx_bytes", "sensor.switchy_switch_192_168_1_21_port_5_tx_bytes", "sensor.switchy_switch_port_5_poe_power"], [6, "sensor.switchy_switch_192_168_1_21_port_6_rx_bytes", "sensor.switchy_switch_192_168_1_21_port_6_tx_bytes", "sensor.switchy_switch_port_6_poe_power"], [7, "sensor.switchy_switch_192_168_1_21_port_7_rx_bytes", "sensor.switchy_switch_192_168_1_21_port_7_tx_bytes", "sensor.switchy_switch_port_7_poe_power"], [8, "sensor.switchy_switch_192_168_1_21_port_8_rx_bytes", "sensor.switchy_switch_192_168_1_21_port_8_tx_bytes", "sensor.switchy_switch_port_8_poe_power"], [9, "sensor.switchy_switch_192_168_1_21_port_9_rx_bytes", "sensor.switchy_switch_192_168_1_21_port_9_tx_bytes", null], [11, "sensor.switchy_switch_192_168_1_21_port_11_rx_bytes", "sensor.switchy_switch_192_168_1_21_port_11_tx_bytes", null], [15, "sensor.switchy_switch_192_168_1_21_port_15_rx_bytes", "sensor.switchy_switch_192_168_1_21_port_15_tx_bytes", null], [16, "sensor.switchy_switch_192_168_1_21_port_16_rx_bytes", "sensor.switchy_switch_192_168_1_21_port_16_tx_bytes", null]];return table(['Port','RX total','TX total','PoE'],ports.map(([p,rx,tx,poe])=>[p,rx?reading(rx,1):'—',tx?reading(tx,1):'—',poe?reading(poe,2):'—']));
+      - selector: '[data-ports-1]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const ports=[[1, "sensor.hateful_8_192_168_1_129_port_1_rx_bytes", "sensor.hateful_8_192_168_1_129_port_1_tx_bytes", null], [3, "sensor.hateful_8_192_168_1_129_port_3_rx_bytes", "sensor.hateful_8_192_168_1_129_port_3_tx_bytes", null], [5, "sensor.hateful_8_192_168_1_129_port_5_rx_bytes", "sensor.hateful_8_192_168_1_129_port_5_tx_bytes", "sensor.hateful_8_port_5_poe_power"], [6, null, null, "sensor.hateful_8_port_6_poe_power"], [7, null, null, "sensor.hateful_8_port_7_poe_power"], [8, null, null, "sensor.hateful_8_port_8_poe_power"]];return table(['Port','RX total','TX total','PoE'],ports.map(([p,rx,tx,poe])=>[p,rx?reading(rx,1):'—',tx?reading(tx,1):'—',poe?reading(poe,2):'—']));
+      - selector: '[data-ports-2]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const ports=[[1, "sensor.the_dream_police_100_105_201_134_port_1_rx_bytes", "sensor.the_dream_police_100_105_201_134_port_1_tx_bytes", null], [2, "sensor.the_dream_police_100_105_201_134_port_2_rx_bytes", "sensor.the_dream_police_100_105_201_134_port_2_tx_bytes", null], [4, "sensor.the_dream_police_100_105_201_134_port_4_rx_bytes", "sensor.the_dream_police_100_105_201_134_port_4_tx_bytes", null], [5, "sensor.the_dream_police_100_105_201_134_port_5_rx_bytes", "sensor.the_dream_police_100_105_201_134_port_5_tx_bytes", null]];return table(['Port','RX total','TX total','PoE'],ports.map(([p,rx,tx,poe])=>[p,rx?reading(rx,1):'—',tx?reading(tx,1):'—',poe?reading(poe,2):'—']));
+      - selector: '[data-reading]'
+        type: text
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const d=this.dataset, id=d.reading;
+          if(d.kind==='time')return localTime(raw(id));
+          if(d.kind==='mbit'){
+            const n=nn(raw(id)); if(n===null)return '—';
+            const u=attributesFor(id).unit_of_measurement;
+            const f={'bit/s':1e-6,'kbit/s':1e-3,'Mbit/s':1,'Gbit/s':1e3}[u];
+            return f===undefined?'—':fmt(n*f,Number(d.decimals||2))+' Mbit/s';
+          }
+          if(d.kind==='toggle'){return raw(id)==='on'?'On':raw(id)==='off'?'Off':'—';}
+          if(d.kind==='update'){return raw(id)==='on'?'Available':raw(id)==='off'?'Current':'—';}
+          if(d.kind==='influx'){
+            const n=nn(raw(id)); if(n===null)return '—';
+            return attributesFor(id).unit_of_measurement==='MiB'?fmt(n/1024,2)+' GiB':reading(id,1);
+          }
+          return reading(id,Number(d.decimals||0),d.kind);
     card_mod:
       style: |
         ha-card {
@@ -19,62 +286,20 @@ cards:
           box-shadow: none !important;
           min-width: 0;
         }
-    content: |-
-      {% from 'unifi.jinja' import get_unifi_devices,get_unifi_entity,get_unifi_ports,unifi_number,value %}
-      {% set discover = get_unifi_devices | as_function %}
-      {% set find = get_unifi_entity | as_function %}
-      {% set ports = get_unifi_ports | as_function %}
-      {% set num = unifi_number | as_function %}
-      {% set ns = namespace(groups=[],best=none) %}
-      {% for d in discover() if d.kind != 'wifi' %}
-        {% set rows = ports(d) %}
-        {% set poe = find(d,'sensor','Total PoE Power') %}
-        {% if rows or poe %}
-          {% set ns.groups=ns.groups+[dict(device=d,rows=rows,poe=poe)] %}
-          {% for r in rows %}
-            {% set rx=num(r.rx_rate) %}{% set tx=num(r.tx_rate) %}
-            {% if rx is not none and tx is not none and rx >= 0 and tx >= 0 %}
-              {% set rate=rx+tx %}
-              {% if ns.best is none or rate > ns.best.rate %}
-                {% set ns.best=dict(name=d.label,port=r.port,rate=rate) %}
-              {% endif %}
-            {% endif %}
-          {% endfor %}
-        {% endif %}
-      {% endfor %}
-      <div class="p-2 flex flex-col gap-2">
-        {% if not ns.groups %}
-          <div class="text-xs opacity-75">No port or PoE sensors reported.</div>
-        {% else %}
-          {% if ns.best is not none and ns.best.rate > 0 %}
-            <div class="rounded-lg p-2" style="background:rgba(96,165,250,.08)">
-              <div class="text-xs opacity-75">Highest reported port traffic · RX + TX</div>
-              <div class="flex items-center justify-between gap-2 mt-1"><span class="text-sm font-medium">{{ ns.best.name|e }} · Port {{ ns.best.port }}</span><span class="text-sm font-semibold" style="color:#60a5fa">{{ '%.2f'|format(ns.best.rate) }} Mbit/s</span></div>
-            </div>
-          {% endif %}
-          {% for group in ns.groups %}
-            <details class="rounded-lg p-2" style="background:rgba(128,128,128,.065);border:1px solid rgba(128,128,128,.10)">
-              <summary class="cursor-pointer text-sm font-semibold">
-                {{ group.device.label|e }} <span class="text-xs font-normal opacity-70">· {{ group.rows|count }} reported ports{% if group.poe %} · {{ value(group.poe,2) }} PoE{% endif %}</span>
-              </summary>
-              {% if group.rows %}
-                <div class="grid grid-cols-4 gap-1 mt-3 text-xs opacity-65 pb-1" style="grid-template-columns:minmax(28px,.65fr) minmax(0,1.4fr) minmax(0,1.4fr) minmax(0,.85fr)">
-                  <span>Port</span><span class="text-right">RX</span><span class="text-right">TX</span><span class="text-right">PoE</span>
-                </div>
-                {% for r in group.rows %}
-                  <div class="grid grid-cols-4 gap-1 py-2 items-center text-xs" style="grid-template-columns:minmax(28px,.65fr) minmax(0,1.4fr) minmax(0,1.4fr) minmax(0,.85fr);border-top:1px solid rgba(128,128,128,.12);font-variant-numeric:tabular-nums">
-                    <span class="font-semibold">{{ r.port }}</span>
-                    <div class="text-right min-w-0"><div class="font-semibold" style="color:#60a5fa">{{ value(r.rx_rate,2,'') }}</div><div class="opacity-65">{{ value(r.rx_total,1) }}</div></div>
-                    <div class="text-right min-w-0"><div class="font-semibold" style="color:#4ade80">{{ value(r.tx_rate,2,'') }}</div><div class="opacity-65">{{ value(r.tx_total,1) }}</div></div>
-                    <span class="text-right min-w-0">{{ value(r.poe,2) }}</span>
-                  </div>
-                {% endfor %}
-                <div class="text-xs opacity-65 mt-1">Top: Mbit/s · Bottom: cumulative GB</div>
-              {% else %}
-                <div class="text-xs opacity-65 mt-2">No per-port statistics reported.</div>
-              {% endif %}
-            </details>
-          {% endfor %}
-          <div class="text-xs opacity-65">Only reported ports are shown. Port counters are not summed across devices.</div>
-        {% endif %}
+    content: |
+      <div style="padding:8px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums">
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0">
+      <button type="button" data-entity="sensor.switchy_switch_192_168_1_21_total_poe_power" aria-label="Switchy PoE details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)"><ha-icon icon="mdi:flash" style="--mdc-icon-size:15px;color:#fbbf24;flex-shrink:0"></ha-icon>Switchy PoE</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.switchy_switch_192_168_1_21_total_poe_power" data-decimals="2" data-kind="number" style="color:#fbbf24">—</span></div></button>
+      <button type="button" data-entity="sensor.hateful_8_192_168_1_129_total_poe_power" aria-label="Hateful 8 PoE details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)"><ha-icon icon="mdi:flash" style="--mdc-icon-size:15px;color:#fbbf24;flex-shrink:0"></ha-icon>Hateful 8 PoE</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.hateful_8_192_168_1_129_total_poe_power" data-decimals="2" data-kind="number" style="color:#fbbf24">—</span></div></button>
+      </div>
+      <details style="margin-top:6px"><summary style="font-size:12px;font-weight:550;padding:6px 0;cursor:pointer">Switchy Switch</summary>
+      <div data-ports-0>Waiting for data…</div>
+      </details>
+      <details style="margin-top:6px"><summary style="font-size:12px;font-weight:550;padding:6px 0;cursor:pointer">Hateful 8</summary>
+      <div data-ports-1>Waiting for data…</div>
+      </details>
+      <details style="margin-top:6px"><summary style="font-size:12px;font-weight:550;padding:6px 0;cursor:pointer">Gateway</summary>
+      <div data-ports-2>Waiting for data…</div>
+      </details>
+      <div style="font-size:11px;opacity:.72;margin:6px 0">Interface totals may reset or count the same traffic at multiple hops. PoE-only ports are included where reported. Counters are not aggregated.</div>
       </div>

@@ -3,7 +3,7 @@ resource: https://site.web.api.espn.com/apis/v2/sports/racing/f1/standings?regio
 sensor:
   name: scoreboard_f1_constructor
   value_template: "{{ now() }}"
-  json_attributes_path: "$.[0]['standings']"
+  json_attributes_path: "$.standings"
   json_attributes:
     - entries
 scan_interval: 3600

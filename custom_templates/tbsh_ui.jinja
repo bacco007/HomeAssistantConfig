@@ -1,0 +1,48 @@
+{# Shared TBSH UI primitives. Tailwind Template Card 4.x. #}
+{# Values/labels are escaped here; colour is a trusted caller-supplied CSS colour. #}
+
+{% macro fmt_number(value, decimals=1) -%}
+  {% set n = value | float(none) if is_number(value) else none -%}
+  {{ ('%.' ~ decimals ~ 'f') | format(n) if n is not none else '—' }}
+{%- endmacro %}
+
+{% macro metric_tile(label, entity, icon='', colour='var(--secondary-text-color)',
+                     decimals=1, unit=none, value_colour='var(--primary-text-color)',
+                     show_unit=true, numeric=true) -%}
+  {% set raw = states(entity) %}
+  {% set available = is_number(raw) if numeric else has_value(entity) %}
+  {% set unit = state_attr(entity, 'unit_of_measurement') if unit is none else unit %}
+  {% set display = fmt_number(raw, decimals) if numeric else raw %}
+  <div role="button" tabindex="0" data-entity="{{ entity | e }}"
+       aria-label="{{ label | e }}: {{ display | e if available else 'Unavailable' }}"
+       class="rounded-lg p-1.5 min-w-0 cursor-pointer hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary-color)]"
+       style="background-color:rgba(128,128,128,.07)">
+    <div class="flex items-center gap-1 text-xs opacity-75 leading-tight">
+      {% if icon %}
+        <ha-icon icon="{{ icon | e }}" style="color:{{ colour }};--mdc-icon-size:16px;flex-shrink:0"></ha-icon>
+      {% endif %}
+      <span class="min-w-0 break-words">{{ label | e }}</span>
+    </div>
+    <div class="flex flex-wrap items-baseline gap-0.5 mt-0.5">
+      <span class="text-lg font-bold leading-tight tabular-nums"
+            style="color:{{ value_colour if available else 'var(--secondary-text-color)' }};overflow-wrap:anywhere">
+        {{ display | e if available else '—' }}{% if available and show_unit and unit == '%' %}%{% endif %}
+      </span>
+      {% if available and show_unit and unit and unit != '%' %}
+        <span class="text-xs opacity-60">{{ unit | e }}</span>
+      {% endif %}
+    </div>
+  </div>
+{%- endmacro %}
+
+{% macro progress_bar(value, colour='var(--primary-color)', height=5) -%}
+  {% set available = is_number(value) %}
+  {% set percent = [[value | float(0), 0] | max, 100] | min %}
+  <div class="rounded-full overflow-hidden mt-1"
+       role="progressbar" aria-valuemin="0" aria-valuemax="100"
+       {% if available %}aria-valuenow="{{ percent }}"{% else %}aria-valuetext="Unavailable"{% endif %}
+       style="height:{{ height }}px;background:rgba(128,128,128,.15)">
+    <div class="rounded-full h-full motion-safe:transition-[width,background-color] motion-safe:duration-300"
+         style="width:{{ percent if available else 0 }}%;background:{{ colour }}"></div>
+  </div>
+{%- endmacro %}

@@ -1,0 +1,587 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Storage Manager",
+        "description": "Adds a sidebar panel that shows what uses your disk and lets you reclaim space safely. Nothing is deleted without your confirmation."
+      }
+    },
+    "abort": {
+      "already_configured": "Storage Manager is already set up.",
+      "single_instance_allowed": "Storage Manager is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Storage Manager options",
+        "data": {
+          "low_space_percent": "Warn below free space",
+          "forecast_warning_days": "Warn when full within",
+          "backup_rotation": "Thin out local copies",
+          "keep_daily": "Keep daily",
+          "keep_weekly": "Keep weekly",
+          "keep_monthly": "Keep monthly",
+          "require_offsite": "Only delete if stored elsewhere",
+          "backup_before_delete": "Back up before deleting from the database",
+          "targeted_backup": "Targeted backup with undo instead of a full backup",
+          "nightly_run": "Nightly maintenance at 04:37",
+          "update_interval": "Update interval",
+          "analysis_hour": "Daily database analysis at",
+          "extra_folders": "More folders for the folder explorer",
+          "notify_services": "Send notifications to",
+          "notify_disk": "Notify when the disk is almost full or full soon",
+          "notify_backups": "Notify when the backup protection is red",
+          "notify_database": "Notify when the database is damaged",
+          "notify_test": "Send a test notification when saving"
+        },
+        "data_description": {
+          "low_space_percent": "Create a repair issue when free space drops below this share.",
+          "forecast_warning_days": "Days until the disk is full according to the growth trend.",
+          "backup_rotation": "Delete local backup copies that fall outside the daily/weekly/monthly schedule: every night with the nightly maintenance (listed in the activity) and when you run a cleanup. The only copy of a backup stays while an off-device copy is required. Needs the nightly maintenance (or the action); without it the thinning only runs in a cleanup.",
+          "require_offsite": "Keep a local copy unless the same backup exists on another location (NAS, cloud).",
+          "backup_before_delete": "When “Targeted backup with undo instead of a full backup” is off, or cannot save the rows that go (too many rows, too little space), a backup of Home Assistant with the database is created and verified first. A backup with the database made in the last ten minutes is reused. When this option is off and that one is on, such a deletion stops instead (a cleanup asks whether to go on without a copy). With both off, nothing is saved before deleting: the preview says so, and the deletion runs once you confirm.",
+          "targeted_backup": "Before a deletion in the database (history of deleted entities, statistics, dead entities, events, retention changes, rules per device, integration and event type, long-term statistics by age (the first run), moved statistics) only the rows that go are saved, and the activity offers Undo for up to 14 days. If that is not possible (too many rows, too little space), the full backup is created instead, or the deletion stops when “Back up before deleting from the database” is off. Deleting all history older than the retention at once (Home Assistant's own purge) has no Undo: while Home Assistant's nightly cleanup is on it saves nothing (that cleanup deletes those rows anyway), otherwise it needs the full backup. The nightly runs that keep rules in force have no Undo either.",
+          "nightly_run": "Applies every night the retention (per entity, device, integration and event type) and the long-term statistics limits, and thins out local backups when that is switched on. Turn it off to run the action storage_manager.run_nightly from your own automation instead; without either, these only act when you change them.",
+          "extra_folders": "Absolute paths of folders the folder explorer may also scan, for example a mounted drive. Read-only: nothing in them is changed or deleted. System folders such as /proc are not allowed.",
+          "notify_services": "Phones (the Home Assistant app) or other notify services. Empty: no notifications; the repair issues and the problem sensor stay. Each problem is announced once when it starts, again only after it was gone for a day, and not again after a restart.",
+          "notify_disk": "Free space below the warning threshold, or full within the days set above.",
+          "notify_backups": "The last automatic backup failed, or there is no backup with the database. Or the small backups fail several times in a row.",
+          "notify_database": "The integrity check of the database found damage.",
+          "notify_test": "Sends one message to the services chosen above when you save; the options are not saved if none of them takes it.",
+          "keep_daily": "For each of this many days, the newest local copy stays. 1 to 60.",
+          "keep_weekly": "For each of this many weeks, one local copy stays. 0 switches it off.",
+          "keep_monthly": "For each of this many months, one local copy stays. 0 switches it off.",
+          "update_interval": "How often the free space and the sensors are refreshed, in minutes. Backups are read once an hour in any case.",
+          "analysis_hour": "The hour in which the whole database is read (5 minutes past the hour). Best at a quiet time; it changes nothing."
+        }
+      },
+      "thinning": {
+        "title": "Thin out local copies every night?",
+        "description": "With these options, this is deleted from this device for good at the next run:\n\n- local copies: **{count}** ({size})\n- of these, stored nowhere else: **{only_here}**\n\nIt runs in every cleanup and, while the nightly maintenance is on, every night, without asking again. There is no Undo for backups. What went is listed in the activity afterwards. The names are on the Backups page of [Storage Manager]({panel}) under *Thin out local copies*.\n\nConfirm to save all options. To change the numbers or leave the thinning off, close this dialog: nothing is saved then."
+      }
+    },
+    "error": {
+      "folder_not_absolute": "Enter absolute paths that start with /.",
+      "folder_system": "System folders (/, /proc, /sys, /dev, /run) can't be scanned.",
+      "folder_symlink": "That path is a symbolic link. Enter the folder it points to.",
+      "folder_missing": "That folder does not exist or is not visible to Home Assistant.",
+      "notify_no_services": "Choose at least one service to send the test to.",
+      "notify_test_failed": "None of the chosen services took the test message. See the log for the reason.",
+      "notify_not_loaded": "Storage Manager is not running; the test cannot be sent now.",
+      "options_changed": "The options were changed elsewhere in the meantime. Here are the current ones: please make your changes again."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "disk_free": {
+        "name": "Free disk space"
+      },
+      "disk_used_percent": {
+        "name": "Disk used"
+      },
+      "days_until_full": {
+        "name": "Days until full"
+      },
+      "growth_per_day": {
+        "name": "Growth per day"
+      },
+      "database_size": {
+        "name": "Database size"
+      },
+      "local_backups_size": {
+        "name": "Local backups"
+      },
+      "reclaimable": {
+        "name": "Reclaimable"
+      },
+      "open_recommendations": {
+        "name": "Open recommendations"
+      },
+      "freed_total": {
+        "name": "Freed in total"
+      },
+      "last_small_backup": {
+        "name": "Last small backup"
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Problem"
+      }
+    },
+    "button": {
+      "safe_cleanup": {
+        "name": "Safe cleanup"
+      },
+      "analyze_database": {
+        "name": "Analyze database"
+      },
+      "repack_database": {
+        "name": "Make database file smaller"
+      }
+    }
+  },
+  "issues": {
+    "low_space": {
+      "title": "Disk space is running low",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Safe cleanup",
+            "description": "{free} free ({percent} % of the disk).\n\nThis deletes for good, without Undo:\n- {backup_count} older backups on this disk that your keep rule (days, weeks, months) no longer keeps ({backups}): {backup_names}. Copies at other backup locations stay; a backup with no other copy is gone.\n- files Home Assistant makes again by itself, such as caches and old logs ({files}).\n\nThe database is not touched here: open the [Storage Manager panel]({panel})."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager is not loaded.",
+          "nothing_to_clean": "Nothing can be removed safely right now. Open the [Storage Manager panel]({panel}) to shorten the retention of the largest database entities.",
+          "failed": "That did not work: {error}"
+        }
+      }
+    },
+    "disk_full_forecast": {
+      "title": "Disk will be full soon",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Safe cleanup",
+            "description": "{free} free ({percent} % of the disk).\n\nThis deletes for good, without Undo:\n- {backup_count} older backups on this disk that your keep rule (days, weeks, months) no longer keeps ({backups}): {backup_names}. Copies at other backup locations stay; a backup with no other copy is gone.\n- files Home Assistant makes again by itself, such as caches and old logs ({files}).\n\nThe database is not touched here: open the [Storage Manager panel]({panel})."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager is not loaded.",
+          "nothing_to_clean": "Nothing can be removed safely right now. Open the [Storage Manager panel]({panel}) to shorten the retention of the largest database entities.",
+          "failed": "That did not work: {error}"
+        }
+      }
+    },
+    "restart_required": {
+      "title": "Restart to apply recorder changes",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Restart Home Assistant",
+            "description": "Storage Manager changed the recorder configuration (exclusions, settings or statistics switched off). Changes: {count}. The recorder reads it only at startup: they take effect after a restart.\n\n**Confirming restarts Home Assistant now.** Until it is back, automations do not run."
+          }
+        },
+        "abort": {
+          "failed": "That did not work: {error}"
+        }
+      }
+    },
+    "package_file_edited": {
+      "title": "The recorder package file was edited",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Write the file again?",
+            "description": "{file} is not as Storage Manager wrote it: edited by hand, or a crash came in between. The recorder follows the file, not the panel.\n\n**Days of history: now {now}, after writing the file and a restart {then}** (∞: nothing is deleted). Entities you keep longer have a number of their own. With fewer days, Home Assistant deletes the older history for good in the night after the restart. To keep more, enter the number in the panel under Rules → Recorder settings and save: that writes the file too.\n\nWriting it again changes this (+ comes in, - goes out). Entities named here are the ones that are *not* recorded; statistics_off means no long-term statistics:\n\n```\n{changes}\n```\n\nWhat else you added to the file goes too. The file as it is now stays beside it as a copy ({file}.bak). Restart Home Assistant afterwards.\n\nTo leave the file alone, ignore this message. Until it is written again, changes such as a renamed entity do not reach the recorder. The next change of recorder settings or exclusions in the panel writes the file all the same, so keep lines of your own in a package file of their own. A higher number of days in the file, or a purge switched off there, stays even then, until you confirm here or change that setting in the panel."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager is not loaded.",
+          "failed": "That did not work: {error}",
+          "no_packages": "There is no packages: line indented under homeassistant: in configuration.yaml.",
+          "as_written": "The file is as Storage Manager wrote it again. There is nothing left to do."
+        },
+        "error": {
+          "changed": "The file changed in the meantime. Please check it again."
+        }
+      }
+    },
+    "packages_missing": {
+      "title": "Set up packages to stop recording entities",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Set up packages",
+            "description": "Storage Manager writes recorder exclusions into its own package file and never changes your configuration.yaml. Add these lines to it yourself:\n\n```yaml\n{snippet}```\n\n> [!WARNING]\n> The packages: line must stand under homeassistant:, indented by two spaces. At the left edge, Home Assistant reports an error and reads no package.\n\n- If there is already a homeassistant: section, add only the packages: line under it.\n- If your configuration is split and reads homeassistant: !include, add the packages: line to the included file, there without indentation. The folder is then looked for next to that file.\n\nRun *Check configuration* in Home Assistant. If it shows no error, confirm here and restart.\n\n[Full instructions]({docs})"
+          }
+        },
+        "error": {
+          "not_found": "There is no packages: line indented under homeassistant: in configuration.yaml."
+        },
+        "abort": {
+          "failed": "That did not work: {error}"
+        }
+      }
+    },
+    "settings_not_taken_over": {
+      "title": "Home Assistant does not use the recorder settings of Storage Manager",
+      "description": "Storage Manager's package file held settings at the last start that the recorder runs without (*purge_keep_days*: number in the file → number in force; *exclude*: excluded entities that are still recorded):\n\n{settings}\n\nEntities you want to keep longer can lose history at night, and excluded entities may still be recorded.\n\nThe usual reasons:\n- your own YAML sets the same recorder setting, so Home Assistant skips the file (the log names `storage_manager`)\n- the package file or the packages line was missing (Storage Manager writes the file again)\n- this version of Home Assistant keeps recorder settings somewhere else\n\nIf a restart is pending, restart first. If this message stays, open Storage Manager → Rules: it says what is missing."
+    },
+    "heavy_writers": {
+      "title": "Entities suddenly write far more history",
+      "description": "Entities that write at least ten times as many rows per day as usual: {count} (usual → now): {entities}\n\nThis often follows an update of a device or an integration. Open Storage Manager → Database to see the entity, shorten its history or switch it off, or mark the new rate as normal there. Throttling at the source (for example in ESPHome) helps most."
+    },
+    "purge_stuck": {
+      "title": "Home Assistant does not finish deleting old history",
+      "description": "The oldest history in the database is {days} days old. Home Assistant is set to keep {keep} days and should have deleted the rest at night (04:12). The database keeps growing until this works again.\n\nThe reason cannot be told from here; usually it is an error of the recorder. Look for \"recorder\" under Settings → System → Logs. Under Storage Manager → Database you can start the cleanup by hand and see whether it gets through."
+    },
+    "purge_stuck_offline": {
+      "title": "Home Assistant does not finish deleting old history",
+      "description": "The oldest history in the database is {days} days old. Home Assistant is set to keep {keep} days and should have deleted the rest at night (04:12). The database keeps growing until this works again.\n\nIn the last nights Home Assistant was off at that time or stopped soon after. Move a planned restart or shutdown to another time. Under Storage Manager → Database you can start the cleanup by hand."
+    },
+    "purge_stuck_space": {
+      "title": "Home Assistant does not finish deleting old history",
+      "description": "The oldest history in the database is {days} days old. Home Assistant is set to keep {keep} days and should have deleted the rest at night (04:12). The database keeps growing until this works again.\n\nThe disk is almost full, and deleting needs free space first. Open Storage Manager to see what can go."
+    },
+    "database_damaged": {
+      "title": "The recorder database is damaged",
+      "description": "SQLite's integrity check found errors: {details}\n\nStorage Manager deletes nothing from the database until a check passes again. When Home Assistant itself runs into the damage, it moves the database aside and starts a new, empty one. See the recorder documentation for your options, restore a backup if you need the old history, and run the check again from the Storage Manager panel."
+    },
+    "schema_unknown": {
+      "title": "Storage Manager does not know this recorder schema",
+      "description": "The recorder database (schema {version}) lacks what Storage Manager's own queries need: {missing}.\n\nThe analysis, the cleanups in the database, the retention per event type and the limit for long-term statistics are switched off until Storage Manager is updated; nothing has been changed. Backups, files, retention by tier, the recorder settings and undo keep working."
+    },
+    "post_disable": {
+      "title": "Something stopped working after disabling entities",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Enable again",
+            "description": "After Storage Manager disabled {disabled} ({integration}), these entities of the same integration went down and have shown no value for hours: {failed}\n\nThis is a hint, not proof: they may share the device or the connection. Enable the disabled entities again if they belong together; otherwise ignore this hint. It goes away once they show values again, at the latest 60 days after the action.\n\nConfirm to enable them again. The history deleted with them does not come back this way; use Undo in the Storage Manager panel for that."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager is not loaded.",
+          "watch_gone": "The hint is out of date: the entities work again or are enabled already.",
+          "failed": "That did not work: {error}"
+        }
+      }
+    },
+    "nightly_thinning": {
+      "title": "Should local backups be thinned out every night too?",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Thin out every night?",
+            "description": "Since version 2.0 local backups are also thinned out every night, not only in a cleanup. The thinning was already on, so the nightly run waits for your yes.\n\nAt the next run it would delete local copies for good (number: {count}, stored nowhere else: {only_here}): every local backup outside the daily, weekly and monthly schedule, also the ones you made by hand (with *Only delete if stored elsewhere* on, only those also kept off this device). Look at the timeline under Backups in [Storage Manager]({panel}) first.\n\nConfirm to thin out every night. Until you do, it thins out only when a cleanup runs, as in 1.x; switching it off stops it in a cleanup too."
+          }
+        },
+        "abort": {
+          "failed": "That did not work: {error}",
+          "not_loaded": "Storage Manager is not loaded."
+        }
+      }
+    },
+    "usage_dropped": {
+      "title": "Rules wait: far fewer entities are in use than before",
+      "description": "Entities named by dashboards, helpers and the Energy dashboard: now {now}, before {before}. Often a dashboard could not be loaded yet, for example right after a start, or a dashboard file is missing or has an error.\n\nWhile this notice shows, the rules per device, integration and kind of sensor shorten nothing. If the number comes back, the notice goes away by itself. If it is still this low after a day, it is taken as real: this notice goes away, and a second notice names the entities whose older history the rules will shorten a day later at the earliest (with the next run after that). So fix a missing or broken dashboard within a day. If you deleted dashboards on purpose, there is nothing to do."
+    },
+    "rule_notice": {
+      "title": "A rule will shorten history it has not reached before",
+      "description": "Rules for a device or an integration now reach entities whose older history they have not shortened before (entities: {count}): {entities}\n\nThis happens when an entity moves to a device with a rule, or when a dashboard or helper no longer reads it for longer. So that nothing goes without notice, these rules wait at least a day before they shorten it. To keep an entity's history, open Storage Manager → Rules, look it up among the entities under *Keep longer or shorter* and choose *Standard*. Otherwise there is nothing to do: the notice goes away once the rules have run."
+    },
+    "keep_lapsed": {
+      "title": "The longer history of some entities will be deleted soon",
+      "description": "A longer time applied to {names} (entities: {count}) so far, such as that of a room. Now the rule no longer fits, for example because the device moved.\n\nSo that nothing goes without notice, nothing is deleted for at least a day. Under [Storage Manager → Rules]({panel}) you choose whether the history stays or may be deleted."
+    },
+    "statistics_wait": {
+      "title": "Old long-term statistics wait for your yes",
+      "description": "Affected: {count} ({statistics}). They have rows much older than your age limit, for example because they were imported, come from a predecessor or are no longer in the Energy dashboard. Storage Manager does not delete them by itself.\n\nTo keep them: Storage Manager → Rules → Keep long-term statistics lists each one with *Keep forever*. Or make the limit longer, or put the entity back into the Energy dashboard. To delete them: *Save and apply now* in the same place, with a preview and Undo."
+    },
+    "influx_failing": {
+      "title": "The copy to InfluxDB has been stopped for over a day",
+      "description": "Storage Manager cannot copy the long-term statistics to InfluxDB. Nothing is missing in Home Assistant, and as soon as it works again everything is made up for.\n\n[Storage Manager → Database]({panel}) gives the reason under InfluxDB. If you no longer need the copy, switch it off there."
+    },
+    "influx_archive": {
+      "title": "Archived history has not been confirmed for over a day",
+      "description": "Storage Manager could not fully compare the history with InfluxDB. Until then Storage Manager deletes nothing of the archived entities. But Home Assistant itself deletes everything after its usual time, from {date} on also values the archive may still lack.\n\n[Storage Manager → Database]({panel}) gives the reason under *Archive history*."
+    },
+    "influx_archive_held": {
+      "title": "Archived history has not been confirmed for over a day",
+      "description": "Storage Manager could not fully compare the history with InfluxDB. Until then nothing of the archived entities is deleted, so the database grows a little.\n\n[Storage Manager → Database]({panel}) gives the reason under *Archive history*."
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "Storage Manager is not loaded."
+    },
+    "busy": {
+      "message": "Another cleanup is running. Try again when it is done."
+    },
+    "schema_unknown": {
+      "message": "The recorder database has a schema Storage Manager does not know. Its database functions are off until an update."
+    },
+    "emergency_targets": {
+      "message": "The emergency path deletes only history of deleted entities and events of excluded types from the database."
+    },
+    "emergency_server": {
+      "message": "The emergency path frees nothing here: the database is on another machine or disk."
+    },
+    "emergency_not_needed": {
+      "message": "There is enough free space: use the normal cleanup."
+    },
+    "cleanup_blocked": {
+      "message": "Nothing was deleted from the database: a safety step stopped it. Files and backups in the same call were cleaned up as usual. {reason}"
+    },
+    "retention_blocked": {
+      "message": "The retention was not changed: a safety step stopped it. {reason}"
+    },
+    "orphans_not_ready": {
+      "message": "Home Assistant is still starting: entities of integrations that are loading would look deleted. Try again once it has started."
+    },
+    "removed_settings_kept": {
+      "message": "Storage Manager was removed. Its recorder settings ({settings}) stay in {file}: without them the recorder would fall back to its defaults, and the next nightly purge could delete history you chose to keep. Delete the file yourself, then restart, when you want the defaults."
+    },
+    "recorder_stopped": {
+      "message": "The recorder of Home Assistant has stopped. Nothing more is changed in the database; restart Home Assistant."
+    },
+    "recorder_stuck": {
+      "message": "The recorder of Home Assistant cannot save its latest values. Nothing more is changed in the database; restart Home Assistant. Its log names the reason."
+    },
+    "removed_package_unreadable": {
+      "message": "Storage Manager was removed. {file} could not be read (changed by hand?), so it was left as it is{settings}. Check it, then delete it yourself and restart when you no longer need it."
+    },
+    "database_unavailable": {
+      "message": "The database cannot be reached right now (Home Assistant is starting, or the database server is restarting). Nothing was changed; try again in a moment."
+    },
+    "notify_no_services": {
+      "message": "No notify service is chosen in the Storage Manager options."
+    },
+    "notify_low_space_title": {
+      "message": "Storage Manager: disk almost full"
+    },
+    "notify_low_space": {
+      "message": "Only {free} free ({percent} %)."
+    },
+    "notify_can_free": {
+      "message": "Storage Manager can free {reclaimable}: open Storage Manager → Cleanup."
+    },
+    "notify_open_cleanup": {
+      "message": "Open Storage Manager → Cleanup to see what takes the space."
+    },
+    "notify_disk_forecast_title": {
+      "message": "Storage Manager: disk full soon"
+    },
+    "notify_disk_forecast": {
+      "message": "Days until the disk is full at the current growth: about {days}."
+    },
+    "notify_backups_title": {
+      "message": "Storage Manager: backups need a look"
+    },
+    "notify_backups": {
+      "message": "The last automatic backup failed, or there is no backup with the database. Open Storage Manager → Backups."
+    },
+    "notify_database_damaged_title": {
+      "message": "Storage Manager: database damaged"
+    },
+    "notify_database_damaged": {
+      "message": "The integrity check found damage in the database. Open Storage Manager → Database before you delete anything."
+    },
+    "notify_test_title": {
+      "message": "Storage Manager: test"
+    },
+    "notify_test": {
+      "message": "This is a test notification. Storage Manager will tell you here when the disk is almost full, backups fail or the database is damaged."
+    },
+    "backup_unavailable": {
+      "message": "Home Assistant's backup integration is not available."
+    },
+    "backup_no_location": {
+      "message": "None of the backup locations is available."
+    },
+    "backup_busy": {
+      "message": "Home Assistant is already making or restoring a backup. Try again when it is done."
+    },
+    "backup_failed": {
+      "message": "The backup failed: {detail}"
+    },
+    "backup_not_verified": {
+      "message": "The backup was started, but it is not in the list of backups or misses a part."
+    },
+    "backup_no_space": {
+      "message": "There is too little free space for a backup."
+    },
+    "backup_no_supervisor": {
+      "message": "Apps and folders can be chosen only on Home Assistant OS and Supervised."
+    },
+    "backup_supervisor": {
+      "message": "The Supervisor does not answer, so the apps cannot be backed up right now. No backup was made."
+    },
+    "backup_no_key": {
+      "message": "No backup was made: Home Assistant's backup setup is not finished, so there is no key. It would lie unencrypted at {detail}, with every password in the configuration. Finish it under Settings → System → Backups, or name only locations on this device."
+    },
+    "backup_no_series": {
+      "message": "Give the backups a name in series, so that keep counts and deletes only those."
+    },
+    "notify_small_backups_title": {
+      "message": "Storage Manager: small backups fail"
+    },
+    "notify_small_backups": {
+      "message": "The small backups in between failed several times in a row. Where the new one is missing, nothing was deleted. Open Storage Manager → Backups to see the reason."
+    },
+    "stopped_schema_unknown": {
+      "message": "The recorder database lacks what Storage Manager needs to delete ({detail}). Nothing is deleted here until Storage Manager is updated."
+    },
+    "stopped_undo_failed": {
+      "message": "The rows that would go could not be saved first, and a full backup is switched off in the options. So nothing is deleted: there would be no Undo."
+    },
+    "stopped_undo_failed_purge": {
+      "message": "Outdated rows cannot be saved for an Undo, and a full backup is switched off in the options (“Back up before deleting from the database”). So nothing was deleted from the database. Switch that option on, or clean up in the panel: there you can go on without a copy."
+    },
+    "stopped_no_space": {
+      "message": "Deleting and the safety backup need about {detail} of free space. Clean up backups, files or Docker images first."
+    },
+    "stopped_corrupt": {
+      "message": "The integrity check found damage. While the database is damaged, Storage Manager deletes nothing from it."
+    },
+    "stopped_integrity_error": {
+      "message": "The integrity check could not run ({detail}). Without it, Storage Manager deletes nothing. Please try again later."
+    },
+    "stopped_integrity_timeout": {
+      "message": "Nothing was deleted: the check of the database for damage did not finish in time, not even the quick one. Storage Manager does not delete without a checked database. Try again later, when Home Assistant has less to do."
+    },
+    "stopped_backup_unavailable": {
+      "message": "Home Assistant's backup feature is not available."
+    },
+    "stopped_backup_no_location": {
+      "message": "There is no location for the backup."
+    },
+    "stopped_backup_failed": {
+      "message": "The backup before deleting failed."
+    },
+    "stopped_backup_without_database": {
+      "message": "A Home Assistant backup does not contain this database (it runs on a database server, not inside Home Assistant). So nothing is deleted. Back up the database yourself, then switch off “Back up before deleting from the database” in the options to go ahead."
+    },
+    "stopped_backup_not_verified": {
+      "message": "The backup was created but could not be found in the backup list afterwards."
+    },
+    "keep_longer_yaml": {
+      "message": "That many days is only possible once the number of “purge_keep_days” in your configuration.yaml is larger. After changing it there, Home Assistant needs a restart."
+    },
+    "keep_longer_purge_off": {
+      "message": "Home Assistant's nightly purge is off (auto_purge), so the history stays anyway."
+    },
+    "keep_longer_only": {
+      "message": "Rooms and kinds of sensor can only be kept longer than the standard."
+    },
+    "analysis_stopped": {
+      "message": "The analysis was stopped."
+    },
+    "recorder_tasks_missing": {
+      "message": "This version of Home Assistant does not offer the recorder functions Storage Manager needs. Nothing was changed; an update of Storage Manager solves this."
+    }
+  },
+  "selector": {
+    "cleanup_targets": {
+      "options": {
+        "backups": "Local backups (thinning)",
+        "files": "Caches and old logs",
+        "orphans": "History of deleted entities",
+        "statistics": "Statistics of deleted entities",
+        "purge": "Delete history older than the retention now",
+        "unused_statistics": "Statistics nobody needs",
+        "events": "Events of excluded types",
+        "unused_attributes": "Leftover attributes",
+        "repack": "Make database file smaller",
+        "docker": "Unused Docker images (Supervisor)"
+      }
+    },
+    "retention_tier": {
+      "options": {
+        "default": "Standard",
+        "7": "7 days",
+        "3": "3 days",
+        "1": "1 day",
+        "drop": "Last hour only"
+      }
+    },
+    "backup_folders": {
+      "options": {
+        "share": "Share",
+        "media": "Media",
+        "local_addons": "Local apps"
+      }
+    }
+  },
+  "services": {
+    "cleanup": {
+      "name": "Clean up",
+      "description": "Reclaim disk space. Defaults to the safe targets.",
+      "fields": {
+        "targets": {
+          "name": "Targets",
+          "description": "What to clean."
+        },
+        "dry_run": {
+          "name": "Dry run",
+          "description": "Only report what would be freed."
+        }
+      }
+    },
+    "run_nightly": {
+      "name": "Run the nightly maintenance",
+      "description": "Apply the retention (per entity, device, integration and event type), the long-term statistics limits and, when switched on, the thinning of local backups now, as the nightly run does. Fires storage_manager_nightly_run when done."
+    },
+    "analyze_database": {
+      "name": "Analyze database",
+      "description": "Estimate the size of every recorded entity."
+    },
+    "set_retention": {
+      "name": "Set retention",
+      "description": "Keep the history of entities shorter than the global setting.",
+      "fields": {
+        "entity_id": {
+          "name": "Entities",
+          "description": "Entities to change."
+        },
+        "tier": {
+          "name": "Retention",
+          "description": "How long history is kept."
+        },
+        "purge_now": {
+          "name": "Delete now",
+          "description": "Delete older history right away, after the safety steps and with Undo, instead of at the next scheduled run."
+        }
+      }
+    },
+    "send_test_notification": {
+      "name": "Send a test notification",
+      "description": "Send one test message to the notify services chosen in the Storage Manager options."
+    },
+    "create_backup": {
+      "name": "Create a backup",
+      "description": "Create a backup of everything, minus what you exclude, at one or more locations, also in the cloud. Uses the encryption key of Home Assistant's automatic backups when there is one. Deletes nothing unless you give a number to keep.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Name of the backup. Without one it gets the date and time."
+        },
+        "exclude_addons": {
+          "name": "Leave out apps",
+          "description": "Names or slugs of apps (add-ons), also with * as a placeholder."
+        },
+        "exclude_folders": {
+          "name": "Leave out folders",
+          "description": "Folders that do not go into the backup."
+        },
+        "include_database": {
+          "name": "With the database",
+          "description": "Without it the backup is much smaller, but holds no history."
+        },
+        "locations": {
+          "name": "Locations",
+          "description": "Names or ids of backup locations. Without them it goes where the automatic backups go."
+        },
+        "include_addons": {
+          "name": "Only these apps",
+          "description": "Take only these apps instead of all. Folders then only when chosen below."
+        },
+        "include_folders": {
+          "name": "Only these folders",
+          "description": "Take only these folders instead of all. Apps then only when chosen above."
+        },
+        "series": {
+          "name": "Series",
+          "description": "A name for the backups that belong together, such as daily. Needed for the number to keep."
+        },
+        "keep": {
+          "name": "Keep",
+          "description": "How many backups of this series stay at each location. Older ones of the series are deleted for good after this one is stored there. Without a number nothing is deleted."
+        }
+      }
+    }
+  }
+}

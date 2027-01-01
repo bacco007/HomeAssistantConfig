@@ -1,0 +1,259 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Health Coach",
+        "description": "Choose the sensors that hold your health data. Apple Health (Companion app), Android Health Connect, the Google Health integration and others all work, in any unit. Pick only what you have: the reports simply skip the rest. An AI Task entity is optional; without one the reports are written by fixed rules.",
+        "data": {
+          "sleep_duration": "Sleep duration",
+          "deep_sleep": "Deep sleep",
+          "rem_sleep": "REM sleep",
+          "resting_heart_rate": "Resting heart rate",
+          "heart_rate_variability": "Heart rate variability (HRV)",
+          "blood_oxygen": "Blood oxygen (SpO2)",
+          "weight": "Weight",
+          "body_fat": "Body fat (%)",
+          "lean_body_mass": "Lean body mass",
+          "exercise_minutes": "Exercise minutes (daily total)",
+          "steps": "Steps (daily total)",
+          "distance": "Distance (daily total)",
+          "flights_climbed": "Floors climbed (daily total)",
+          "active_energy": "Active energy (daily total)",
+          "ai_task_entity": "AI Task entity (optional)",
+          "height_cm": "Height",
+          "notify_action": "Notify action (optional)",
+          "systolic_blood_pressure": "Blood pressure, systolic",
+          "diastolic_blood_pressure": "Blood pressure, diastolic",
+          "awake": "Awake during the night",
+          "core_sleep": "Core or light sleep",
+          "respiratory_rate": "Breathing rate",
+          "heart_rate": "Heart rate (latest)",
+          "walking_heart_rate": "Walking heart rate",
+          "vo2_max": "VO2 max",
+          "scale_weight": "Bathroom scale (second weight)"
+        },
+        "data_description": {
+          "sleep_duration": "Last night's sleep. Any unit (minutes or hours) works. It also tells Health Coach when you woke up.",
+          "weight": "Any mass unit works (kg, g, lb, st).",
+          "distance": "Any distance unit works (km, m, mi).",
+          "exercise_minutes": "Active or exercise minutes so far today. Not every platform has one; leave empty if not.",
+          "active_energy": "Some platforms count one workout twice, so this is shown as a rough number.",
+          "ai_task_entity": "A local model (for example Ollama) keeps your health data at home. Leave empty for rule-based reports.",
+          "notify_action": "A notify action (notify.mobile_app_your_phone) or a notify entity (notify.your_email). Leave empty to only update the sensors.",
+          "systolic_blood_pressure": "Optional. Choose both numbers. A reading unchanged for 7 days is left out.",
+          "awake": "Optional. Shown on the Health Coach page only.",
+          "core_sleep": "Optional. Shown on the Health Coach page only.",
+          "respiratory_rate": "Optional. Shown on the Health Coach page only.",
+          "heart_rate": "Optional. Shown on the Health Coach page only.",
+          "walking_heart_rate": "Optional. Shown on the Health Coach page only.",
+          "vo2_max": "Optional. Shown on the Health Coach page only.",
+          "scale_weight": "Optional, page only. For a scale connected directly, which may show anyone who stepped on it."
+        }
+      }
+    },
+    "error": {
+      "no_sensors": "Choose at least one sensor.",
+      "unknown_notify_action": "That notify action or entity does not exist. For example notify.mobile_app_your_phone."
+    },
+    "abort": {
+      "already_configured": "This sensor is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Health Coach options",
+        "menu_options": {
+          "sensors": "Choose health sensors",
+          "reports": "Reports and schedule",
+          "delivery": "AI, notifications, page and height"
+        }
+      },
+      "sensors": {
+        "title": "Health sensors",
+        "description": "Choose which sensors Health Coach uses. Clear a field to stop using that sensor.",
+        "data": {
+          "sleep_duration": "Sleep duration",
+          "deep_sleep": "Deep sleep",
+          "rem_sleep": "REM sleep",
+          "resting_heart_rate": "Resting heart rate",
+          "heart_rate_variability": "Heart rate variability (HRV)",
+          "blood_oxygen": "Blood oxygen (SpO2)",
+          "weight": "Weight",
+          "body_fat": "Body fat (%)",
+          "lean_body_mass": "Lean body mass",
+          "exercise_minutes": "Exercise minutes (daily total)",
+          "steps": "Steps (daily total)",
+          "distance": "Distance (daily total)",
+          "flights_climbed": "Floors climbed (daily total)",
+          "active_energy": "Active energy (daily total)",
+          "systolic_blood_pressure": "Blood pressure, systolic",
+          "diastolic_blood_pressure": "Blood pressure, diastolic",
+          "awake": "Awake during the night",
+          "core_sleep": "Core or light sleep",
+          "respiratory_rate": "Breathing rate",
+          "heart_rate": "Heart rate (latest)",
+          "walking_heart_rate": "Walking heart rate",
+          "vo2_max": "VO2 max",
+          "scale_weight": "Bathroom scale (second weight)"
+        },
+        "data_description": {
+          "sleep_duration": "Last night's sleep. Any unit (minutes or hours) works. It also tells Health Coach when you woke up.",
+          "weight": "Any mass unit works (kg, g, lb, st).",
+          "distance": "Any distance unit works (km, m, mi).",
+          "exercise_minutes": "Active or exercise minutes so far today. Not every platform has one; leave empty if not.",
+          "active_energy": "Some platforms count one workout twice, so this is shown as a rough number.",
+          "systolic_blood_pressure": "Optional. Choose both numbers. A reading unchanged for 7 days is left out.",
+          "awake": "Optional. Shown on the Health Coach page only.",
+          "core_sleep": "Optional. Shown on the Health Coach page only.",
+          "respiratory_rate": "Optional. Shown on the Health Coach page only.",
+          "heart_rate": "Optional. Shown on the Health Coach page only.",
+          "walking_heart_rate": "Optional. Shown on the Health Coach page only.",
+          "vo2_max": "Optional. Shown on the Health Coach page only.",
+          "scale_weight": "Optional, page only. For a scale connected directly, which may show anyone who stepped on it."
+        }
+      },
+      "reports": {
+        "title": "Reports and schedule",
+        "description": "The sleep report is written after you wake up: when new sleep data arrives between the window start and the latest time, after a short delay so your other sensors have updated. The day report covers your whole day. Each report is written at most once a day.",
+        "data": {
+          "sleep_enabled": "Sleep report (after waking up)",
+          "sleep_window_start": "Earliest time for the sleep report",
+          "sleep_fallback_time": "Latest time for the sleep report",
+          "sleep_delay_minutes": "Wait after sleep data arrives",
+          "day_enabled": "Day report (end of day)",
+          "day_time": "Day report time",
+          "weekly_enabled": "Weekly report",
+          "weekly_day": "Weekly report day",
+          "weekly_time": "Weekly report time"
+        },
+        "data_description": {
+          "sleep_fallback_time": "If no new sleep data arrived by then, the report is written with what exists.",
+          "sleep_delay_minutes": "Gives your watch and phone time to sync heart rate, HRV and weight."
+        }
+      },
+      "delivery": {
+        "title": "AI, notifications, page and height",
+        "data": {
+          "ai_task_entity": "AI Task entity (optional)",
+          "height_cm": "Height",
+          "send_notification": "Send a notification with each report",
+          "notify_action": "Notify action",
+          "notification_url": "Notification link (optional)",
+          "notification_style": "Notification length",
+          "page": "Health Coach page in the sidebar"
+        },
+        "data_description": {
+          "ai_task_entity": "Leave empty for rule-based reports. If the AI fails, the rule-based report is used instead.",
+          "notification_url": "Opened when you tap the notification, for example /dashboard-health/today. Empty opens the report itself.",
+          "notification_style": "Automatic sends a short summary to the phone app and the full report to everything else, such as email.",
+          "notify_action": "A notify action (notify.mobile_app_your_phone) or a notify entity (notify.your_email).",
+          "page": "Shows your measurements coloured green, amber or red, and the reports. Administrators only keeps it from other household users."
+        }
+      }
+    },
+    "error": {
+      "no_sensors": "Choose at least one sensor.",
+      "unknown_notify_action": "That notify action or entity does not exist. For example notify.mobile_app_your_phone."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "review": {
+        "name": "Latest review"
+      },
+      "review_sleep": {
+        "name": "Sleep report"
+      },
+      "review_day": {
+        "name": "Day report"
+      },
+      "review_weekly": {
+        "name": "Weekly report"
+      },
+      "overview": {
+        "name": "Overview",
+        "state": {
+          "good": "Good",
+          "watch": "Watch",
+          "check": "Check"
+        }
+      }
+    }
+  },
+  "selector": {
+    "weekday": {
+      "options": {
+        "mon": "Monday",
+        "tue": "Tuesday",
+        "wed": "Wednesday",
+        "thu": "Thursday",
+        "fri": "Friday",
+        "sat": "Saturday",
+        "sun": "Sunday"
+      }
+    },
+    "review_kind": {
+      "options": {
+        "sleep": "Sleep report",
+        "day": "Day report",
+        "weekly": "Weekly report"
+      }
+    },
+    "notification_style": {
+      "options": {
+        "auto": "Automatic",
+        "summary": "Short summary",
+        "full": "Full report"
+      }
+    },
+    "page": {
+      "options": {
+        "admin": "Administrators only",
+        "everyone": "All users",
+        "off": "No page"
+      }
+    }
+  },
+  "services": {
+    "generate_review": {
+      "name": "Generate report",
+      "description": "Writes a health report now (with the AI Task entity if one is set, otherwise by fixed rules), stores it in the report sensors and optionally sends it as a notification.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Health Coach entry",
+          "description": "Needed only when more than one Health Coach is set up."
+        },
+        "kind": {
+          "name": "Kind",
+          "description": "The sleep report after waking up, the day report for the whole day, or the longer weekly report."
+        },
+        "notify": {
+          "name": "Send notification",
+          "description": "Override the notification setting for this run."
+        },
+        "dry_run": {
+          "name": "Dry run",
+          "description": "Return the computed assessment and the prompt without calling the AI Task entity, storing anything or sending a notification."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "ai_task_failed": {
+      "message": "The AI Task entity could not write the report: {error}"
+    },
+    "ai_task_empty": {
+      "message": "The AI Task entity returned an empty report."
+    },
+    "no_entry": {
+      "message": "Health Coach is not set up."
+    },
+    "unknown_entry": {
+      "message": "There is no loaded Health Coach entry with id {entry_id}."
+    },
+    "entry_required": {
+      "message": "More than one Health Coach is set up. Pass config_entry_id."
+    }
+  }
+}

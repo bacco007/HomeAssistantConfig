@@ -12,186 +12,170 @@ cards:
       }
     modules:
       - default
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.nsw_rfs_alerts_near_me
+    bindings:
+      - selector: '[data-main]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => {
+            if(!usable(v))return null;
+            const num=numeric(v);
+            if(num!==null)return num>0&&num<8.64e15?(num<1e11?num*1000:num):null;
+            const t=typeof v==='string'?Date.parse(v):NaN;return Number.isFinite(t)&&t>0?t:null;
+          };
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
 
-  # NEARBY INCIDENTS
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
 
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+          const tz=hass.config?.time_zone||'Australia/Sydney';
+          const day = v => {const t=timestamp(v);if(t===null)return '';try{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(t).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;}catch{return '';}};
+          const hm = v => {const t=timestamp(v);if(t===null)return '—';try{return new Intl.DateTimeFormat('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t);}catch{return '—';}};
+          const list = (id,k) => {const a=get(id,k);return Array.isArray(a)?a.filter(object):null;};
+          const first = (...v) => v.find(usable)??'—';
+          const joined = (...v) => v.filter(usable).join(' · ');
+          const valueUnit = (v,u,d=0) => numeric(v)===null?'—':fmt(v,d)+(u?' '+u:'');
+          const val = (id,u,d=0) => valueUnit(raw(id),attributesFor(id).unit_of_measurement||u,d);
+          const textRow = (label,details,right='',colour=BLUE) => box('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(label)+'</strong>'+ (details?note(details):'')+'</div><strong style="text-align:right;min-width:0;overflow-wrap:anywhere;color:'+colour+'">'+esc(right)+'</strong></div>');
+          const linkOk = v => typeof v==='string'&&/^https?:\/\//i.test(v);
+
+          const id='sensor.nsw_rfs_alerts_near_me',n=count(raw(id));
+          const cats=[['Emergency','count_emergency_warning',RED],['Watch & Act','count_watch_and_act',AMBER],['Advice','count_advice','#facc15'],['Other','count_notapplicable',NEUTRAL]];
+          const status=[['Out of control','count_outofcontrol',RED],['Being controlled','count_beingcontrolled',AMBER],['Under control','count_undercontrol',GREEN]];
+          return tile('RFS incidents near me',countFmt(n),n===null?NEUTRAL:n>0?AMBER:GREEN)+grid(cats.map(([l,k,c])=>tile(l,countFmt(get(id,k)),c)),2)+heading('Incident status')+status.map(([l,k,c])=>row(l,countFmt(get(id,k)),c)).join('');
+    card_mod:
+      style: 'ha-card { box-shadow: none !important; border: none !important; min-width: 0; }'
     content: |
-      {% set entity = 'sensor.nsw_rfs_alerts_near_me' %}
-
-      {% set categories = [
-        ('Emergency', 'count_emergency_warning', '#ef5350'),
-        ('Watch & Act', 'count_watch_and_act', '#fb923c'),
-        ('Advice', 'count_advice', '#facc15'),
-        ('Other', 'count_notapplicable', '#94a3b8')
-      ] %}
-
-      {% set statuses = [
-        ('Out of Control', 'count_outofcontrol', '#ef5350'),
-        ('Being Controlled', 'count_beingcontrolled', '#fb923c'),
-        ('Under Control', 'count_undercontrol', '#66bb6a')
-      ] %}
-
-      <div class="p-4">
-
-        <div class="flex items-center gap-4 mb-4">
-          <div class="flex items-center justify-center rounded-full w-12 h-12"
-               style="background: rgba(251,146,60,0.12);">
-            <ha-icon icon="mdi:fire-alert"
-                     style="color: #fb923c; --mdc-icon-size: 28px;">
-            </ha-icon>
-          </div>
-
-          <div>
-            <div class="text-xs opacity-60">
-              Incidents Near Me
-            </div>
-            <div class="text-3xl font-bold leading-tight">
-              {{ states(entity) if has_value(entity) else '—' }}
-            </div>
-          </div>
-        </div>
-
-        <div class="border-t border-white/10 pt-3">
-
-          <div class="text-xs font-medium opacity-60 mb-3">
-            Incident Category
-          </div>
-
-          <div class="grid grid-cols-4 gap-2">
-            {% for name, attribute, colour in categories %}
-              {% set value = state_attr(entity, attribute) %}
-
-              <div class="text-center min-w-0">
-                <div class="text-2xl font-bold"
-                     style="color: {{ colour if value is not none and value | int(0) > 0 else 'var(--secondary-text-color)' }};">
-                  {{ value if value is not none else '—' }}
-                </div>
-
-                <div class="text-[10px] leading-tight mt-1 opacity-80">
-                  {{ name }}
-                </div>
-              </div>
-            {% endfor %}
-          </div>
-
-        </div>
-
-        <div class="border-t border-white/10 mt-4 pt-3">
-
-          <div class="text-xs font-medium opacity-60 mb-3">
-            Incident Status
-          </div>
-
-          <div class="grid grid-cols-3 gap-2">
-            {% for name, attribute, colour in statuses %}
-              {% set value = state_attr(entity, attribute) %}
-
-              <div class="text-center min-w-0">
-                <div class="text-xl font-bold"
-                     style="color: {{ colour if value is not none and value | int(0) > 0 else 'var(--secondary-text-color)' }};">
-                  {{ value if value is not none else '—' }}
-                </div>
-
-                <div class="text-[10px] leading-tight mt-1 opacity-80">
-                  {{ name }}
-                </div>
-              </div>
-            {% endfor %}
-          </div>
-
-        </div>
-
+      <div style="padding:8px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums">
+      <div data-main>Waiting for data…</div>
       </div>
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - binary_sensor.nsw_rfs_alert_active
+    bindings:
+      - selector: '[data-main]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => {
+            if(!usable(v))return null;
+            const num=numeric(v);
+            if(num!==null)return num>0&&num<8.64e15?(num<1e11?num*1000:num):null;
+            const t=typeof v==='string'?Date.parse(v):NaN;return Number.isFinite(t)&&t>0?t:null;
+          };
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
 
-  # LATEST ALERT
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
 
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+          const tz=hass.config?.time_zone||'Australia/Sydney';
+          const day = v => {const t=timestamp(v);if(t===null)return '';try{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(t).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;}catch{return '';}};
+          const hm = v => {const t=timestamp(v);if(t===null)return '—';try{return new Intl.DateTimeFormat('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t);}catch{return '—';}};
+          const list = (id,k) => {const a=get(id,k);return Array.isArray(a)?a.filter(object):null;};
+          const first = (...v) => v.find(usable)??'—';
+          const joined = (...v) => v.filter(usable).join(' · ');
+          const valueUnit = (v,u,d=0) => numeric(v)===null?'—':fmt(v,d)+(u?' '+u:'');
+          const val = (id,u,d=0) => valueUnit(raw(id),attributesFor(id).unit_of_measurement||u,d);
+          const textRow = (label,details,right='',colour=BLUE) => box('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(label)+'</strong>'+ (details?note(details):'')+'</div><strong style="text-align:right;min-width:0;overflow-wrap:anywhere;color:'+colour+'">'+esc(right)+'</strong></div>');
+          const linkOk = v => typeof v==='string'&&/^https?:\/\//i.test(v);
+
+          const id='binary_sensor.nsw_rfs_alert_active',a=attributesFor(id),s=raw(id);
+          return tile('Local RFS alert',s==='on'?'Active':s==='off'?'No active alert reported':'Unavailable',s==='on'?RED:s==='off'?GREEN:NEUTRAL)+(available(id)&&usable(a.last_alert)?heading(s==='on'?'Reported alert':'Last reported alert')+box('<strong>'+esc(a.last_alert)+'</strong>'+row('Category',first(a.last_alert_category))+row('Type',first(a.last_alert_type))+row('Status',first(a.last_alert_status))+row('Reported',first(a.last_alert_date))):'');
+    card_mod:
+      style: 'ha-card { box-shadow: none !important; border: none !important; min-width: 0; }'
     content: |
-      {% set entity = 'binary_sensor.nsw_rfs_alert_active' %}
-      {% set category = state_attr(entity, 'last_alert_category') %}
-      {% set alert = state_attr(entity, 'last_alert') %}
-      {% set alert_type = state_attr(entity, 'last_alert_type') %}
-      {% set status = state_attr(entity, 'last_alert_status') %}
-      {% set date = state_attr(entity, 'last_alert_date') %}
-
-      {% set colours = {
-        'emergency warning': '#ef5350',
-        'watch and act': '#fb923c',
-        'watch & act': '#fb923c',
-        'advice': '#facc15'
-      } %}
-
-      {% set colour = colours.get(
-        category | default('', true) | lower,
-        '#94a3b8'
-      ) %}
-
-      <div class="p-4">
-
-        <div class="flex items-center gap-2 mb-3">
-          <ha-icon icon="mdi:bell-ring-outline"
-                   style="color: {{ colour }}; --mdc-icon-size: 20px;">
-          </ha-icon>
-
-          <div class="font-semibold text-sm">
-            Latest Alert
-          </div>
-        </div>
-
-        {% if alert %}
-
-          <div class="rounded-xl p-3"
-               style="background: {{ colour }}0d;
-                      border-left: 3px solid {{ colour }};">
-
-            <div class="text-xs font-semibold mb-1"
-                 style="color: {{ colour }};">
-              {{ category | default('Uncategorised', true) }}
-            </div>
-
-            <div class="font-semibold text-base leading-tight">
-              {{ alert }}
-            </div>
-
-            <div class="text-xs opacity-70 mt-2">
-              {{ alert_type | default('Unknown type', true) }}
-              ·
-              {{ status | default('Unknown status', true) }}
-            </div>
-
-            <div class="flex items-center gap-1 mt-3 text-[10px] opacity-50">
-              <ha-icon icon="mdi:clock-outline"
-                       style="--mdc-icon-size: 12px;">
-              </ha-icon>
-              {{ date | default('Date unavailable', true) }}
-            </div>
-
-          </div>
-
-        {% else %}
-
-          <div class="flex items-center gap-3 rounded-xl p-3"
-               style="background: rgba(148,163,184,0.08);">
-
-            <ha-icon icon="mdi:information-outline"
-                     style="color: var(--secondary-text-color);">
-            </ha-icon>
-
-            <div class="text-sm opacity-70">
-              No alert information available
-            </div>
-
-          </div>
-
-        {% endif %}
-
+      <div style="padding:8px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums">
+      <div data-main>Waiting for data…</div>
       </div>
-
-  # FIRE DANGER FORECAST
-
   - type: custom:bubble-card
     card_type: separator
     name: Fire Danger Forecast
@@ -203,145 +187,91 @@ cards:
       }
     modules:
       - default
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - binary_sensor.fire_danger_northern_slopes_fire_ban_day_3
+      - binary_sensor.fire_danger_northern_slopes_fire_ban_day_4
+      - binary_sensor.fire_danger_northern_slopes_fire_ban_today
+      - binary_sensor.fire_danger_northern_slopes_fire_ban_tomorrow
+    bindings:
+      - selector: '[data-main]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => {
+            if(!usable(v))return null;
+            const num=numeric(v);
+            if(num!==null)return num>0&&num<8.64e15?(num<1e11?num*1000:num):null;
+            const t=typeof v==='string'?Date.parse(v):NaN;return Number.isFinite(t)&&t>0?t:null;
+          };
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
 
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const tz=hass.config?.time_zone||'Australia/Sydney';
+          const day = v => {const t=timestamp(v);if(t===null)return '';try{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(t).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;}catch{return '';}};
+          const hm = v => {const t=timestamp(v);if(t===null)return '—';try{return new Intl.DateTimeFormat('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t);}catch{return '—';}};
+          const list = (id,k) => {const a=get(id,k);return Array.isArray(a)?a.filter(object):null;};
+          const first = (...v) => v.find(usable)??'—';
+          const joined = (...v) => v.filter(usable).join(' · ');
+          const valueUnit = (v,u,d=0) => numeric(v)===null?'—':fmt(v,d)+(u?' '+u:'');
+          const val = (id,u,d=0) => valueUnit(raw(id),attributesFor(id).unit_of_measurement||u,d);
+          const textRow = (label,details,right='',colour=BLUE) => box('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(label)+'</strong>'+ (details?note(details):'')+'</div><strong style="text-align:right;min-width:0;overflow-wrap:anywhere;color:'+colour+'">'+esc(right)+'</strong></div>');
+          const linkOk = v => typeof v==='string'&&/^https?:\/\//i.test(v);
+
+          const forecasts=[['Today','binary_sensor.fire_danger_northern_slopes_fire_ban_today'],['Tomorrow','binary_sensor.fire_danger_northern_slopes_fire_ban_tomorrow'],['Day 3','binary_sensor.fire_danger_northern_slopes_fire_ban_day_3'],['Day 4','binary_sensor.fire_danger_northern_slopes_fire_ban_day_4']];
+          const colors={'no rating':NEUTRAL,moderate:GREEN,high:'#f5d328',extreme:'#f58220',catastrophic:RED};
+          return note('Northern Slopes')+grid(forecasts.map(([l,id])=>{const rating=get(id,'danger_level_today'),s=raw(id);return box(tile(l,title(rating),colors[String(rating).toLowerCase()]||NEUTRAL)+row('Fire ban',s==='on'?'In effect':s==='off'?'None reported':'Unknown',s==='on'?RED:NEUTRAL));}),2);
+    card_mod:
+      style: 'ha-card { box-shadow: none !important; border: none !important; min-width: 0; }'
     content: |
-      {% set forecasts = [
-        ('Today', 'binary_sensor.fire_danger_northern_slopes_fire_ban_today'),
-        ('Tomorrow', 'binary_sensor.fire_danger_northern_slopes_fire_ban_tomorrow'),
-        ('Day 3', 'binary_sensor.fire_danger_northern_slopes_fire_ban_day_3'),
-        ('Day 4', 'binary_sensor.fire_danger_northern_slopes_fire_ban_day_4')
-      ] %}
-
-      {% set ratings = {
-        'no rating': ('#94a3b8', '#1e293b', 'mdi:fire-off'),
-        'moderate': ('#54a447', '#ffffff', 'mdi:fire'),
-        'high': ('#f5d328', '#222222', 'mdi:fire'),
-        'extreme': ('#f58220', '#222222', 'mdi:fire-alert'),
-        'catastrophic': ('#e53935', '#ffffff', 'mdi:alert-octagon')
-      } %}
-
-      <div class="p-4">
-
-        <div class="flex items-center gap-2 mb-4">
-          <ha-icon icon="mdi:map-marker-outline"
-                   style="--mdc-icon-size: 18px; opacity: 0.6;">
-          </ha-icon>
-
-          <div class="text-sm font-medium">
-            Northern Slopes
-          </div>
-        </div>
-
-        <div class="grid grid-cols-4 gap-2">
-
-          {% for name, entity in forecasts %}
-
-            {% set level = state_attr(entity, 'danger_level_today')
-              | default('Unavailable', true) %}
-
-            {% set colour, text_colour, icon = ratings.get(
-              level | lower | trim,
-              ('#64748b', '#ffffff', 'mdi:help-circle-outline')
-            ) %}
-
-            <div class="text-center min-w-0">
-
-              <div class="text-[11px] opacity-70 mb-2">
-                {{ name }}
-              </div>
-
-              <div class="rounded-xl flex flex-col items-center justify-center gap-1 px-1"
-                   style="background: {{ colour }};
-                          color: {{ text_colour }};
-                          min-height: 76px;">
-
-                <ha-icon icon="{{ icon }}"
-                         style="--mdc-icon-size: 26px;">
-                </ha-icon>
-
-                <div class="font-bold leading-tight"
-                     style="font-size: clamp(8px, 2.5vw, 11px);
-                            overflow-wrap: anywhere;">
-                  {{ level }}
-                </div>
-
-              </div>
-
-              <div class="mt-2 text-[9px] font-medium leading-tight">
-
-                {% if is_state(entity, 'on') %}
-                  <span style="color: #ef5350;">
-                    TOTAL FIRE BAN
-                  </span>
-                {% elif is_state(entity, 'off') %}
-                  <span class="opacity-50">
-                    No fire ban
-                  </span>
-                {% else %}
-                  <span class="opacity-50">
-                    Ban unknown
-                  </span>
-                {% endif %}
-
-              </div>
-
-            </div>
-
-          {% endfor %}
-
-        </div>
-
-        {% set today = forecasts[0][1] %}
-
-        <div class="border-t border-white/10 mt-4 pt-3">
-
-          {% if is_state(today, 'on') %}
-
-            <div class="flex items-center gap-2 text-xs font-medium"
-                 style="color: #ef5350;">
-
-              <ha-icon icon="mdi:alert-circle"
-                       style="--mdc-icon-size: 18px;">
-              </ha-icon>
-
-              Total Fire Ban in effect today
-
-            </div>
-
-          {% elif is_state(today, 'off') %}
-
-            <div class="flex items-center gap-2 text-xs opacity-80">
-
-              <ha-icon icon="mdi:check-circle-outline"
-                       style="color: #66bb6a; --mdc-icon-size: 18px;">
-              </ha-icon>
-
-              No Total Fire Ban today
-
-            </div>
-
-          {% else %}
-
-            <div class="flex items-center gap-2 text-xs opacity-60">
-
-              <ha-icon icon="mdi:help-circle-outline"
-                       style="--mdc-icon-size: 18px;">
-              </ha-icon>
-
-              Fire ban status unavailable
-
-            </div>
-
-          {% endif %}
-
-        </div>
-
+      <div style="padding:8px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums">
+      <div data-main>Waiting for data…</div>
       </div>
-
-  # OFFICIAL WEBSITE
-
   - type: custom:bubble-card
     card_type: button
     button_type: name

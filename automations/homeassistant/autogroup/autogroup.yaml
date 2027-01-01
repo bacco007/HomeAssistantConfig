@@ -1,6 +1,9 @@
 ---
 id: ha_autogroup_bulk
 alias: "[HA] Autogroup - Bulk"
+description: >-
+  Maintain existing general, sports and update groups.
+  Refresh structural membership separately from live membership.
 mode: single
 max_exceeded: silent
 
@@ -13,6 +16,8 @@ triggers:
     id: startup_complete
     entity_id: input_boolean.ha_startup_pending
     to: "off"
+    for:
+      minutes: 2
 
   - trigger: event
     id: group_reload
@@ -21,28 +26,105 @@ triggers:
       domain: group
       service: reload
 
+  - trigger: event
+    id: registry
+    event_type: entity_registry_updated
+    event_data:
+      action: create
+
+  - trigger: event
+    id: registry
+    event_type: entity_registry_updated
+    event_data:
+      action: remove
+
+  - trigger: event
+    id: registry
+    event_type: entity_registry_updated
+    event_data:
+      action: update
+
+  - trigger: event
+    id: manual_refresh
+    event_type: tbsh_autogroup_refresh
+
   - trigger: time_pattern
     id: periodic
     minutes: "/15"
+    seconds: "35"
+
+conditions:
+  # Ignore registry changes that do not affect membership. Limit registry
+  # refreshes to at most one per ten minutes; busy integrations cannot
+  # cause a full scan on every registry event.
+  - condition: template
+    value_template: >-
+      {% if trigger is not defined or trigger.id | default('') != 'registry' %}
+        {{ true }}
+      {% else %}
+        {% set data = trigger.event.data %}
+        {% set changes = data.get('changes') or {} %}
+        {% set structural = data.get('action') in ['create', 'remove']
+          or (data.get('action') == 'update'
+            and ('entity_id' in changes or data.get('old_entity_id')
+                 or 'disabled_by' in changes)) %}
+        {% set ns = namespace(relevant=false) %}
+        {% for eid in [data.get('entity_id'), data.get('old_entity_id')] %}
+          {% if eid is string %}
+            {% set domain = eid.split('.')[0] %}
+            {% if domain in ['media_player', 'light', 'automation', 'remote',
+                'script', 'switch', 'calendar', 'geo_location', 'weather',
+                'person', 'camera', 'alert', 'update']
+              or eid.startswith('input_boolean.alerts_')
+              or eid.startswith('binary_sensor.alerts_')
+              or eid.startswith('binary_sensor.ha_connected_integration_')
+              or eid.startswith('sensor.upcoming_sport_')
+              or eid.startswith('sensor.getdata_livetrafficnsw_')
+              or eid.startswith('sensor.breaches_')
+              or (domain == 'sensor' and
+                  (eid.endswith('_battery') or eid.endswith('_power')))
+              or 'waqi' in eid or 'qbittorrent_' in eid or 'rssfeed_' in eid %}
+              {% set ns.relevant = true %}
+            {% endif %}
+          {% endif %}
+        {% endfor %}
+        {{ structural and ns.relevant
+           and is_state('input_boolean.ha_startup_pending', 'off')
+           and as_timestamp(now()) -
+             as_timestamp(this.attributes.last_triggered | default(none), 0) >= 600 }}
+      {% endif %}
 
 actions:
-  # Safe when run manually, since trigger is not always defined.
-  - if:
-      - condition: trigger
-        id: startup
-    then:
-      - delay: 240
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: startup
+        sequence:
+          - delay: 240
+      - conditions:
+          - condition: trigger
+            id: group_reload
+        sequence:
+          - delay: 5
+      - conditions:
+          - condition: trigger
+            id: registry
+        sequence:
+          # Coalesce bursts and let newly registered entities get states.
+          - delay: 60
 
-  # The service-call event can occur before the YAML reload finishes.
-  # Periodic runs also recover groups if a reload takes longer.
-  - if:
-      - condition: trigger
-        id: group_reload
-    then:
-      - delay: 5
+  - condition: state
+    entity_id: input_boolean.ha_startup_pending
+    state: "off"
+    for:
+      minutes: 2
 
-  # Static metadata only. Do not store all entity IDs or all memberships
-  # in this list. Each group's membership is computed just before group.set.
+  # Full refresh at :00 and :30; at :15 and :45, only live membership.
+  # All explicit refreshes (including Run actions) refresh every group.
+  - variables:
+      full_refresh: >-
+        {{ trigger is not defined or trigger.id | default('') != 'periodic'
+           or trigger.now.minute % 30 == 0 }}
 
   - variables:
       groups:
@@ -299,8 +381,89 @@ actions:
         - "_memory"
         - "_version"
 
+  # Shared classifications are computed once, rather than doing the same
+  # global, sports and integration scans for each related group.
+  - variables:
+      sport_members: >-
+        {% set ns = namespace(with_events=[], without_events=[], this_week=[]) %}
+        {% for entity in states.sensor
+            if entity.entity_id.startswith('sensor.upcoming_sport_')
+            and 'this_week' not in entity.entity_id
+            and 'next_24_hours' not in entity.entity_id %}
+          {% set remaining = entity.attributes.get('remaining_events') %}
+          {% set days = entity.attributes.get('nextevent_timeto') %}
+          {% if remaining is not none %}
+            {% set count = remaining | int(0) %}
+            {% if count > 0 %}
+              {% set ns.with_events = ns.with_events + [entity.entity_id] %}
+              {% if days is not none and days | float(999) <= 7 %}
+                {% set ns.this_week = ns.this_week + [entity.entity_id] %}
+              {% endif %}
+            {% else %}
+              {% set ns.without_events = ns.without_events + [entity.entity_id] %}
+            {% endif %}
+          {% endif %}
+        {% endfor %}
+        {{ {'with_events': ns.with_events,
+            'without_events': ns.without_events,
+            'this_week': ns.this_week} }}
+
+      contains_members: >-
+        {% set ns = namespace(waqi=[], qbittorrent=[], rssfeeds=[]) %}
+        {% if full_refresh %}
+          {% for entity in states %}
+            {% set eid = entity.entity_id %}
+            {% if 'waqi' in eid and 'alert' not in eid and 'group' not in eid %}
+              {% set ns.waqi = ns.waqi + [eid] %}
+            {% endif %}
+            {% if 'qbittorrent_' in eid %}
+              {% set ns.qbittorrent = ns.qbittorrent + [eid] %}
+            {% endif %}
+            {% if 'rssfeed_' in eid %}
+              {% set ns.rssfeeds = ns.rssfeeds + [eid] %}
+            {% endif %}
+          {% endfor %}
+        {% endif %}
+        {{ {'waqi': ns.waqi, 'qbittorrent': ns.qbittorrent,
+            'rssfeeds': ns.rssfeeds} }}
+
+      update_members: >-
+        {% if full_refresh %}
+          {% set live = states.update | map(attribute='entity_id') | list %}
+          {% set supervisor = (integration_entities('hassio')
+            + integration_entities('Supervisor')) | select('in', live) | list %}
+          {% set hacs = integration_entities('hacs') | select('in', live) | list %}
+          {% set unifi = integration_entities('unifi') | select('in', live) | list %}
+          {% set known = supervisor + hacs + unifi %}
+          {% set ns = namespace(docker=[], zigbee2mqtt=[], other=[]) %}
+          {% for eid in live %}
+            {% if 'wud' in eid %}
+              {% set ns.docker = ns.docker + [eid] %}
+            {% endif %}
+            {% if 'z2m' in eid %}
+              {% set ns.zigbee2mqtt = ns.zigbee2mqtt + [eid] %}
+            {% endif %}
+            {% if eid not in known and 'wud' not in eid and 'z2m' not in eid %}
+              {% set ns.other = ns.other + [eid] %}
+            {% endif %}
+          {% endfor %}
+          {{ {'homeassistant': supervisor, 'hacs': hacs, 'unifi': unifi,
+              'docker': ns.docker, 'zigbee2mqtt': ns.zigbee2mqtt,
+              'other': ns.other} }}
+        {% else %}
+          {{ {} }}
+        {% endif %}
+
+      groups_to_refresh: >-
+        {% if full_refresh %}
+          {{ groups }}
+        {% else %}
+          {{ (groups | selectattr('kind', 'eq', 'sport') | list)
+             + (groups | selectattr('id', 'eq', 'geo_location') | list) }}
+        {% endif %}
+
   - repeat:
-      for_each: "{{ groups }}"
+      for_each: "{{ groups_to_refresh }}"
       sequence:
         - alias: Calculate membership for this group only
           variables:
@@ -321,12 +484,7 @@ actions:
                 {% endfor %}
 
               {% elif g.kind == 'contains' %}
-                {% for entity in states if g.contains in entity.entity_id %}
-                  {% if g.id != 'waqi'
-                      or ('alert' not in entity.entity_id and 'group' not in entity.entity_id) %}
-                    {% set ns.items = ns.items + [entity.entity_id] %}
-                  {% endif %}
-                {% endfor %}
+                {% set ns.items = contains_members[g.id] %}
 
               {% elif g.kind == 'battery' %}
                 {% for entity in states.sensor
@@ -336,67 +494,10 @@ actions:
                 {% endfor %}
 
               {% elif g.kind == 'sport' %}
-                {% for entity in states.sensor
-                    if entity.entity_id.startswith('sensor.upcoming_sport_')
-                    and 'this_week' not in entity.entity_id
-                    and 'next_24_hours' not in entity.entity_id %}
-                  {% set remaining = entity.attributes.get('remaining_events') %}
-                  {% set days = entity.attributes.get('nextevent_timeto') %}
-                  {% if remaining is not none %}
-                    {% set count = remaining | int(0) %}
-                    {% if (g.selection == 'with_events' and count > 0)
-                        or (g.selection == 'without_events' and count <= 0)
-                        or (g.selection == 'this_week' and count > 0
-                            and days is not none and days | float(999) <= 7) %}
-                      {% set ns.items = ns.items + [entity.entity_id] %}
-                    {% endif %}
-                  {% endif %}
-                {% endfor %}
+                {% set ns.items = sport_members[g.selection] %}
 
               {% elif g.kind == 'update' %}
-                {% if g.selection in ['homeassistant','other'] %}
-                  {% set supervisor = expand(integration_entities('hassio')
-                    + integration_entities('Supervisor'))
-                    | selectattr('domain','eq','update')
-                    | map(attribute='entity_id') | list %}
-                {% else %}
-                  {% set supervisor = [] %}
-                {% endif %}
-
-                {% if g.selection in ['hacs','other'] %}
-                  {% set hacs = expand(integration_entities('hacs'))
-                    | selectattr('domain','eq','update')
-                    | map(attribute='entity_id') | list %}
-                {% else %}
-                  {% set hacs = [] %}
-                {% endif %}
-
-                {% if g.selection in ['unifi','other'] %}
-                  {% set unifi = expand(integration_entities('unifi'))
-                    | selectattr('domain','eq','update')
-                    | map(attribute='entity_id') | list %}
-                {% else %}
-                  {% set unifi = [] %}
-                {% endif %}
-
-                {% if g.selection == 'homeassistant' %}
-                  {% set ns.items = supervisor %}
-                {% elif g.selection == 'hacs' %}
-                  {% set ns.items = hacs %}
-                {% elif g.selection == 'unifi' %}
-                  {% set ns.items = unifi %}
-                {% else %}
-                  {% set known = supervisor + hacs + unifi %}
-                  {% for entity in states.update %}
-                    {% set eid = entity.entity_id %}
-                    {% if (g.selection == 'docker' and 'wud' in eid)
-                        or (g.selection == 'zigbee2mqtt' and 'z2m' in eid)
-                        or (g.selection == 'other' and eid not in known
-                            and 'wud' not in eid and 'z2m' not in eid) %}
-                      {% set ns.items = ns.items + [eid] %}
-                    {% endif %}
-                  {% endfor %}
-                {% endif %}
+                {% set ns.items = update_members[g.selection] %}
 
               {% elif g.kind == 'docker' %}
                 {% set prefix = g.host ~ '_monitordocker_' %}

@@ -1,18 +1,64 @@
 ---
 - id: "1696920090820"
   alias: "[Admin] Update BOM Average when Unavailable"
-  description: ""
-  trigger:
-    - platform: state
-      entity_id:
-        - sensor.bom_average
-      to: unavailable
-      for:
-        hours: 0
-        minutes: 2
-        seconds: 0
-  condition: []
-  action:
-    - service: multiscrape.trigger_bom_average
-      data: {}
+  description: >-
+    Refresh date-specific BoM climate averages after midnight, with
+    conditional retries and recovery after startup or WAN interruptions.
   mode: single
+  max_exceeded: silent
+  triggers:
+    - trigger: time
+      at:
+        - "00:12:00"
+        - "06:12:00"
+        - "12:12:00"
+        - "18:12:00"
+
+    - trigger: state
+      entity_id: input_boolean.ha_startup_pending
+      to: "off"
+      for:
+        minutes: 3
+
+    - trigger: state
+      entity_id: binary_sensor.connected_wan
+      to: "on"
+      for:
+        minutes: 5
+
+    - trigger: state
+      entity_id: sensor.bom_average
+      to: "unavailable"
+      for:
+        minutes: 5
+
+  conditions:
+    - condition: state
+      entity_id: input_boolean.ha_startup_pending
+      state: "off"
+
+    - condition: state
+      entity_id: binary_sensor.connected_wan
+      state: "on"
+
+    # A successful observation for the current local date doesn't need
+    # another network request. Both downstream temperature inputs must
+    # also be numeric.
+    - condition: template
+      value_template: >-
+        {% set updated = as_datetime(states('sensor.bom_average'), none) %}
+        {{ updated is none
+           or as_local(updated).date() != now().date()
+           or not is_number(state_attr('sensor.bom_average', 'maxtemp_average'))
+           or not is_number(state_attr('sensor.bom_average', 'mintemp_average')) }}
+
+    # Avoid repeatedly triggering the scraper when recovery paths overlap.
+    - condition: template
+      value_template: >-
+        {{ as_timestamp(now()) -
+           as_timestamp(this.attributes.last_triggered | default(none), 0)
+           >= 1800 }}
+
+  actions:
+    - action: multiscrape.trigger_bom_average
+      data: {}

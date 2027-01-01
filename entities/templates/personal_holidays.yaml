@@ -1,0 +1,67 @@
+---
+# Same NSW holiday calendar as sensor.next_holiday.
+triggers:
+  - trigger: homeassistant
+    event: start
+  - trigger: event
+    event_type: event_template_reloaded
+  - trigger: time_pattern
+    hours: /6
+    minutes: '12'
+  - trigger: state
+    entity_id: calendar.australia_nsw
+    from:
+      - unknown
+      - unavailable
+    to:
+      - 'on'
+      - 'off'
+actions:
+  - variables:
+      agenda: {}
+      window_start: "{{ (today_at('00:00') - timedelta(days=7)).isoformat() }}"
+      window_end: "{{ (today_at('00:00') + timedelta(days=123)).isoformat() }}"
+  - if:
+      - condition: template
+        value_template: "{{ has_value('calendar.australia_nsw') }}"
+    then:
+      - action: calendar.get_events
+        continue_on_error: true
+        target:
+          entity_id: calendar.australia_nsw
+        data:
+          start_date_time: "{{ window_start }}"
+          end_date_time: "{{ window_end }}"
+        response_variable: agenda
+  - variables:
+      events: >-
+        {% set result = agenda.get('calendar.australia_nsw', {})
+          if agenda is mapping else {} %}
+        {% set rows = result.get('events', []) if result is mapping else [] %}
+        {% set ns = namespace(events=[]) %}
+        {% for event in (rows if rows is iterable and rows is not string and rows is not mapping else []) if event is mapping %}
+          {% set ns.events = ns.events + [{
+            'summary': event.get('summary', 'Public holiday'),
+            'start': event.get('start'),
+            'end': event.get('end')
+          }] %}
+        {% endfor %}
+        {{ ns.events }}
+      success: >-
+        {{ agenda is mapping
+           and agenda.get('calendar.australia_nsw') is mapping
+           and agenda['calendar.australia_nsw'].get('events') is iterable
+           and agenda['calendar.australia_nsw'].get('events') is not string
+           and agenda['calendar.australia_nsw'].get('events') is not mapping }}
+sensor:
+  - name: Personal Holiday Calendar
+    unique_id: personal_holiday_calendar
+    default_entity_id: sensor.personal_holiday_calendar
+    icon: mdi:calendar-heart
+    availability: "{{ success }}"
+    state: "{{ events | count }}"
+    attributes:
+      events: "{{ events }}"
+      window_start: "{{ window_start }}"
+      window_end: "{{ window_end }}"
+      fetched_at: "{{ now().isoformat() if success else none }}"

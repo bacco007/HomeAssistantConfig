@@ -1,6 +1,7 @@
 ---
 type: custom:statistics-graph-chart-card
-title: Badges · 365 days
+card_header: Badges · 365 days
+y_axis_decimals: 0
 entities:
   - entity: sensor.untappd_bacco007_untappd_total_badges_bacco007
     name: Badges

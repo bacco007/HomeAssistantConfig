@@ -14,6 +14,13 @@ retriever looks the settlement id up in the page's drop-down, chooses it, and
 downloads the box's newest "Hulladéknaptár <year>". The shared
 ``preprocessors.PdfRoundMonthGrid`` reads the table into one block per weekday
 or area; this module only picks the block and adds the weekly general waste.
+
+Kecskemét has a table of its districts instead, read by
+``service.KecskemetCalendar``. ``service.DtkhTownCalendar`` reads the towns that
+print several weekdays into one table; it gives their printed dates only, without
+the general waste. A town whose calendar cannot be read for sure is reported as not
+supported: Szeged links a calendar per postcode and has a source of its own
+(``szegedihulladek_hu``).
 """
 
 import datetime
@@ -33,14 +40,16 @@ from waste_collection_schedule import (
 from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
 from waste_collection_schedule.exceptions import (
+    SourceArgumentException,
     SourceArgumentNotFoundWithSuggestions,
 )
 from waste_collection_schedule.parsers import (
     PdfTextFragment,
     PdfWordLayout,
-    PdfWordLayoutParser,
 )
 from waste_collection_schedule.preprocessors import GridBlock, PdfRoundMonthGrid
+from waste_collection_schedule.service import DtkhTownCalendar as towns
+from waste_collection_schedule.service import KecskemetCalendar as kecskemet
 from waste_collection_schedule.transformers import ICSTransformer
 
 GENERAL = "Vegyes hulladék"
@@ -52,6 +61,7 @@ TREE = "Fenyőfa gyűjtés"
 _SETTLEMENTS_URL = "https://dtkh.hu/telepules"
 _CHOOSE_URL = "https://dtkh.hu/city"
 _CALENDAR = "Hulladéknaptár"
+_KECSKEMET = lookups.normalize_loose(kecskemet.TOWN)
 
 # Row labels of the month table, by the first words of the label's line
 # ("Zöldhulladék lágy", "Szelektív - Dél" and "Műanyag" in the towns that
@@ -108,6 +118,7 @@ _GRID = PdfRoundMonthGrid(
     block_start=SELECTIVE,
     year_pattern=r"(?i)(20\d\d)\b[^\n]*hullad[eé]knapt[aá]r",
     side_margin=40,
+    loose_days=True,
 )
 
 
@@ -139,8 +150,22 @@ _PICK_CALENDAR = lookups.link_pick(
 )
 
 
-def _calendar_url(response: Any, *_keys: Any, **_params: Any) -> str:
+def _not_supported(params: dict) -> SourceArgumentException:
+    return SourceArgumentException(
+        "city",
+        f"The calendar of {params.get('city')} has another layout than those of the "
+        "other settlements and is not supported yet.",
+    )
+
+
+def _calendar_url(response: Any, *_keys: Any, **params: Any) -> str:
     """The newest yearly calendar in the chosen settlement's download box."""
+    # "Hulladéknaptár 2026 - 6710 Szeged": the newest is one calendar per postcode.
+    titles = re.findall(
+        r"Hullad[eé]knapt[aá]r\s+(20\d\d)(\s*-\s*\d{4}\s)?", response.text, re.I
+    )
+    if titles and max(titles)[1]:
+        raise _not_supported(params)
     return _PICK_CALENDAR(response, document=_CALENDAR)
 
 
@@ -164,6 +189,15 @@ def _block_name(block: GridBlock) -> str:
     return name
 
 
+def _weekday_rows(block: GridBlock) -> set[int]:
+    """The weekdays printed on lines of their own left of a block's rounds."""
+    return {
+        day
+        for line in block.side_text.splitlines()
+        if (day := recurrence.weekday(line.strip(" :"))) is not None
+    }
+
+
 def _select(blocks: list[GridBlock], params: dict) -> GridBlock:
     named = [(_block_name(block), block) for block in blocks]
     if len(named) == 1:
@@ -179,8 +213,11 @@ def _select(blocks: list[GridBlock], params: dict) -> GridBlock:
         found = [block for name, block in named if norm and match(name)]
         if len(found) == 1:
             return found[0]
+    names = [name for name, _ in named if name]
+    if not names:
+        raise _not_supported(params)
     raise SourceArgumentNotFoundWithSuggestions(
-        "district", params.get("district"), [name for name, _ in named if name]
+        "district", params.get("district"), names
     )
 
 
@@ -338,14 +375,26 @@ def _weekly(year: int, weekday: int) -> list[datetime.date]:
 
 
 def _rows(
-    layouts: list[PdfWordLayout], source: BaseSource | None = None
+    layouts: list[Any], source: BaseSource | None = None
 ) -> Iterator[tuple[datetime.date, str]]:
     params = source.params if source else {}
+    try:
+        town = towns.town_rows(layouts[0], params)
+    except ValueError as error:
+        raise _not_supported(params) from error
+    if town is not None:
+        yield from town
+        return
+    if lookups.normalize_loose(params.get("city") or "") == _KECSKEMET:
+        yield from kecskemet.read_kecskemet(layouts[0].words, params.get("district"))
+        return
     blocks = _GRID(layouts, source)
+    if any(len(_weekday_rows(block)) > 1 for block in blocks):
+        raise _not_supported(params)
     block = _select(blocks, params)
     layout = layouts[0]
     # One round of one block runs on one weekday. Rows of several weekdays
-    # read into one block (Mindszent prints its weekdays inside the table)
+    # read into one block (a town that prints its weekdays inside the table)
     # would give the household another weekday's dates.
     for label in (SELECTIVE, PAPER, GREEN):
         days = Counter(date.weekday() for date, row in block.rows if row == label)
@@ -431,11 +480,27 @@ class Source(BaseSource):
             "district": "Thursday",
             "street": "Petőfi Sándor utca",
         },
+        "Kecskemet, Petofivaros, Wednesday": {
+            "city": "Kecskemét",
+            "district": "Petőfiváros (szerda)",
+        },
+        "Kecskemet, blocks of flats": {
+            "city": "kecskemet",
+            "district": "Társasházi Belváros",
+        },
+        "Dunapataj Szelid": {"city": "Dunapataj", "district": "Szelid, hétfő"},
+        "Gyal": {"city": "Gyál", "street": "Ady E. u."},
+        "Kalocsa": {"city": "Kalocsa", "district": "Kedd"},
+        "Kiskunhalas": {"city": "Kiskunhalas", "district": "Péntek"},
+        "Mindszent": {"city": "Mindszent", "district": "Csütörtök"},
+        "Paks": {"city": "Paks", "district": "Hétfő"},
     }
 
     ERROR_TEST_CASES: ClassVar[dict] = {
         "Unknown settlement": {"city": "Budapest"},
         "Unknown district": {"city": "Baja", "district": "Szombat"},
+        "Kecskemet without district": {"city": "Kecskemét"},
+        "Szeged, a calendar per postcode": {"city": "Szeged"},
     }
 
     PARAMS = (
@@ -458,10 +523,21 @@ class Source(BaseSource):
             "Kiskunfélegyháza) collect green waste by street: enter your street "
             'as printed there, e.g. "Petőfi Sándor utca", or the full entry '
             'where a street is split by house numbers ("Nádasdy utca 1-5, '
-            '2-10"); leave it empty to skip green waste. Not supported: '
-            "calendars without the month table (Kecskemét, Szeged, Kalocsa, "
-            "Mindszent) or with a misprinted one (Kiskunhalas, Sándorfalva, "
-            "Újszentiván), and Úri, whose calendar is not a PDF."
+            '2-10"); leave it empty to skip green waste. In Kecskemét enter your '
+            'district (városrész) as printed in the calendar, e.g. "Petőfiváros", '
+            'for a block of flats "Társasházi Belváros". The calendar does not say '
+            "when your general waste is collected: add the weekday in brackets, "
+            'e.g. "Petőfiváros (szerda)", or several, "(hétfő, csütörtök)"; '
+            "without it general waste is left out.\n\n"
+            "In Dunapataj, Gyál, Kalocsa, Kiskunhalas, Mindszent and Paks only the "
+            "dates printed in the calendar are given, so general waste is left out, "
+            "in Kalocsa and Kiskunhalas the selective waste too. Enter as district "
+            "the weekday of your green waste in Kalocsa and Kiskunhalas, of your "
+            "selective waste in Mindszent and Paks, of both in Dunapataj; in Gyál "
+            "enter your street.\n\n"
+            "Not supported: Szeged (use the source of Szegedi "
+            "Hulladékgazd. Nonprofit Kft.) and misprinted calendars (Sándorfalva and "
+            "Újszentiván in 2026)."
         ),
         "hu": (
             "A települést úgy írd be, ahogy a https://dtkh.hu/telepules oldalon "
@@ -475,10 +551,21 @@ class Source(BaseSource):
             "zöldhulladék napja utcánként más: az „Utca” mezőt úgy töltsd ki, ahogy "
             "ott áll, például „Petőfi Sándor utca”, vagy a teljes bejegyzéssel, ha az "
             "utca házszám szerint meg van osztva („Nádasdy utca 1-5, 2-10”). Ha "
-            "üresen hagyod, a zöldhulladék dátumai nem jelennek meg. A forrás nem "
-            "kezeli azokat a naptárakat, amelyekben nincs havi táblázat (Kecskemét, "
-            "Szeged, Kalocsa, Mindszent), vagy hibásan van nyomtatva (Kiskunhalas, "
-            "Sándorfalva, Újszentiván), és Úrit sem, mert annak a naptára nem PDF."
+            "üresen hagyod, a zöldhulladék dátumai nem jelennek meg. Kecskeméten a "
+            "„Körzet” mezőbe a városrészedet írd, úgy, ahogy a naptárban szerepel, "
+            "például „Petőfiváros”, társasháznál „Társasházi Belváros”. A naptár nem "
+            "írja, hogy nálad melyik nap viszik a vegyes hulladékot, ezért tedd mögé "
+            "zárójelben a napot, például „Petőfiváros (szerda)”, vagy ha több van, "
+            "„(hétfő, csütörtök)”. Enélkül a vegyes hulladék kimarad.\n\n"
+            "Dunapatajon, Gyálon, Kalocsán, Kiskunhalason, Mindszenten és Pakson csak "
+            "a naptárban kiírt dátumok szerepelnek, ezért a vegyes hulladék kimarad, "
+            "Kalocsán és Kiskunhalason a szelektív is. A „Körzet” mezőbe azt a napot "
+            "írd, amikor Kalocsán és Kiskunhalason a zöldhulladékot, Mindszenten és "
+            "Pakson a szelektívet, Dunapatajon mindkettőt viszik nálad. Gyálon az "
+            "utcádat add meg.\n\n"
+            "A forrás nem kezeli Szegedet (ahhoz a Szegedi Hulladékgazd. Nonprofit "
+            "Kft. forrását használd) és a hibásan nyomtatott naptárakat (2026-ban "
+            "Sándorfalva és Újszentiván)."
         ),
     }
 
@@ -497,7 +584,7 @@ class Source(BaseSource):
             ),
         ),
     )
-    parse = PdfWordLayoutParser(min_words=100)
+    parse = towns.LayoutParser(min_words=100)
     preprocess = staticmethod(_rows)
     transform = ICSTransformer(
         type_value_map={
@@ -506,5 +593,9 @@ class Source(BaseSource):
             PAPER: wt.PAPER,
             GREEN: wt.GARDEN_WASTE,
             TREE: wt.GARDEN_WASTE,
+            kecskemet.MIXED: wt.GENERAL_WASTE,
+            kecskemet.SELECTIVE: wt.RECYCLABLES,
+            kecskemet.GREEN: wt.GARDEN_WASTE,
+            kecskemet.TREE: wt.GARDEN_WASTE,
         }
     )

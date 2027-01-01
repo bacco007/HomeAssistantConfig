@@ -1,21 +1,97 @@
 ---
-type: custom:tailwindcss-template-card
-ignore_line_breaks: true
-content: '{% macro val(e,d=1,u='''',scale=1) %}{% if is_number(states(e)) %}{{ (states(e)|float / scale)|round(d) }}{{ u }}{%
-  else %}—{% endif %}{% endmacro %}<div class="p-4"><div class="text-xs uppercase tracking-widest opacity-60">Forecast comparison</div><div
-  class="text-lg font-semibold mb-3">Solar outlook</div><div class="mb-3"><div class="flex justify-between text-sm"><span>Solcast
-  today</span><b>{{ val(''sensor.solcast_pv_forecast_forecast_today'',2,'' kWh'',1) }}</b></div><div class="h-2 rounded-full
-  bg-white/10 mt-1 overflow-hidden">{% if is_number(states(''sensor.solcast_pv_forecast_forecast_today'')) %}<div class="h-full
-  rounded-full" style="background:#fbbf24;width:{{ [[states(''sensor.solcast_pv_forecast_forecast_today'')|float / (80) * 100,0]|max,100]|min }}%"></div>{%
-  endif %}</div></div><div class="mb-3"><div class="flex justify-between text-sm"><span>Forecast.Solar today</span><b>{{ val(''sensor.energy_production_today'',2,'' kWh'',1) }}</b></div><div
-  class="h-2 rounded-full bg-white/10 mt-1 overflow-hidden">{% if is_number(states(''sensor.energy_production_today'')) %}<div
-  class="h-full rounded-full" style="background:#60a5fa;width:{{ [[states(''sensor.energy_production_today'')|float / (80) * 100,0]|max,100]|min }}%"></div>{%
-  endif %}</div></div><div class="mb-3"><div class="flex justify-between text-sm"><span>Weather station today</span><b>{{ val(''sensor.ws_solar_forecast_today'',2,'' kWh'',1) }}</b></div><div
-  class="h-2 rounded-full bg-white/10 mt-1 overflow-hidden">{% if is_number(states(''sensor.ws_solar_forecast_today'')) %}<div
-  class="h-full rounded-full" style="background:#4ade80;width:{{ [[states(''sensor.ws_solar_forecast_today'')|float / (80) * 100,0]|max,100]|min }}%"></div>{%
-  endif %}</div></div><div class="mb-3"><div class="flex justify-between text-sm"><span>Actual today</span><b>{{ val(''sensor.goodwe_today_s_pv_generation'',2,'' kWh'',1) }}</b></div><div
-  class="h-2 rounded-full bg-white/10 mt-1 overflow-hidden">{% if is_number(states(''sensor.goodwe_today_s_pv_generation''))
-  %}<div class="h-full rounded-full" style="background:#a78bfa;width:{{ [[states(''sensor.goodwe_today_s_pv_generation'')|float / (80) * 100,0]|max,100]|min }}%"></div>{%
-  endif %}</div></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Solcast remaining</span><b>{{ val(''sensor.solcast_pv_forecast_forecast_remaining_today'',1,'' kWh'',1) }}</b></div></div>'
+type: custom:tailwind-template-card
+parse_jinja: false
+entities:
+  - sensor.energy_production_today
+  - sensor.goodwe_today_s_pv_generation
+  - sensor.solcast_pv_forecast_forecast_remaining_today
+  - sensor.solcast_pv_forecast_forecast_today
+  - sensor.solcast_pv_forecast_forecast_tomorrow
+  - sensor.ws_solar_forecast_today
+actions:
+  - selector: '[data-entity]'
+    type: click
+    call: moreInfo(this.dataset.entity)
+bindings:
+  - selector: '[data-reading]'
+    type: text
+    bind: |
+      const num = id => {
+        const raw = hass.states[id]?.state;
+        if (typeof raw !== 'string' || raw.trim() === '') return null;
+        const n = Number(raw);
+        return Number.isFinite(n) ? n : null;
+      };
+      const n = num(this.dataset.reading);
+      if (n === null || (this.dataset.nonnegative === 'true' && n < 0)) return '—';
+      const value = n * Number(this.dataset.factor || '1');
+      const prefix = this.dataset.prefix || '';
+      const rendered = value.toFixed(Number(this.dataset.decimals || '1'));
+      return (prefix === '$' && rendered.startsWith('-') ? '-$' + rendered.slice(1) : prefix + rendered) + (this.dataset.unit || '');
+  - selector: '[data-bar]'
+    type: style
+    bind: |
+      const num = id => {
+        const raw = hass.states[id]?.state;
+        if (typeof raw !== 'string' || raw.trim() === '') return null;
+        const n = Number(raw);
+        return Number.isFinite(n) ? n : null;
+      };
+      const n = num(this.dataset.bar);
+      const ids = (this.dataset.compare || '').split(',').filter(Boolean);
+      const max = this.dataset.limitEntity ? num(this.dataset.limitEntity) :
+        this.dataset.limit ? Number(this.dataset.limit) :
+        Math.max(0.1, ...ids.map(id => num(id)).filter(n => n !== null && n >= 0));
+      if (n === null || n < 0 || max === null || max <= 0) return 'width:0%;background:' + this.dataset.colour;
+      return 'width:' + Math.min(100, Math.max(0, n / max * 100)) + '%;background:' + this.dataset.colour;
+content: |-
+  <div class="@container p-3 min-w-0 space-y-2">
+  <div class="text-base font-semibold mb-3">Solar outlook</div>
+  <button type="button" data-entity="sensor.solcast_pv_forecast_forecast_today" aria-label="Solcast total: details" class="w-full text-left px-0 py-1 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+  <div class="flex justify-between gap-2 text-sm">
+  <span>Solcast total</span>
+  <span class="font-semibold tabular-nums" style="color:#fbbf24" data-reading="sensor.solcast_pv_forecast_forecast_today" data-unit=" kWh" data-decimals="2" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+  <div class="h-2 rounded-full mt-1.5 overflow-hidden" style="background:rgba(128,128,128,.18)">
+  <div class="h-full rounded-full" data-bar="sensor.solcast_pv_forecast_forecast_today" data-colour="#fbbf24" data-compare="sensor.solcast_pv_forecast_forecast_today,sensor.energy_production_today,sensor.ws_solar_forecast_today,sensor.goodwe_today_s_pv_generation" style="width:0%;background:#fbbf24"></div>
+  </div>
+  </button>
+  <button type="button" data-entity="sensor.energy_production_today" aria-label="Forecast.Solar total: details" class="w-full text-left px-0 py-1 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+  <div class="flex justify-between gap-2 text-sm">
+  <span>Forecast.Solar total</span>
+  <span class="font-semibold tabular-nums" style="color:#60a5fa" data-reading="sensor.energy_production_today" data-unit=" kWh" data-decimals="2" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+  <div class="h-2 rounded-full mt-1.5 overflow-hidden" style="background:rgba(128,128,128,.18)">
+  <div class="h-full rounded-full" data-bar="sensor.energy_production_today" data-colour="#60a5fa" data-compare="sensor.solcast_pv_forecast_forecast_today,sensor.energy_production_today,sensor.ws_solar_forecast_today,sensor.goodwe_today_s_pv_generation" style="width:0%;background:#60a5fa"></div>
+  </div>
+  </button>
+  <button type="button" data-entity="sensor.ws_solar_forecast_today" aria-label="Weather station total: details" class="w-full text-left px-0 py-1 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+  <div class="flex justify-between gap-2 text-sm">
+  <span>Weather station total</span>
+  <span class="font-semibold tabular-nums" style="color:#4ade80" data-reading="sensor.ws_solar_forecast_today" data-unit=" kWh" data-decimals="2" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+  <div class="h-2 rounded-full mt-1.5 overflow-hidden" style="background:rgba(128,128,128,.18)">
+  <div class="h-full rounded-full" data-bar="sensor.ws_solar_forecast_today" data-colour="#4ade80" data-compare="sensor.solcast_pv_forecast_forecast_today,sensor.energy_production_today,sensor.ws_solar_forecast_today,sensor.goodwe_today_s_pv_generation" style="width:0%;background:#4ade80"></div>
+  </div>
+  </button>
+  <button type="button" data-entity="sensor.goodwe_today_s_pv_generation" aria-label="Actual generated: details" class="w-full text-left px-0 py-1 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+  <div class="flex justify-between gap-2 text-sm">
+  <span>Actual generated</span>
+  <span class="font-semibold tabular-nums" style="color:#a78bfa" data-reading="sensor.goodwe_today_s_pv_generation" data-unit=" kWh" data-decimals="2" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+  <div class="h-2 rounded-full mt-1.5 overflow-hidden" style="background:rgba(128,128,128,.18)">
+  <div class="h-full rounded-full" data-bar="sensor.goodwe_today_s_pv_generation" data-colour="#a78bfa" data-compare="sensor.solcast_pv_forecast_forecast_today,sensor.energy_production_today,sensor.ws_solar_forecast_today,sensor.goodwe_today_s_pv_generation" style="width:0%;background:#a78bfa"></div>
+  </div>
+  </button>
+  <div class="grid grid-cols-2 gap-2">
+  <button type="button" data-entity="sensor.solcast_pv_forecast_forecast_remaining_today" aria-label="Solcast remaining: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+  <div class="text-xs opacity-75">Solcast remaining</div>
+  <div class="text-lg leading-tight mt-1">
+  <span class="font-semibold tabular-nums" style="color:#fbbf24" data-reading="sensor.solcast_pv_forecast_forecast_remaining_today" data-unit=" kWh" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+  </button>
+  <button type="button" data-entity="sensor.solcast_pv_forecast_forecast_tomorrow" aria-label="Solcast tomorrow: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+  <div class="text-xs opacity-75">Solcast tomorrow</div>
+  <div class="text-lg leading-tight mt-1">
+  <span class="font-semibold tabular-nums" style="color:#fbbf24" data-reading="sensor.solcast_pv_forecast_forecast_tomorrow" data-unit=" kWh" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+  </button>
+  </div>
+  <div class="text-xs opacity-65 mt-2">Today’s totals share one scale; remaining and tomorrow are separate forecasts.</div>
+  </div>
 view_layout:
   grid-area: forecast

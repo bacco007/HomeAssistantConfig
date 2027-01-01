@@ -1,0 +1,37 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Quale paese?",
+        "data": {
+          "country": "Paese"
+        }
+      },
+      "region": {
+        "title": "Quale regione?",
+        "description": "Alcune festività valgono solo in certe regioni, e le vacanze scolastiche spesso cambiano. Senza regione vedi solo le festività nazionali.",
+        "data": {
+          "region": "Regione per le festività",
+          "school_region": "Regione per le vacanze scolastiche"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "dayoffpilot.com non ha risposto. Riprova."
+    },
+    "abort": {
+      "already_configured": "Questo luogo è già configurato.",
+      "cannot_connect": "dayoffpilot.com non ha risposto. Riprova più tardi."
+    }
+  },
+  "entity": {
+    "calendar": {
+      "public_holidays": {
+        "name": "Festività"
+      },
+      "school_holidays": {
+        "name": "Vacanze scolastiche"
+      }
+    }
+  }
+}

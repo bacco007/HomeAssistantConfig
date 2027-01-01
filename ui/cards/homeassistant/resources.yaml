@@ -10,8 +10,120 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.home_assistant_core_cpu_percent
+      - sensor.home_assistant_core_memory_percent
+      - sensor.home_assistant_supervisor_cpu_percent
+      - sensor.home_assistant_supervisor_memory_percent
+      - sensor.load_15m
+      - sensor.load_1m
+      - sensor.load_5m
+      - sensor.mariadb_cpu_percent
+      - sensor.mariadb_memory_percent
+      - sensor.memory_free
+      - sensor.memory_use
+      - sensor.memory_use_percent
+      - sensor.processor_use
+      - sensor.swap_use_percent
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-memory-bar]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const p=nn(raw('sensor.memory_use_percent'));return bar([[p!==null&&p<=100?p:null,p!==null&&p>=90?RED:p!==null&&p>=75?AMBER:PURPLE]],7);
+      - selector: '[data-reading]'
+        type: text
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const d=this.dataset, id=d.reading;
+          if(d.kind==='time')return localTime(raw(id));
+          if(d.kind==='influx'){
+            const n=nn(raw(id)); if(n===null)return '—';
+            return attributesFor(id).unit_of_measurement==='MiB'?fmt(n/1024,2)+' GiB':reading(id,1);
+          }
+          return reading(id,Number(d.decimals||0),d.kind);
     card_mod:
       style: |-
         ha-card {
@@ -19,64 +131,28 @@ cards:
           border: none !important;
           min-width: 0;
         }
-    content: |-
-      {% macro val(e, places=1, factor=1, unit=none) -%}
-        {% set n=states(e)|float(none) %}
-        {% set u=state_attr(e,'unit_of_measurement') if unit is none else unit %}
-        {% if n is not none %}{{ ('%.'~places~'f')|format(n*factor) }}{% if u %}<span class="text-xs font-normal opacity-75"> {{ u|e }}</span>{% endif %}
-        {% elif has_value(e) %}{{ states(e)|replace('_',' ')|e }}
-        {% else %}—{% endif %}
-      {%- endmacro %}
-      {% macro tile(label,e,icon,color='#60a5fa',places=1,factor=1,unit=none) -%}
-        <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.075)">
-          <div class="text-xs flex items-center gap-1" style="color:var(--secondary-text-color)"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:17px;color:{{ color }};flex-shrink:0"></ha-icon>{{ label }}</div>
-          <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ color }};overflow-wrap:anywhere">{{ val(e,places,factor,unit) }}</div>
-        </div>
-      {%- endmacro %}
-      {% macro row(label,e,places=1,factor=1,unit=none) -%}
-        <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ val(e,places,factor,unit) }}</span></div>
-      {%- endmacro %}
-      {% macro clock(e,fmt='%H:%M') -%}
-        {% set d=as_datetime(states(e),none) if has_value(e) else none %}{{ as_local(d).strftime(fmt) if d is not none else '—' }}
-      {%- endmacro %}
-      {% macro dt(v,fmt='%H:%M') -%}
-        {% set d=as_datetime(v,none) %}{% if d is not none %}{{ (as_local(d) if d.tzinfo is not none else d).strftime(fmt) }}{% endif %}
-      {%- endmacro %}
-      {% macro num(v,p=0,suffix='') -%}
-        {% set n=v|float(none) %}{{ (('%.'~p~'f')|format(n))~suffix if n is not none else '—' }}
-      {%- endmacro %}
-      {% macro heading(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
-
-      {% macro chip(text,color) -%}<span class="rounded-md px-2 py-0.5 text-xs font-medium" style="background:rgba(128,128,128,.09);color:{{ color }}">{{ text|e }}</span>{%- endmacro %}
-      {% macro link(label,path) -%}<a href="{{ path }}" style="color:#60a5fa;font-size:12px;text-decoration:none">{{ label }} ↗</a>{%- endmacro %}
-      {% macro list_strings(e,key,limit=12) -%}
-        {% set items=state_attr(e,key) %}
-        {% if not has_value(e) %}<div class="text-xs opacity-75">Source unavailable</div>
-        {% elif items is sequence and items is not string and items is not mapping %}
-          {% for item in items[:limit] %}
-            <div class="text-xs py-1.5 break-words" style="border-bottom:1px solid rgba(128,128,128,.11)">{{ item|string|e }}</div>
-          {% else %}<div class="text-xs opacity-70">No details reported</div>{% endfor %}
-          {% if items|count>limit %}<div class="text-xs opacity-65 mt-1">Showing {{ limit }} of {{ items|count }}</div>{% endif %}
-        {% else %}<div class="text-xs opacity-75">Details unavailable</div>{% endif %}
-      {%- endmacro %}
-      <div class="p-2">
-      <div class="grid grid-cols-2 gap-2 mt-2">
-      {{ tile("Host CPU","sensor.processor_use","mdi:cpu-64-bit","#60a5fa",1,1,none) }}
-      {{ tile("Host memory","sensor.memory_use_percent","mdi:memory","#a78bfa",1,1,none) }}
-      {{ tile("Core CPU","sensor.home_assistant_core_cpu_percent","mdi:cpu-64-bit","#60a5fa",2,1,none) }}
-      {{ tile("Core memory","sensor.home_assistant_core_memory_percent","mdi:memory","#a78bfa",2,1,none) }}
-      {{ tile("MariaDB CPU","sensor.mariadb_cpu_percent","mdi:database","#2dd4bf",2,1,none) }}
-      {{ tile("MariaDB memory","sensor.mariadb_memory_percent","mdi:database","#fbbf24",2,1,none) }}
+    content: |
+      <div style="padding:8px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums">
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0">
+      <button type="button" data-entity="sensor.processor_use" aria-label="Host CPU details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)"><ha-icon icon="mdi:cpu-64-bit" style="--mdc-icon-size:15px;color:#60a5fa;flex-shrink:0"></ha-icon>Host CPU</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.processor_use" data-decimals="1" data-kind="number" style="color:#60a5fa">—</span></div></button>
+      <button type="button" data-entity="sensor.memory_use_percent" aria-label="Host memory details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)"><ha-icon icon="mdi:memory" style="--mdc-icon-size:15px;color:#a78bfa;flex-shrink:0"></ha-icon>Host memory</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.memory_use_percent" data-decimals="1" data-kind="number" style="color:#a78bfa">—</span></div></button>
+      <button type="button" data-entity="sensor.home_assistant_core_cpu_percent" aria-label="Core CPU details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)"><ha-icon icon="mdi:cpu-64-bit" style="--mdc-icon-size:15px;color:#60a5fa;flex-shrink:0"></ha-icon>Core CPU</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.home_assistant_core_cpu_percent" data-decimals="2" data-kind="number" style="color:#60a5fa">—</span></div></button>
+      <button type="button" data-entity="sensor.home_assistant_core_memory_percent" aria-label="Core memory details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)"><ha-icon icon="mdi:memory" style="--mdc-icon-size:15px;color:#a78bfa;flex-shrink:0"></ha-icon>Core memory</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.home_assistant_core_memory_percent" data-decimals="2" data-kind="number" style="color:#a78bfa">—</span></div></button>
+      <button type="button" data-entity="sensor.mariadb_cpu_percent" aria-label="MariaDB CPU details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)"><ha-icon icon="mdi:cpu-64-bit" style="--mdc-icon-size:15px;color:#60a5fa;flex-shrink:0"></ha-icon>MariaDB CPU</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.mariadb_cpu_percent" data-decimals="2" data-kind="number" style="color:#60a5fa">—</span></div></button>
+      <button type="button" data-entity="sensor.mariadb_memory_percent" aria-label="MariaDB memory details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)"><ha-icon icon="mdi:memory" style="--mdc-icon-size:15px;color:#a78bfa;flex-shrink:0"></ha-icon>MariaDB memory</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.mariadb_memory_percent" data-decimals="2" data-kind="number" style="color:#a78bfa">—</span></div></button>
+      <button type="button" data-entity="sensor.home_assistant_supervisor_cpu_percent" aria-label="Supervisor CPU details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)"><ha-icon icon="mdi:cpu-64-bit" style="--mdc-icon-size:15px;color:#60a5fa;flex-shrink:0"></ha-icon>Supervisor CPU</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.home_assistant_supervisor_cpu_percent" data-decimals="2" data-kind="number" style="color:#60a5fa">—</span></div></button>
+      <button type="button" data-entity="sensor.home_assistant_supervisor_memory_percent" aria-label="Supervisor memory details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)"><ha-icon icon="mdi:memory" style="--mdc-icon-size:15px;color:#a78bfa;flex-shrink:0"></ha-icon>Supervisor memory</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.home_assistant_supervisor_memory_percent" data-decimals="2" data-kind="number" style="color:#a78bfa">—</span></div></button>
       </div>
-      {{ heading('Host memory') }}
-      {% set m=states('sensor.memory_use_percent')|float(none) %}
-      <div class="rounded-lg" style="height:6px;background:rgba(128,128,128,.13);overflow:hidden"><div style="height:100%;width:{{ [100,[0,m]|max]|min if m is not none else 0 }}%;background:#a78bfa"></div></div>
-      {{ row("Memory used","sensor.memory_use",0,1,none) }}
-      {{ row("Memory free","sensor.memory_free",0,1,none) }}
-      {{ row("Swap used","sensor.swap_use_percent",1,1,none) }}
-      {{ row("Supervisor CPU","sensor.home_assistant_supervisor_cpu_percent",2,1,none) }}
-      {{ row("Supervisor memory","sensor.home_assistant_supervisor_memory_percent",2,1,none) }}{{ heading("System load") }}
-      <div class="grid grid-cols-3 gap-2">{% for label,e in [['1 min','sensor.load_1m'],['5 min','sensor.load_5m'],['15 min','sensor.load_15m']] %}
-      <div class="rounded-lg p-2 text-center" style="background:rgba(128,128,128,.065)"><div class="text-xs opacity-75">{{ label }}</div><div class="font-semibold text-lg">{{ val(e,2) }}</div></div>{% endfor %}</div>
-      <div class="text-xs opacity-65 mt-2">Host and container percentages have different scopes; container values are not added together.</div>
+      <div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">Host memory</div>
+      <div data-memory-bar>Waiting for data…</div>
+      <button type="button" data-entity="sensor.memory_use" aria-label="Memory used details" style="width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;color:inherit;border:0;border-top:1px solid rgba(128,128,128,.12);background:none;padding:6px 0;font-size:12px;cursor:pointer"><span style="color:var(--secondary-text-color)">Memory used</span><span style="text-align:right;font-weight:550"><span data-reading="sensor.memory_use" data-decimals="0" data-kind="number" style="color:var(--primary-text-color)">—</span></span></button>
+      <button type="button" data-entity="sensor.memory_free" aria-label="Memory free details" style="width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;color:inherit;border:0;border-top:1px solid rgba(128,128,128,.12);background:none;padding:6px 0;font-size:12px;cursor:pointer"><span style="color:var(--secondary-text-color)">Memory free</span><span style="text-align:right;font-weight:550"><span data-reading="sensor.memory_free" data-decimals="0" data-kind="number" style="color:var(--primary-text-color)">—</span></span></button>
+      <button type="button" data-entity="sensor.swap_use_percent" aria-label="Swap used details" style="width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;color:inherit;border:0;border-top:1px solid rgba(128,128,128,.12);background:none;padding:6px 0;font-size:12px;cursor:pointer"><span style="color:var(--secondary-text-color)">Swap used</span><span style="text-align:right;font-weight:550"><span data-reading="sensor.swap_use_percent" data-decimals="1" data-kind="number" style="color:var(--primary-text-color)">—</span></span></button>
+      <div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">System load</div>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0">
+      <button type="button" data-entity="sensor.load_1m" aria-label="1 min details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">1 min</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.load_1m" data-decimals="2" data-kind="number" style="color:var(--primary-text-color)">—</span></div></button>
+      <button type="button" data-entity="sensor.load_5m" aria-label="5 min details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">5 min</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.load_5m" data-decimals="2" data-kind="number" style="color:var(--primary-text-color)">—</span></div></button>
+      <button type="button" data-entity="sensor.load_15m" aria-label="15 min details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)">15 min</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.load_15m" data-decimals="2" data-kind="number" style="color:var(--primary-text-color)">—</span></div></button>
+      </div>
+      <div style="font-size:11px;opacity:.72;margin:6px 0">Host and container percentages have different scopes; do not add them together.</div>
       </div>

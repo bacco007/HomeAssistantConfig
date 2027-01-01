@@ -207,6 +207,9 @@
       "sun_next_setting_astro": {
         "name": "Volgende zonsondergang astronomisch"
       },
+      "sun_next_sunset": {
+        "name": "Volgende zonsondergang aan de horizon"
+      },
       "sun_next_rising": {
         "name": "Volgende zonsopkomst"
       },
@@ -215,6 +218,9 @@
       },
       "sun_next_rising_astro": {
         "name": "Volgende zonsopkomst astronomisch"
+      },
+      "sun_next_sunrise": {
+        "name": "Volgende zonsopkomst aan de horizon"
       },
       "sun_constellation": {
         "name": "Sterrenbeeld zon"

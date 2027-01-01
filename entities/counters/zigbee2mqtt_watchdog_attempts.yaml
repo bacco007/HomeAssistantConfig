@@ -1,0 +1,9 @@
+---
+zigbee2mqtt_watchdog_attempts:
+  name: "[Zigbee2MQTT] Automatic recovery attempts"
+  icon: mdi:counter
+  initial: 0
+  minimum: 0
+  maximum: 2
+  step: 1
+  restore: true

@@ -1,0 +1,6 @@
+---
+zigbee2mqtt_watchdog_last_attempt:
+  name: "[Zigbee2MQTT] Last recovery attempt"
+  icon: mdi:clock-outline
+  has_date: true
+  has_time: true

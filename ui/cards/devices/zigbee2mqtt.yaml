@@ -10,7 +10,8 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
-  - type: custom:tailwindcss-template-card
+  - type: custom:tailwind-template-card
+    parse_jinja: true
     ignore_line_breaks: true
     card_mod:
       style: |-
@@ -99,3 +100,31 @@ cards:
       style: |-
         #states > * { margin: 0 !important; }
         ha-card { box-shadow: none !important; }
+  - type: grid
+    columns: 2
+    square: false
+    cards:
+      - type: button
+        name: Enable join
+        icon: mdi:lock-open-outline
+        tap_action:
+          action: perform-action
+          perform_action: automation.trigger
+          target:
+            entity_id: automation.zigbee2mqtt_enable_z2m_join
+          data:
+            skip_condition: true
+          confirmation:
+            text: Allow new Zigbee devices to join?
+      - type: button
+        name: Disable join
+        icon: mdi:lock-outline
+        tap_action:
+          action: perform-action
+          perform_action: automation.trigger
+          target:
+            entity_id: automation.zigbee2mqtt_disable_z2m_join
+          data:
+            skip_condition: true
+          confirmation:
+            text: Disable Zigbee joining?

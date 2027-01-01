@@ -1,107 +1,130 @@
 ---
-type: custom:tailwindcss-template-card
-ignore_line_breaks: true
+type: custom:tailwind-template-card
 card_mod:
   style: |
     ha-card { box-shadow: none !important; border: none !important; }
-content: |-
-  {%- set series = state_attr('sensor.personal_health_history','series') or {} -%}
-  {%- set days = {'Last 7 days':7,'Last 14 days':14,'Last 30 days':30,'Last 90 days':90,'Last 180 days':180,'Last 365 days':365}.get(states('input_select.health_period'),30) -%}
-  {%- set midnight = today_at('00:00') -%}
-  {%- set start = as_timestamp(midnight - timedelta(days=days-1)) -%}
-  {%- set end = as_timestamp(midnight + timedelta(days=1)) -%}
-  {%- set definitions = [["hrv", "HRV", "#a78bfa"]] -%}
-  {%- set data = namespace(traces=[], values=[], count=0, thinned=false) -%}
-  {%- for key, label, colour in definitions -%}
-  {%- set points = namespace(rows=[]) -%}
-  {%- for row in series.get(key,[]) -%}
-  {%- if row is sequence and row is not string and row|count == 2 -%}
-  {%- set raw = row[0]|string -%}
-  {%- set parsed = as_datetime(raw,none) -%}
-  {%- set t = as_timestamp(parsed.replace(tzinfo=midnight.tzinfo),none) if parsed is not none and raw|length == 10 else as_timestamp(raw,none) -%}
-  {%- set v = row[1]|float(none) -%}
-  {%- if t is not none and v is not none and start <= t < end -%}
-  {%- set points.rows = points.rows + [{'t':t,'v':v}] -%}
-  {%- endif -%}
-  {%- endif -%}
-  {%- endfor -%}
-  {%- set ordered = points.rows|sort(attribute='t') -%}
-  {%- set count = ordered|count -%}
-  {%- set sampled = namespace(rows=[]) -%}
-  {%- if count > 100 -%}
-  {%- set data.thinned = true -%}
-  {%- set step = (count/48)|round(0,'ceil')|int -%}
-  {%- set sampled.rows = [ordered[0],ordered[-1]] -%}
-  {%- for i in range(0,count,step) -%}
-  {%- set bucket = ordered[i:i+step] -%}
-  {%- set sampled.rows = sampled.rows + [bucket|min(attribute='v'),bucket|max(attribute='v')] -%}
-  {%- endfor -%}
-  {%- else -%}
-  {%- set sampled.rows = ordered -%}
-  {%- endif -%}
-  {%- set data.traces = data.traces + [{'label':label,'colour':colour,'rows':sampled.rows,'count':count,'latest':ordered[-1] if count else none,'min':(ordered|min(attribute='v')).v if count else none,'max':(ordered|max(attribute='v')).v if count else none}] -%}
-  {%- set data.count = data.count + count -%}
-  {%- if count -%}
-  {%- set data.values = data.values + [(ordered|min(attribute='v')).v,(ordered|max(attribute='v')).v] -%}
-  {%- endif -%}
-  {%- endfor -%}
-  <div style="padding:12px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
-      <div style="font-size:13px;font-weight:600">Collected HRV (ms)</div>
-      <div style="font-size:11px;color:var(--secondary-text-color);white-space:nowrap">{{ days }}d</div>
-    </div>
-  {%- if data.count == 0 -%}
-      <div style="padding:12px;border-radius:9px;background:rgba(128,128,128,.07);display:flex;align-items:center;gap:8px;color:var(--secondary-text-color);font-size:12px">
-        <ha-icon icon="mdi:chart-scatter-plot" style="--mdc-icon-size:20px"></ha-icon>
-        {{ 'Waiting for collected measurements in this period' if has_value('sensor.personal_health_history') else 'Measurement history sensor unavailable' }}
-      </div>
-  {%- else -%}
-  {%- set actual_min = data.values|min -%}
-  {%- set actual_max = data.values|max -%}
-  {%- set pad = [0.1,(actual_max-actual_min)*0.09,actual_max|abs*0.015]|max -%}
-  {%- set low = actual_min-pad -%}
-  {%- set high = actual_max+pad -%}
+content: |
+  <div style="padding:8px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums"><div data-main>Waiting for data…</div></div>
+parse_jinja: false
+entities:
+  - input_select.health_period
+  - sensor.personal_health_history
+  - sensor.date
+bindings:
+  - selector: '[data-main]'
+    type: html
+    bind: |
+      const formatterCache = new Map();
+      const getFormatter = (locale, options) => {
+        const key = JSON.stringify([locale, options]);
+        if (!formatterCache.has(key)) formatterCache.set(key, new Intl.DateTimeFormat(locale, options));
+        return formatterCache.get(key);
+      };
+      const raw = id => hass.states[id]?.state;
+      const attributesFor = id => hass.states[id]?.attributes || {};
+      const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+      const available = id => usable(raw(id));
+      const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+      const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+      const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+      const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+      const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+      const countFmt = v => fmt(count(v));
+      const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+      const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+      const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+      const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+      const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+      const reading = (id,places=1,kind='number') => {
+        if(!available(id))return '—';
+        const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+        if(kind==='state')return title(v);
+        if(kind==='version')return String(v);
+        if(kind==='count')return countFmt(v);
+        if(n===null)return '—';
+        return fmt(n,places)+(usable(unit)?' '+unit:'');
+      };
+      const timestamp = v => {
+        if(!usable(v))return null;
+        const num=numeric(v);
+        if(num!==null)return num>0&&num<8.64e15?(num<1e11?num*1000:num):null;
+        const t=typeof v==='string'?Date.parse(v):NaN;return Number.isFinite(t)&&t>0?t:null;
+      };
+      const localTime = (v,year=false) => {
+        const t=timestamp(v); if(t===null)return '—';
+        const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+        try{return getFormatter('en-AU',options).format(t);}catch{return '—';}
+      };
+      const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+      const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
 
-      <div style="display:grid;grid-template-columns:38px minmax(0,1fr);column-gap:5px">
-        <div style="position:relative;height:134px;font-size:10px;color:var(--secondary-text-color);text-align:right">
-  {%- for i in range(5) -%}
-  {%- set value = high-(high-low)*i/4 -%}
-            <div style="position:absolute;right:3px;top:{{ i*25 }}%;transform:translateY(-50%);white-space:nowrap">{{ value|round(2) }}</div>
-  {%- endfor -%}
-        </div>
-        <div style="position:relative;height:134px;margin:0 4px;min-width:0">
-  {%- for i in range(5) -%}
-            <div style="position:absolute;top:{{ i*25 }}%;left:0;right:0;border-top:1px solid rgba(128,128,128,.16)"></div>
-  {%- endfor -%}
-  {%- for i in range(5) -%}
-            <div style="position:absolute;left:{{ i*25 }}%;top:0;bottom:0;border-left:1px solid rgba(128,128,128,.10)"></div>
-  {%- endfor -%}
-  {%- for trace in data.traces -%}
-  {%- for pt in trace.rows -%}
-  {%- set x = (pt.t-start)/(end-start)*100 -%}
-  {%- set y = (pt.v-low)/(high-low)*100 -%}
-              <div title="{{ trace.label|e }} · {{ pt.v|round(2) }} · {{ pt.t|timestamp_custom('%d %b %Y',true) }}" style="position:absolute;left:{{ x|round(2) }}%;bottom:{{ y|round(2) }}%;transform:translate(-50%,50%);width:6px;height:6px;border-radius:50%;background:{{ trace.colour }};opacity:.90"></div>
-  {%- endfor -%}
-  {%- endfor -%}
-        </div>
-        <div></div>
-        <div style="display:flex;justify-content:space-between;margin:7px 0 0;font-size:10px;color:var(--secondary-text-color)">
-          <span>{{ start|timestamp_custom('%d %b',true) }}</span>
-          <span>{{ ((start+end)/2)|timestamp_custom('%d %b',true) }}</span>
-          <span>{{ (end-1)|timestamp_custom('%d %b',true) }}</span>
-        </div>
-      </div>
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">
-  {%- for trace in data.traces -%}
-          <div style="flex:1 1 110px;min-width:0;padding:7px;border-radius:8px;background:rgba(128,128,128,.07)">
-            <div style="display:flex;gap:5px;align-items:center;color:var(--secondary-text-color);font-size:11px">
-              <span style="width:7px;height:7px;border-radius:50%;background:{{ trace.colour }};flex-shrink:0"></span>{{ trace.label|e }}
-            </div>
-            <div style="font-size:15px;font-weight:600;color:{{ trace.colour }}">{{ trace.latest.v|round(2) if trace.count else '—' }}</div>
-            <div style="font-size:10px;color:var(--secondary-text-color)">{{ trace.count }} {{ 'day' if trace.count == 1 else 'days' }}{% if trace.count > 100 %} · sampled plot{% endif %}</div>
-          </div>
-  {%- endfor -%}
-      </div>
-      <div style="font-size:10px;color:var(--secondary-text-color);margin-top:7px">Collected daily values; dots are session-day observations.{% if data.thinned %} High-density series show interval extremes and endpoints.{% endif %}</div>
-  {%- endif -%}
-  </div>
+      const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+      const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+      const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+      const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+      const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+      const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+      const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+      const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+      const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+      const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+      const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+      const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+      const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+      const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+      const tz=hass.config?.time_zone||'Australia/Sydney';
+      const day = v => {const t=timestamp(v);if(t===null)return '';try{const p=Object.fromEntries(getFormatter('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(t).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;}catch{return '';}};
+      const hm = v => {const t=timestamp(v);if(t===null)return '—';try{return getFormatter('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t);}catch{return '—';}};
+      const list = (id,k) => {const a=get(id,k);return Array.isArray(a)?a.filter(object):null;};
+      const first = (...v) => v.find(usable)??'—';
+      const joined = (...v) => v.filter(usable).join(' · ');
+      const valueUnit = (v,u,d=0) => numeric(v)===null?'—':fmt(v,d)+(u?' '+u:'');
+      const val = (id,u,d=0) => valueUnit(raw(id),attributesFor(id).unit_of_measurement||u,d);
+      const textRow = (label,details,right='',colour=BLUE) => box('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(label)+'</strong>'+ (details?note(details):'')+'</div><strong style="text-align:right;min-width:0;overflow-wrap:anywhere;color:'+colour+'">'+esc(right)+'</strong></div>');
+      const linkOk = v => typeof v==='string'&&/^https?:\/\//i.test(v);
+
+      const definitions=[["hrv", "HRV", "#a78bfa"]],headingText="Collected HRV (ms)",footer="Collected daily values; dots are session-day observations.",kind="day";
+      const history='sensor.personal_health_history',data=get(history,'series'), selection=raw('input_select.health_period');
+      const days=({'Last 7 days':7,'Last 14 days':14,'Last 30 days':30,'Last 90 days':90,'Last 180 days':180,'Last 365 days':365})[selection]||30;
+      // Convert date-only samples to midnight in HA timezone, including DST.
+      // Civil dates are computed independently of the browser's own timezone.
+      const partsAt=t=>Object.fromEntries(getFormatter('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(t).map(p=>[p.type,p.value]));
+      const midnightCache=new Map();
+            const localMidnight=date=>{
+             if(midnightCache.has(date))return midnightCache.get(date);
+       if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return null;
+       const wall=Date.parse(date+'T00:00:00Z'); if(!Number.isFinite(wall)||new Date(wall).toISOString().slice(0,10)!==date)return null;
+       let t=wall;
+       for(let i=0;i<4;i++){const p=partsAt(t),seen=Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute,+p.second);const next=t+wall-seen;if(next===t)break;t=next;}
+       midnightCache.set(date,t);return t;
+      };
+      const today=day(Date.now()),civil=Date.parse(today+'T00:00:00Z'),dateOf=n=>new Date(civil+n*86400000).toISOString().slice(0,10),firstDay=dateOf(-(days-1)),nextDay=dateOf(1),start=localMidnight(firstDay),end=localMidnight(nextDay);
+            const candidate=r=>Array.isArray(r)&&r.length===2&&(typeof r[0]!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(r[0])||r[0]>=firstDay&&r[0]<nextDay);
+      const pointTime=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?localMidnight(v):timestamp(v);
+      const traces=definitions.map(([key,label,col])=>{
+       const rawRows=object(data)&&Array.isArray(data[key])?data[key]:[];
+       const ordered=rawRows.filter(candidate).map(r=>({t:pointTime(r[0]),v:numeric(r[1])})).filter(r=>r.t!==null&&r.v!==null&&r.t>=start&&r.t<end).sort((a,b)=>a.t-b.t);
+       let sampled=ordered;
+       if(ordered.length>100){
+         sampled=[ordered[0],ordered[ordered.length-1]];
+         const step=Math.ceil(ordered.length/48);
+         for(let i=0;i<ordered.length;i+=step){const bucket=ordered.slice(i,i+step);sampled.push(bucket.reduce((a,b)=>a.v<=b.v?a:b),bucket.reduce((a,b)=>a.v>=b.v?a:b));}
+         sampled=[...new Set(sampled)];
+       }
+       const lo=ordered.reduce((n,r)=>Math.min(n,r.v),Infinity),hi=ordered.reduce((n,r)=>Math.max(n,r.v),-Infinity);
+       return {label,col,ordered,sampled,lo,hi,latest:ordered[ordered.length-1]};
+      });
+      const total=traces.reduce((n,tr)=>n+tr.ordered.length,0),thinned=traces.some(tr=>tr.ordered.length>100);
+      let out='<div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:10px"><strong>'+esc(headingText)+'</strong><span style="opacity:.7">'+days+'d</span></div>';
+      if(!total)return out+notice(!available(history)?'Measurement history sensor unavailable':'Waiting for collected measurements in this period');
+      const min=Math.min(...traces.map(tr=>tr.lo)),max=Math.max(...traces.map(tr=>tr.hi)),pad=Math.max(.1,(max-min)*.09,Math.abs(max)*.015),low=min-pad,high=max+pad;
+      const range=high-low;
+      const dateLabel=t=>getFormatter('en-AU',{timeZone:tz,month:'short',day:'numeric'}).format(t);
+      const ticks=Array.from({length:5},(_,i)=>i*25);
+      const ylabels=ticks.map(p=>'<div style="position:absolute;right:3px;top:'+p+'%;transform:translateY(-50%);white-space:nowrap">'+esc(fmt(high-range*p/100,2))+'</div>').join('');
+      const rules=ticks.map(p=>'<div style="position:absolute;top:'+p+'%;left:0;right:0;border-top:1px solid rgba(128,128,128,.16)"></div><div style="position:absolute;left:'+p+'%;top:0;bottom:0;border-left:1px solid rgba(128,128,128,.1)"></div>').join('');
+      const dots=traces.map(tr=>tr.sampled.map(pt=>'<div title="'+esc(tr.label+' · '+fmt(pt.v,2)+' · '+localTime(pt.t,true))+'" style="position:absolute;left:'+((pt.t-start)/(end-start)*100).toFixed(2)+'%;bottom:'+((pt.v-low)/range*100).toFixed(2)+'%;transform:translate(-50%,50%);width:6px;height:6px;border-radius:50%;background:'+tr.col+';opacity:.9"></div>').join('')).join('');
+      out+='<div style="display:grid;grid-template-columns:44px minmax(0,1fr);gap:5px"><div style="position:relative;height:134px;font-size:10px;color:var(--secondary-text-color)">'+ylabels+'</div><div style="position:relative;height:134px;margin:0 4px;min-width:0">'+rules+dots+'</div><div></div><div style="display:flex;justify-content:space-between;font-size:10px;color:var(--secondary-text-color)"><span>'+esc(dateLabel(start))+'</span><span>'+esc(dateLabel((start+end)/2))+'</span><span>'+esc(dateLabel(end-1))+'</span></div></div>';
+      return out+grid(traces.map(tr=>box(note(tr.label)+'<strong style="color:'+tr.col+'">'+esc(tr.latest?fmt(tr.latest.v,2):'—')+'</strong>'+note(tr.ordered.length+' '+kind+(tr.ordered.length===1?'':'s')+(tr.ordered.length>100?' · sampled plot':'')))),Math.min(3,traces.length))+note(footer+(thinned?' High-density series show interval extremes and endpoints.':''));

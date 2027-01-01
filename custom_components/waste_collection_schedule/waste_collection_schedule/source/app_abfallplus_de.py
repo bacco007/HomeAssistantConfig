@@ -78,12 +78,14 @@ _TYPE_VALUE_MAP: dict = {
     "Grüne Tonne plus": wt.RECYCLABLES,
     "Rest-/Biomüll": [wt.GENERAL_WASTE, wt.ORGANIC],
     "Sperrmüll + Altholz": wt.BULKY_WASTE,
+    "Sperrmüll und Möbelholz": wt.BULKY_WASTE,
     "Alttextilien + Schuhe": wt.TEXTILES,
     # Altkreis Göttingen: a seasonal bin, on two season lengths.
     "Saison-Komposttonne bis Okt.": wt.ORGANIC,
     "Saisonkomposttonne bis Nov.": wt.ORGANIC,
     # Opening days of the green-waste site, not a collection.
     "Grünschnittplatz -": None,
+    "Weihnachtsbaumsammlung - Sammlung vom Sammelplatz": wt.GARDEN_WASTE,
     **_BONN_TYPE_MAP,
 }
 

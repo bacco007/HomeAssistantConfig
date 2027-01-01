@@ -1,0 +1,30 @@
+{# Notification tags are the existing alert definitions' data.tag values.
+   Keep this map in sync when adding/removing alert entities. #}
+{% macro get_alert_tags(returns) -%}
+  {%- do returns({
+    'test_alert': 'alert.test_alert',
+    'presence_mode': 'alert.presence_mode',
+    'nabucasa_remoteui': 'alert.nabucasa_remoteui',
+    'zigbee_network': 'alert.zigbee_network',
+    'alerts_cloudflare_tunnel': 'alert.docker_cloudflaretunnel_alert',
+    'alerts_proxmox_nodesoff': 'alert.proxmox_nodesoff_alert',
+    'weather_high_temperature': 'alert.weather_high_temperature',
+    'air_quality_alert': 'alert.air_quality',
+    'uv_alert': 'alert.uv_risk',
+    'weather_raining': 'alert.weather_raining',
+    'weather_storm_approaching': 'alert.weather_storm_approaching',
+    'lightning_alert': 'alert.lightning',
+    'weather_low_temperature': 'alert.weather_low_temperature'
+  }) -%}
+{%- endmacro %}
+
+{% macro get_shared_notification_tags(returns) -%}
+  {%- set tags = get_alert_tags | as_function -%}
+  {%- do returns((tags() | list) + [
+    'updates_available',
+    'today_birthday',
+    'weather-lightning',
+    'synology_notify',
+    'watchguard_z2m'
+  ]) -%}
+{%- endmacro %}

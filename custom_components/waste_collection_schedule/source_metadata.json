@@ -67,7 +67,7 @@
   "bathurst_nsw_gov_au": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/bathurst_nsw_gov_au.md",
     "howto": {
-      "en": "Enter your street address and suburb (e.g. address '230 Howick St', suburb 'Bathurst'). Search at https://maps.bathurst.nsw.gov.au/IntraMaps23A/ApplicationEngine/frontend/mapbuilder/default.htm?configId=00000000-0000-0000-0000-000000000000&liteConfigId=24d1884e-fc58-45df-bca0-11bddc554781"
+      "en": "Enter your street address and suburb (e.g. address '230 Howick St', suburb 'Bathurst'). Look up your address at https://www.bathurst.nsw.gov.au/Services/Waste-Recycling/Waste-Recycling-Calendar"
     },
     "urls": {}
   },
@@ -759,6 +759,13 @@
     "howto": {},
     "urls": {}
   },
+  "randwick_nsw_gov_au": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/randwick_nsw_gov_au.md",
+    "howto": {
+      "en": "Enter your street address with suburb, state and postcode, e.g. 30 Frances Street, Randwick NSW 2031."
+    },
+    "urls": {}
+  },
   "recyclesmart_com": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/recyclesmart_com.md",
     "howto": {},
@@ -1086,7 +1093,10 @@
   },
   "bmv_at": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/bmv_at.md",
-    "howto": {},
+    "howto": {
+      "de": "Ort, Straße und Hausnummer wie auf bmv.at auswählen. Die Kundennummer ist nur nötig, wenn die Website nach Auswahl der Adresse danach fragt.",
+      "en": "Select your village, street and house number as listed on bmv.at. The customer number is only needed if the website asks for it after you have selected your address."
+    },
     "urls": {}
   },
   "ics_kremsstadt_umweltverbaende_at": {
@@ -1717,8 +1727,8 @@
   "mrcvr_ca": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/mrcvr_ca.md",
     "howto": {
-      "en": "Enter your municipality as listed on https://www.mrcvr.ca/services/matieres-residuelles/calendriers-des-collectes/, for example `Otterburn Park`.",
-      "fr": "Indiquez votre municipalité telle qu'elle figure sur https://www.mrcvr.ca/services/matieres-residuelles/calendriers-des-collectes/, par exemple `Otterburn Park`."
+      "en": "Enter your municipality as listed on https://citoyen.mrcvr.ca/calendrier-de-collectes, for example `Otterburn Park`.",
+      "fr": "Indiquez votre municipalité telle qu'elle figure sur https://citoyen.mrcvr.ca/calendrier-de-collectes, par exemple `Otterburn Park`."
     },
     "urls": {}
   },
@@ -2420,6 +2430,15 @@
     },
     "urls": {}
   },
+  "valdegaronne_fr": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/valdegaronne_fr.md",
+    "howto": {
+      "de": "Gib deine Gemeinde so ein, wie sie in der Tabelle des Abfallkalenders steht (https://valdegaronne.fr/80-collecte-des-dechets.htm). Manche sind unterteilt, z. B. 'Marmande Centre-Ville' oder 'Tonneins Extérieur'.",
+      "en": "Enter your municipality as listed in the table of the collection calendar (https://valdegaronne.fr/80-collecte-des-dechets.htm). Some are split, e.g. 'Marmande Centre-Ville' or 'Tonneins Extérieur'.",
+      "fr": "Saisissez votre commune telle qu'elle figure dans le tableau du calendrier de collecte (https://valdegaronne.fr/80-collecte-des-dechets.htm). Certaines sont divisées, comme « Marmande Centre-Ville » ou « Tonneins Extérieur »."
+    },
+    "urls": {}
+  },
   "123abfallkalender_de": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/123abfallkalender_de.md",
     "howto": {
@@ -2802,7 +2821,10 @@
   },
   "ahk_heidekreis_de": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/ahk_heidekreis_de.md",
-    "howto": {},
+    "howto": {
+      "de": "Ort, Straße und Hausnummer müssen genau den Einträgen entsprechen, die das Formular auf https://www.ahk-heidekreis.de/fuer-privatkunden/abfuhrzeiten.html anbietet. Die Postleitzahl wird nicht mehr verwendet.",
+      "en": "Make sure that city, street and house number exactly match the entries offered by the form on https://www.ahk-heidekreis.de/fuer-privatkunden/abfuhrzeiten.html. The postcode is not used any more."
+    },
     "urls": {}
   },
   "heimat_info_de": {
@@ -3190,7 +3212,10 @@
   },
   "ead_darmstadt_de": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/ead_darmstadt_de.md",
-    "howto": {},
+    "howto": {
+      "de": "Geben Sie Straße und Hausnummer so ein, wie sie die Adresssuche auf https://ead.darmstadt.de/unser-angebot/privathaushalte/abfallkalender/ vorschlägt.",
+      "en": "Enter your street and house number as they are suggested by the address search on https://ead.darmstadt.de/unser-angebot/privathaushalte/abfallkalender/."
+    },
     "urls": {}
   },
   "ics_eaw_rheingau_taunus_de": {
@@ -3898,19 +3923,19 @@
     },
     "urls": {}
   },
-  "stadt_ansbach_de": {
-    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/stadt_ansbach_de.md",
-    "howto": {
-      "de": "Straße genau wie in der Auswahl auf https://www.ansbach.de/B%C3%BCrger/Umwelt-Natur/Abfall-Recycling/Abfuhrpl%C3%A4ne angeben (z. B. 'Feuchtwanger Straße'). Für die Stadtteile Bernhardswinden, Brodswinden, Claffheim, Elpersdorf, Höfstetten, Kaltengreuth, Meinhardswinden, Neuses, Obereichenbach und Schalkhausen den Stadtteilnamen angeben.",
-      "en": "Enter the street exactly as listed on https://www.ansbach.de/B%C3%BCrger/Umwelt-Natur/Abfall-Recycling/Abfuhrpl%C3%A4ne (e.g. 'Feuchtwanger Straße'). For the districts Bernhardswinden, Brodswinden, Claffheim, Elpersdorf, Höfstetten, Kaltengreuth, Meinhardswinden, Neuses, Obereichenbach and Schalkhausen enter the district name instead."
-    },
-    "urls": {}
-  },
   "ics_p_42_net_de": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/ics/p_42_net_de.md",
     "howto": {
-      "de": "- Öffnen Sie <https://www.p-42.net/cal/sansbcal/> und wählen Sie Ihre Straße aus.\n- Kopieren Sie die Linkadresse von `Kalender abonnieren`.\n- Ersetzen Sie `webcal://` durch `https://` und verwenden Sie den Link als Parameter `url`.\n- Lassen Sie den Parameter `regex` unverändert.\n",
-      "en": "- Open <https://www.p-42.net/cal/sansbcal/> and select your street.\n- Copy the link address of `Kalender abonnieren`.\n- Replace `webcal://` with `https://` and use the link as the `url` parameter.\n- Keep the `regex` parameter to remove the street name.\n"
+      "de": "Für neue Einrichtungen empfohlen: nutzt das offizielle ICS-Kalenderabonnement der Stadt.\n\n- Öffnen Sie <https://www.p-42.net/cal/sansbcal/> und wählen Sie Ihre Straße aus.\n- Kopieren Sie die Linkadresse von `Kalender abonnieren`.\n- Ersetzen Sie `webcal://` durch `https://` und verwenden Sie den Link als Parameter `url`.\n- Lassen Sie den Parameter `regex` unverändert.\n",
+      "en": "Recommended for new installations: uses the city's official ICS calendar subscription.\n\n- Open <https://www.p-42.net/cal/sansbcal/> and select your street.\n- Copy the link address of `Kalender abonnieren`.\n- Replace `webcal://` with `https://` and use the link as the `url` parameter.\n- Keep the `regex` parameter to remove the street name.\n"
+    },
+    "urls": {}
+  },
+  "stadt_ansbach_de": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/stadt_ansbach_de.md",
+    "howto": {
+      "de": "Für neue Einrichtungen empfehlen wir 'Stadt Ansbach (ICS, recommended)' mit dem offiziellen Kalenderabonnement der Stadt. Bestehende PDF-Konfigurationen können weiterverwendet werden.\n\nStraße genau wie in der Auswahl auf https://www.ansbach.de/B%C3%BCrger/Umwelt-Natur/Abfall-Recycling/Abfuhrpl%C3%A4ne angeben (z. B. 'Feuchtwanger Straße'). Für die Stadtteile Bernhardswinden, Brodswinden, Claffheim, Elpersdorf, Höfstetten, Kaltengreuth, Meinhardswinden, Neuses, Obereichenbach und Schalkhausen den Stadtteilnamen angeben.",
+      "en": "For new installations, select 'Stadt Ansbach (ICS, recommended)' to use the city's official calendar subscription. Existing PDF configurations can continue to be used.\n\nEnter the street exactly as listed on https://www.ansbach.de/B%C3%BCrger/Umwelt-Natur/Abfall-Recycling/Abfuhrpl%C3%A4ne (e.g. 'Feuchtwanger Straße'). For the districts Bernhardswinden, Brodswinden, Claffheim, Elpersdorf, Höfstetten, Kaltengreuth, Meinhardswinden, Neuses, Obereichenbach and Schalkhausen enter the district name instead."
     },
     "urls": {}
   },
@@ -4076,8 +4101,8 @@
   "stadtreinigung_dresden_de": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/stadtreinigung_dresden_de.md",
     "howto": {
-      "de": "Öffne https://www.dresden.de/apps_ext/AbfallApp/wastebins und suche deine Adresse. Lade den PDF-Kalender herunter: die URL enthält '?STANDORT=<Zahl>'. Diese Zahl ist die Standort-ID.",
-      "en": "Open https://www.dresden.de/apps_ext/AbfallApp/wastebins and search for your address. Then download the PDF calendar: the URL will contain '?STANDORT=<number>'. Use that number as the location ID."
+      "de": "Öffne https://www.dresden.de/apps_ext/AbfallApp/wastebins und suche deine Adresse. Kopiere den Link zum iCal-Abonnement und verwende die Zahl hinter '/stand/' als Standort-ID (z. B. 80542 für Neumarkt 6).",
+      "en": "Open https://www.dresden.de/apps_ext/AbfallApp/wastebins and search for your address. Copy the iCal subscription link and use the number after '/stand/' as the location ID (e.g. 80542 for Neumarkt 6)."
     },
     "urls": {}
   },
@@ -4366,14 +4391,6 @@
     },
     "urls": {}
   },
-  "balkom_hu": {
-    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/balkom_hu.md",
-    "howto": {
-      "en": "Enter your settlement as named in the 'Hulladéknaptár' menu on https://balkom.hu (accents optional, e.g. 'Balatonfűzfő'; for Alsóörs and Lovas the name without 'falu' / 'hegy'). 'District' is needed for Balatonalmádi ('I. körzet HÉTFŐ', 'II. körzet KEDD', 'III. körzet SZERDA' or 'IV. körzet PÉNTEK'; its streets are listed on the calendar's second page), Balatonfűzfő ('Fűzfőfürdő, Tobruk' or 'Fűzfőgyártelep'), Alsóörs ('Falu, Vadtelep' or 'Hegy') and Lovas ('Falu' or 'Hegy'); enter the full name. No mixed waste dates are returned for Fűzfőgyártelep and Balatonakarattya. Until the provider publishes the 2027 calendar nothing is returned for 2027; its monthly notices are not read.",
-      "hu": "A települést úgy írd be, ahogy a https://balkom.hu oldal „Hulladéknaptár” menüjében szerepel (az ékezetek elhagyhatók), például „Balatonfűzfő”. Alsóörsnél és Lovasnál a „falu” vagy „hegy” szó nélkül add meg. A „Körzet” mezőre négy településen van szükség, mindig a teljes névvel. Balatonalmádi: „I. körzet HÉTFŐ”, „II. körzet KEDD”, „III. körzet SZERDA” vagy „IV. körzet PÉNTEK” (az utcák a naptár második oldalán vannak). Balatonfűzfő: „Fűzfőfürdő, Tobruk” vagy „Fűzfőgyártelep”. Alsóörs: „Falu, Vadtelep” vagy „Hegy”. Lovas: „Falu” vagy „Hegy”. Fűzfőgyártelepen és Balatonakarattyán a vegyes hulladék dátumai nem jelennek meg. 2027-re csak azután lesz dátum, hogy a szolgáltató közzéteszi a 2027-es naptárt; a havi közleményeit a forrás nem olvassa."
-    },
-    "urls": {}
-  },
   "bfhullkft_hu": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/bfhullkft_hu.md",
     "howto": {
@@ -4382,35 +4399,51 @@
     },
     "urls": {}
   },
+  "balkom_hu": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/balkom_hu.md",
+    "howto": {
+      "en": "Enter your settlement as named in the 'Hulladéknaptár' menu on https://balkom.hu (accents optional, e.g. 'Balatonfűzfő'; for Alsóörs and Lovas the name without 'falu' / 'hegy'). 'District' is needed for Balatonalmádi ('I. körzet HÉTFŐ', 'II. körzet KEDD', 'III. körzet SZERDA' or 'IV. körzet PÉNTEK'; its streets are listed on the calendar's second page), Balatonfűzfő ('Fűzfőfürdő, Tobruk' or 'Fűzfőgyártelep'), Alsóörs ('Falu, Vadtelep' or 'Hegy') and Lovas ('Falu' or 'Hegy'); enter the full name. No mixed waste dates are returned for Fűzfőgyártelep and Balatonakarattya.",
+      "hu": "A települést úgy írd be, ahogy a https://balkom.hu oldal „Hulladéknaptár” menüjében szerepel (az ékezetek elhagyhatók), például „Balatonfűzfő”. Alsóörsnél és Lovasnál a „falu” vagy „hegy” szó nélkül add meg. A „Körzet” mezőre négy településen van szükség, mindig a teljes névvel. Balatonalmádi: „I. körzet HÉTFŐ”, „II. körzet KEDD”, „III. körzet SZERDA” vagy „IV. körzet PÉNTEK” (az utcák a naptár második oldalán vannak). Balatonfűzfő: „Fűzfőfürdő, Tobruk” vagy „Fűzfőgyártelep”. Alsóörs: „Falu, Vadtelep” vagy „Hegy”. Lovas: „Falu” vagy „Hegy”. Fűzfőgyártelepen és Balatonakarattyán a vegyes hulladék dátumai nem jelennek meg."
+    },
+    "urls": {}
+  },
   "collectviridis_hu": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/collectviridis_hu.md",
     "howto": {
-      "en": "Enter your settlement as listed in the 'Hulladéknaptárak' menu of https://www.collectviridis.hu (accents optional, e.g. 'Bodmér'). In Budakeszi enter the street as printed in the calendar's street list (e.g. 'Ady Endre utca') to add the mixed waste and selective dates; without it only green waste is returned. The list gives the days of family houses; blocks of flats are collected more often and are not covered. Bicske and Solymár return no mixed waste dates.",
-      "hu": "A települést úgy írd be, ahogy a https://www.collectviridis.hu oldal „Hulladéknaptárak” menüjében szerepel (az ékezetek elhagyhatók), például „Bodmér”. Budakeszin add meg az utcát is, úgy, ahogy a naptár utcajegyzékében áll, például „Ady Endre utca”: ettől jelennek meg a vegyes és a szelektív hulladék dátumai, nélküle csak a zöldhulladéké. A jegyzék a családi házak napjait tartalmazza; a társasházaktól gyakrabban szállítanak, ezeket a forrás nem kezeli. Bicskén és Solymáron a vegyes hulladék dátumai nem jelennek meg."
+      "en": "Choose your settlement as listed in the 'Hulladéknaptárak' menu of https://www.collectviridis.hu. The street is only needed in Budakeszi: without it only green waste is returned there. The district is only needed in Solymár, where the housing estate ('Lakótelep') has mixed waste collected on Fridays too. Bicske and Dorog return no mixed waste dates, because their calendar does not say whose each day is.",
+      "hu": "Válaszd ki a településedet úgy, ahogy a https://www.collectviridis.hu oldal „Hulladéknaptárak” menüjében szerepel. Az utca csak Budakeszin kell: nélküle ott csak a zöldhulladék dátumai jelennek meg. A városrész csak Solymáron kell, mert a lakótelepről pénteken is elviszik a vegyes hulladékot. Bicskén és Dorogon a vegyes hulladék dátumai nem jelennek meg, mert a naptár nem mondja meg, melyik nap kié."
     },
     "urls": {}
   },
   "deponia_hu": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/deponia_hu.md",
     "howto": {
-      "en": "Open https://deponia.hu/telepuleskereso and pick your settlement. If a street dropdown appears, copy the street name exactly as listed (including house-number ranges such as 'Ady Endre utca 1-20.'). Smaller settlements have a single calendar and do not need a street. No login is needed.",
-      "hu": "Nyisd meg a https://deponia.hu/telepuleskereso oldalt, és válaszd ki a településedet. Ha megjelenik egy utcalista, az utca nevét pontosan úgy másold át, ahogy ott szerepel, a házszámokkal együtt, például „Ady Endre utca 1-20.”. A kisebb településeknek egyetlen naptáruk van, ott nem kell utca. Bejelentkezni nem kell."
+      "en": "Open https://deponia.hu/telepuleskereso and pick your settlement. If a street dropdown appears, copy the street name exactly as listed (including house-number ranges such as 'Ady Endre utca 1-20.'). Smaller settlements have a single calendar and do not need a street. No login is needed. Settlements that Collect Viridis Kft. has taken over (e.g. Biatorbágy, Etyek, Páty) have no calendar for 2027 there: use the source 'Collect Viridis Kft.' instead.",
+      "hu": "Nyisd meg a https://deponia.hu/telepuleskereso oldalt, és válaszd ki a településedet. Ha megjelenik egy utcalista, az utca nevét pontosan úgy másold át, ahogy ott szerepel, a házszámokkal együtt, például „Ady Endre utca 1-20.”. A kisebb településeknek egyetlen naptáruk van, ott nem kell utca. Bejelentkezni nem kell. A Collect Viridis Kft.-hez átkerült településeknek (például Biatorbágy, Etyek, Páty) itt nincs 2027-es naptára, náluk a „Collect Viridis Kft.” forrást válaszd."
     },
     "urls": {}
   },
   "dtkh_hu": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/dtkh_hu.md",
     "howto": {
-      "en": "Enter your settlement as listed at https://dtkh.hu/telepules, e.g. \"Kiskunfélegyháza\". Where the yearly calendar (Hulladéknaptár) prints one table per collection weekday or per area, also enter yours as district: the weekday your general waste (vegyes hulladék) is collected (Hétfő = Monday, Kedd = Tuesday, Szerda = Wednesday, Csütörtök = Thursday, Péntek = Friday; either name works), or the area as printed, e.g. \"Lakitelek - üdülő\"; a wrong or missing district lists the possible ones. Towns that print a green-waste street list (Zöld utcajegyzék, e.g. Kiskunfélegyháza) collect green waste by street: enter your street as printed there, e.g. \"Petőfi Sándor utca\", or the full entry where a street is split by house numbers (\"Nádasdy utca 1-5, 2-10\"); leave it empty to skip green waste. Not supported: calendars without the month table (Kecskemét, Szeged, Kalocsa, Mindszent) or with a misprinted one (Kiskunhalas, Sándorfalva, Újszentiván), and Úri, whose calendar is not a PDF.",
-      "hu": "A települést úgy írd be, ahogy a https://dtkh.hu/telepules oldalon szerepel, például „Kiskunfélegyháza”. Ha az éves hulladéknaptárban a szállítás napja vagy a terület szerint több táblázat van, a „Körzet” mezőt is töltsd ki: azt a napot írd be, amikor a vegyes hulladékot viszik („Hétfő”, „Kedd”, „Szerda”, „Csütörtök” vagy „Péntek”), vagy a területet úgy, ahogy a naptárban áll, például „Lakitelek - üdülő”. Ha a körzet hibás vagy hiányzik, a hibaüzenet felsorolja a lehetségeseket. Ahol a naptárban zöld utcajegyzék is van (például Kiskunfélegyháza), a zöldhulladék napja utcánként más: az „Utca” mezőt úgy töltsd ki, ahogy ott áll, például „Petőfi Sándor utca”, vagy a teljes bejegyzéssel, ha az utca házszám szerint meg van osztva („Nádasdy utca 1-5, 2-10”). Ha üresen hagyod, a zöldhulladék dátumai nem jelennek meg. A forrás nem kezeli azokat a naptárakat, amelyekben nincs havi táblázat (Kecskemét, Szeged, Kalocsa, Mindszent), vagy hibásan van nyomtatva (Kiskunhalas, Sándorfalva, Újszentiván), és Úrit sem, mert annak a naptára nem PDF."
+      "en": "Enter your settlement as listed at https://dtkh.hu/telepules, e.g. \"Kiskunfélegyháza\". Where the yearly calendar (Hulladéknaptár) prints one table per collection weekday or per area, also enter yours as district: the weekday your general waste (vegyes hulladék) is collected (Hétfő = Monday, Kedd = Tuesday, Szerda = Wednesday, Csütörtök = Thursday, Péntek = Friday; either name works), or the area as printed, e.g. \"Lakitelek - üdülő\"; a wrong or missing district lists the possible ones. Towns that print a green-waste street list (Zöld utcajegyzék, e.g. Kiskunfélegyháza) collect green waste by street: enter your street as printed there, e.g. \"Petőfi Sándor utca\", or the full entry where a street is split by house numbers (\"Nádasdy utca 1-5, 2-10\"); leave it empty to skip green waste. In Kecskemét enter your district (városrész) as printed in the calendar, e.g. \"Petőfiváros\", for a block of flats \"Társasházi Belváros\". The calendar does not say when your general waste is collected: add the weekday in brackets, e.g. \"Petőfiváros (szerda)\", or several, \"(hétfő, csütörtök)\"; without it general waste is left out.\n\nIn Dunapataj, Gyál, Kalocsa, Kiskunhalas, Mindszent and Paks only the dates printed in the calendar are given, so general waste is left out, in Kalocsa and Kiskunhalas the selective waste too. Enter as district the weekday of your green waste in Kalocsa and Kiskunhalas, of your selective waste in Mindszent and Paks, of both in Dunapataj; in Gyál enter your street.\n\nNot supported: Szeged (use the source of Szegedi Hulladékgazd. Nonprofit Kft.) and misprinted calendars (Sándorfalva and Újszentiván in 2026).",
+      "hu": "A települést úgy írd be, ahogy a https://dtkh.hu/telepules oldalon szerepel, például „Kiskunfélegyháza”. Ha az éves hulladéknaptárban a szállítás napja vagy a terület szerint több táblázat van, a „Körzet” mezőt is töltsd ki: azt a napot írd be, amikor a vegyes hulladékot viszik („Hétfő”, „Kedd”, „Szerda”, „Csütörtök” vagy „Péntek”), vagy a területet úgy, ahogy a naptárban áll, például „Lakitelek - üdülő”. Ha a körzet hibás vagy hiányzik, a hibaüzenet felsorolja a lehetségeseket. Ahol a naptárban zöld utcajegyzék is van (például Kiskunfélegyháza), a zöldhulladék napja utcánként más: az „Utca” mezőt úgy töltsd ki, ahogy ott áll, például „Petőfi Sándor utca”, vagy a teljes bejegyzéssel, ha az utca házszám szerint meg van osztva („Nádasdy utca 1-5, 2-10”). Ha üresen hagyod, a zöldhulladék dátumai nem jelennek meg. Kecskeméten a „Körzet” mezőbe a városrészedet írd, úgy, ahogy a naptárban szerepel, például „Petőfiváros”, társasháznál „Társasházi Belváros”. A naptár nem írja, hogy nálad melyik nap viszik a vegyes hulladékot, ezért tedd mögé zárójelben a napot, például „Petőfiváros (szerda)”, vagy ha több van, „(hétfő, csütörtök)”. Enélkül a vegyes hulladék kimarad.\n\nDunapatajon, Gyálon, Kalocsán, Kiskunhalason, Mindszenten és Pakson csak a naptárban kiírt dátumok szerepelnek, ezért a vegyes hulladék kimarad, Kalocsán és Kiskunhalason a szelektív is. A „Körzet” mezőbe azt a napot írd, amikor Kalocsán és Kiskunhalason a zöldhulladékot, Mindszenten és Pakson a szelektívet, Dunapatajon mindkettőt viszik nálad. Gyálon az utcádat add meg.\n\nA forrás nem kezeli Szegedet (ahhoz a Szegedi Hulladékgazd. Nonprofit Kft. forrását használd) és a hibásan nyomtatott naptárakat (2026-ban Sándorfalva és Újszentiván)."
+    },
+    "urls": {}
+  },
+  "dkkozuzemi_hu": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/dkkozuzemi_hu.md",
+    "howto": {
+      "en": "Enter your street as listed in the drop-down on https://www.dkkozuzemi.hu/szelektiv-es-zoldhulladek-korzetek (accents optional, e.g. 'Ady Endre u.'). Where the list has an entry of its own for some house numbers or one side of the street, enter that one if it is yours (e.g. 'Tisza u. 31.-119.', 'Fő út páros oldal'). A few streets run through two districts (e.g. 'Rákóczi út'): for these also enter 'District', the name the page shows after you choose your street, e.g. 'Határ utcai körzet'. If it is missing, the error message lists the names. There are no dates for a new year until the provider publishes its calendar.",
+      "hu": "Az utcát úgy írd be, ahogy a https://www.dkkozuzemi.hu/szelektiv-es-zoldhulladek-korzetek oldal legördülő listájában szerepel (az ékezetek elhagyhatók), például „Ady Endre u.”. Ha a listában bizonyos házszámok vagy az utca egyik oldala külön szerepel, és te ott laksz, azt írd be, például „Tisza u. 31.-119.” vagy „Fő út páros oldal”. Néhány utca két körzetben is benne van (például „Rákóczi út”): ezeknél a „Körzet” mezőt is töltsd ki azzal a névvel, amelyet az oldal az utca kiválasztása után kiír, például „Határ utcai körzet”. Ha hiányzik, a hibaüzenet felsorolja a neveket. Az új évre csak azután lesz dátum, hogy a szolgáltató közzéteszi a naptárát."
     },
     "urls": {}
   },
   "dunanett_hu": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/dunanett_hu.md",
     "howto": {
-      "en": "Select one municipality: Pusztaszabolcs, Rácalmás, Perkáta, Nagyvenyim or Dunaföldvár. Official publication indices are https://pusztaszabolcs.hu/, https://racalmas.hu/category/hirek/, https://perkata.munipolis.hu/p/hulladekszallitas, https://nagyvenyim.hu/ and https://dunafoldvar.hu/hir-kategoria/hulladekokkal-kapcsolatos-informaciok/. The provider is https://www.dunanett.hu. The source discovers annual PDF, HTML or DOCX calendars for current/future years automatically, uses the latest timestamped PDF upload or the uniquely published link, and fails on ambiguous links or if the current year is unavailable rather than reusing an expired calendar. New calendars may only be published in January, so the source can be unavailable at the start of the year until publication.\n\nGeneral waste, recycling and garden waste are included, except in Dunaföldvár: its document publishes only recycling and garden dates, so no general-waste schedule is returned there. Where the calendar restricts January collections to Christmas trees, those events use the Garden Waste category with a tree-only description: remove decorations and other waste; ordinary garden waste is not accepted. Bulky waste is by appointment and has no calendar dates. Permanent glass drop-off points are not dated collections.\n\nThese are the annual planned dates. Ad-hoc weather cancellations or street-specific replacement notices are not included; check municipal news and https://www.dunanett.hu/nonprofit/hireink/. Other Dunanett municipalities are not supported: current machine-readable annual calendars could not be verified, or the available calendars are image-only.",
-      "hu": "Válassz egy települést: Pusztaszabolcs, Rácalmás, Perkáta, Nagyvenyim vagy Dunaföldvár. A naptárak hivatalos helyei: https://pusztaszabolcs.hu/, https://racalmas.hu/category/hirek/, https://perkata.munipolis.hu/p/hulladekszallitas, https://nagyvenyim.hu/ és https://dunafoldvar.hu/hir-kategoria/hulladekokkal-kapcsolatos-informaciok/. A szolgáltató oldala: https://www.dunanett.hu. A forrás magától megkeresi az idei és a későbbi évek PDF, HTML vagy DOCX naptárait, és a legkésőbb feltöltött PDF-et vagy az egyetlen közzétett linket használja. Ha a linkek nem egyértelműek, vagy az idei naptár nem érhető el, hibát jelez, és nem a lejárt naptárt használja tovább. Az új naptár néha csak januárban jelenik meg, ezért a forrás az év elején, a megjelenéséig nem biztos, hogy működik.\n\nA vegyes, a szelektív és a zöldhulladék dátumai jelennek meg. Dunaföldvár kivétel: ott a közzétett naptárban csak a szelektív és a zöldhulladék napjai vannak benne, ezért a vegyes hulladéké nem jelenik meg. Ahol a naptár szerint januárban csak karácsonyfát visznek, ezek a dátumok zöldhulladékként jelennek meg, a leírásukban azzal, hogy csak fenyőfára érvényesek: a díszeket és minden más hulladékot távolíts el, más zöldhulladékot ilyenkor nem visznek el. A lomtalanítás időpontra megy, naptári dátuma nincs. Az állandó üveggyűjtő pontokhoz sem tartozik dátum.\n\nEzek az évre tervezett dátumok. Az időjárás miatt elmaradó szállításokat és az egyes utcákra vonatkozó változásokat a forrás nem tartalmazza; ezeket a településed hírei között és a https://www.dunanett.hu/nonprofit/hireink/ oldalon találod. A Dunanett többi települését a forrás nem kezeli, mert nincs ellenőrizhető, géppel olvasható idei naptáruk, vagy a naptáruk csak kép."
+      "en": "Select one municipality: Pusztaszabolcs, Rácalmás, Perkáta, Nagyvenyim or Dunaföldvár. Official publication indices are https://pusztaszabolcs.hu/, https://racalmas.hu/category/hirek/, https://perkata.munipolis.hu/p/hulladekszallitas, https://nagyvenyim.hu/ and https://dunafoldvar.hu/hir-kategoria/hulladekokkal-kapcsolatos-informaciok/. The provider is https://www.dunanett.hu. The source discovers annual PDF, HTML or DOCX calendars for current/future years automatically, uses the latest timestamped PDF upload or the uniquely published link, and fails on ambiguous links or if no calendar of the current or a later year is available rather than reusing an expired one. New calendars may only be published in January, so the source can be unavailable at the start of the year until publication.\n\nGeneral waste, recycling and garden waste are included, except in Dunaföldvár: its document publishes only recycling and garden dates, so no general-waste schedule is returned there. Where the calendar restricts January collections to Christmas trees, those events use the Garden Waste category with a tree-only description: remove decorations and other waste; ordinary garden waste is not accepted. Bulky waste is by appointment and has no calendar dates. Permanent glass drop-off points are not dated collections.\n\nThese are the annual planned dates. Ad-hoc weather cancellations or street-specific replacement notices are not included; check municipal news and https://www.dunanett.hu/nonprofit/hireink/. Other Dunanett municipalities are not supported: current machine-readable annual calendars could not be verified, or the available calendars are image-only.",
+      "hu": "Válassz egy települést: Pusztaszabolcs, Rácalmás, Perkáta, Nagyvenyim vagy Dunaföldvár. A naptárak hivatalos helyei: https://pusztaszabolcs.hu/, https://racalmas.hu/category/hirek/, https://perkata.munipolis.hu/p/hulladekszallitas, https://nagyvenyim.hu/ és https://dunafoldvar.hu/hir-kategoria/hulladekokkal-kapcsolatos-informaciok/. A szolgáltató oldala: https://www.dunanett.hu. A forrás magától megkeresi az idei és a későbbi évek PDF, HTML vagy DOCX naptárait, és a legkésőbb feltöltött PDF-et vagy az egyetlen közzétett linket használja. Ha a linkek nem egyértelműek, vagy nincs idei vagy későbbi naptár, hibát jelez, és nem a lejárt naptárt használja tovább. Az új naptár néha csak januárban jelenik meg, ezért a forrás az év elején, a megjelenéséig nem biztos, hogy működik.\n\nA vegyes, a szelektív és a zöldhulladék dátumai jelennek meg. Dunaföldvár kivétel: ott a közzétett naptárban csak a szelektív és a zöldhulladék napjai vannak benne, ezért a vegyes hulladéké nem jelenik meg. Ahol a naptár szerint januárban csak karácsonyfát visznek, ezek a dátumok zöldhulladékként jelennek meg, a leírásukban azzal, hogy csak fenyőfára érvényesek: a díszeket és minden más hulladékot távolíts el, más zöldhulladékot ilyenkor nem visznek el. A lomtalanítás időpontra megy, naptári dátuma nincs. Az állandó üveggyűjtő pontokhoz sem tartozik dátum.\n\nEzek az évre tervezett dátumok. Az időjárás miatt elmaradó szállításokat és az egyes utcákra vonatkozó változásokat a forrás nem tartalmazza; ezeket a településed hírei között és a https://www.dunanett.hu/nonprofit/hireink/ oldalon találod. A Dunanett többi települését a forrás nem kezeli, mert nincs ellenőrizhető, géppel olvasható idei naptáruk, vagy a naptáruk csak kép."
     },
     "urls": {}
   },
@@ -4419,14 +4452,6 @@
     "howto": {
       "en": "Enter your settlement as named on its calendar link under https://delkom.hu/category/videk_telepules/ (accents optional, e.g. 'Abaliget'; outlying parts have their own name, e.g. 'Pellérd-Szőlőhegy'). For Barcs, Bonyhád, Dombóvár, Komló, Pécs, Sásd, Siklós, Szentlőrinc, Szigetvár and Villány also enter 'Street' as printed in the calendar's street list; most streets then get the dates that are otherwise missing (in Pécs garden waste is not returned). For Bóly enter 'District' with the full name, e.g. 'Páros péntek'; leave it empty elsewhere. Some Barcs streets (split by house numbers or spelled two ways in the calendar) get only some waste types or none.",
       "hu": "A települést úgy írd be, ahogy a naptárának linkjén szerepel a https://delkom.hu/category/videk_telepules/ oldalon (az ékezetek elhagyhatók), például „Abaliget”. A külső településrészeknek saját nevük van, például „Pellérd-Szőlőhegy”. Barcson, Bonyhádon, Dombóváron, Komlón, Pécsen, Sásdon, Siklóson, Szentlőrincen, Szigetváron és Villányban az „Utca” mezőt is töltsd ki, úgy, ahogy a naptár utcajegyzékében áll: a legtöbb utcánál így jelennek meg az egyébként hiányzó dátumok (Pécsen a zöldhulladéké így sem). Bólyban a „Körzet” mezőbe a teljes nevet írd be, például „Páros péntek”; máshol hagyd üresen. Néhány barcsi utcánál, amelyet a naptár házszám szerint megoszt vagy kétféleképpen ír, csak egyes hulladékfajtáknak van dátuma, vagy egyiknek sincs."
-    },
-    "urls": {}
-  },
-  "fkf_bo_hu": {
-    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/fkf_bo_hu.md",
-    "howto": {
-      "en": "Enter the street as the calendar's street list at https://www.mohubudapest.hu/hulladeknaptar-budaors writes it. `ssl_verify` is no longer used.",
-      "hu": "Az utcát úgy írd be, ahogy a https://www.mohubudapest.hu/hulladeknaptar-budaors oldalon lévő naptár utcalistájában szerepel. Az `ssl_verify` beállítást a forrás már nem használja."
     },
     "urls": {}
   },
@@ -4446,6 +4471,14 @@
     },
     "urls": {}
   },
+  "godihulladek_hu": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/godihulladek_hu.md",
+    "howto": {
+      "en": "Enter your street as in the PDF 'Hulladékszállítási napok utca szerinti besorolása' on https://godihulladek.hu/nyomtatvany/ (accents and case optional), e.g. 'Ady Endre utca'. Where the list splits a street by house number, enter the whole name of your part, e.g. 'Béke út 1-20. és 2-24.'; if you enter the street alone, the error message lists the parts. Also choose the size of your garden waste bin: the 240 litre one is emptied less often.",
+      "hu": "Az utcát úgy írd be, ahogy a https://godihulladek.hu/nyomtatvany/ oldalon a „Hulladékszállítási napok utca szerinti besorolása” PDF-ben szerepel (a kis- és nagybetű mindegy, az ékezetek elhagyhatók), például „Ady Endre utca”. Ha a lista házszám szerint megosztja az utcát, a te részed teljes nevét írd be, például „Béke út 1-20. és 2-24.”. Ha csak az utcát írod be, a hibaüzenet felsorolja a részeit. Válaszd ki a zöldhulladékos kukád méretét is: a 240 litereset ritkábban ürítik."
+    },
+    "urls": {}
+  },
   "inno_szolnok_hu": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/inno_szolnok_hu.md",
     "howto": {
@@ -4457,8 +4490,8 @@
   "khg_hu": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/khg_hu.md",
     "howto": {
-      "en": "Enter your settlement as listed under 'Hulladékszállítási naptár' > 'Kaposvár Régió' on https://www.khg.hu (accents optional, e.g. 'Hőgyész'). The town of Kaposvár has a street table instead of a calendar and is not supported.",
-      "hu": "A települést úgy írd be, ahogy a https://www.khg.hu oldalon a „Hulladékszállítási naptár” > „Kaposvár Régió” alatt szerepel (az ékezetek elhagyhatók), például „Hőgyész”. Kaposvár városnak naptár helyett utcatáblázata van, ezért a forrás nem kezeli."
+      "en": "Enter your settlement as listed under 'Hulladékszállítási naptár' > 'Kaposvár Régió' on https://www.khg.hu (accents optional, e.g. 'Hőgyész'), and leave 'Street' empty. For the town of Kaposvár enter 'Kaposvár' and also your street as listed under 'Kaposvár 2027' in the same menu, e.g. 'Ady Endre utca'. Where the list splits a street by house number, enter the whole name of your part, e.g. 'Benedek Elek utca 61-ig'. The error message lists the parts if you enter the street alone.",
+      "hu": "A települést úgy írd be, ahogy a https://www.khg.hu oldalon a „Hulladékszállítási naptár” > „Kaposvár Régió” alatt szerepel (az ékezetek elhagyhatók), például „Hőgyész”, az „Utca” mezőt pedig hagyd üresen. Kaposváron településnek azt írd be: „Kaposvár”, és add meg az utcát is, úgy, ahogy ugyanabban a menüben a „Kaposvár 2027” oldalon szerepel, például „Ady Endre utca”. Ha a lista házszám szerint megosztja az utcát, a te részed teljes nevét írd be, például „Benedek Elek utca 61-ig”. Ha csak az utcát írod be, a hibaüzenet felsorolja a részeit."
     },
     "urls": {}
   },
@@ -4497,8 +4530,24 @@
   "mohu_bp_hu": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/mohu_bp_hu.md",
     "howto": {
-      "en": "Choose your district (its postcode, e.g. 1114), street and house number as the calendar at https://www.mohubudapest.hu/hulladeknaptar writes them. `verify` is no longer used.",
-      "hu": "Add meg a kerületedet (az irányítószámával, például 1114), az utcát és a házszámot úgy, ahogy a https://www.mohubudapest.hu/hulladeknaptar oldalon lévő naptár írja. A `verify` beállítást a forrás már nem használja."
+      "en": "Choose your district (its postcode, e.g. 1114), street and house number as the calendar at https://mohu.hu/hu/hulladeknaptar writes them. `verify` is no longer used.\n\nGarden waste is given from 1 March to 11 December.",
+      "hu": "Add meg a kerületedet (az irányítószámával, például 1114), az utcát és a házszámot úgy, ahogy a https://mohu.hu/hu/hulladeknaptar oldalon lévő naptár írja. A `verify` beállítást a forrás már nem használja.\n\nA zöldhulladék dátumai március 1. és december 11. között szerepelnek."
+    },
+    "urls": {}
+  },
+  "fkf_bo_hu": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/fkf_bo_hu.md",
+    "howto": {
+      "en": "Enter the street as the calendar's street list at https://www.mohubudapest.hu/hulladeknaptar-budaors writes it. `ssl_verify` is no longer used.",
+      "hu": "Az utcát úgy írd be, ahogy a https://www.mohubudapest.hu/hulladeknaptar-budaors oldalon lévő naptár utcalistájában szerepel. Az `ssl_verify` beállítást a forrás már nem használja."
+    },
+    "urls": {}
+  },
+  "mohu_agglomeracio_hu": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/mohu_agglomeracio_hu.md",
+    "howto": {
+      "en": "Enter your settlement: Budakalász, Csömör, Dömös, Dunabogdány, Fót, Isaszeg, Kerepes, Kisoroszi, Kistarcsa, Leányfalu, Mogyoród, Nagytarcsa, Pécel, Pilisszentlászló, Pócsmegyer, Pomáz, Pusztazámor, Szentendre, Szigetmonostor, Tahitótfalu or Visegrád. New calendars are found by themselves.\n\nIn Budakalász, Csömör, Fót, Kistarcsa, Mogyoród, Nagytarcsa, Pécel, Pomáz and Szentendre enter your street too, as the calendar on https://mohubudapest.hu writes it. The district is only needed in Leányfalu and for a street that is in several districts; leave it empty at first, and the error message lists the possible values.\n\nMixed waste is not included, because the calendars print a weekday for it but no dates. You can add it with the 'static' source.",
+      "hu": "Írd be a településedet: Budakalász, Csömör, Dömös, Dunabogdány, Fót, Isaszeg, Kerepes, Kisoroszi, Kistarcsa, Leányfalu, Mogyoród, Nagytarcsa, Pécel, Pilisszentlászló, Pócsmegyer, Pomáz, Pusztazámor, Szentendre, Szigetmonostor, Tahitótfalu vagy Visegrád. Az új naptárakat a forrás magától megtalálja.\n\nBudakalászon, Csömörön, Fóton, Kistarcsán, Mogyoródon, Nagytarcsán, Pécelen, Pomázon és Szentendrén az utcát is add meg, úgy, ahogy a https://mohubudapest.hu oldalon lévő naptár írja. A körzet csak Leányfalun kell, és annál az utcánál, amelyik több körzetben is szerepel. Először hagyd üresen, a hibaüzenet felsorolja a lehetséges értékeket.\n\nA vegyes hulladék nincs benne, mert ahhoz a naptárak csak a hét napját írják, dátumokat nem. A „static” forrással veheted fel."
     },
     "urls": {}
   },
@@ -4510,11 +4559,19 @@
     },
     "urls": {}
   },
+  "mtksz_hu": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/mtksz_hu.md",
+    "howto": {
+      "en": "Enter your settlement as listed under 'Gyűjtési naptárak' on https://mtksz.hu (accents optional, e.g. 'Kéthely'). Leave 'District' empty except in Marcali: there enter the mark of your mixed waste days, 'T' (blocks of flats, Monday and Friday), '1' (Tuesday), '2' (Wednesday) or '3' (Thursday).",
+      "hu": "A települést úgy írd be, ahogy a https://mtksz.hu oldalon a „Gyűjtési naptárak” alatt szerepel (az ékezetek elhagyhatók), például „Kéthely”. A „Körzet” mezőt csak Marcaliban töltsd ki, a vegyes hulladék napjának jelével: „T” (társasház, hétfő és péntek), „1” (kedd), „2” (szerda) vagy „3” (csütörtök)."
+    },
+    "urls": {}
+  },
   "nhszszolnok_hu": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/nhszszolnok_hu.md",
     "howto": {
-      "en": "Enter your settlement as listed in the settlement selector on https://nhszszolnok.hu (accents optional, e.g. 'Zagyvarékas'). Leave 'District' empty unless your town's calendar has several rows, then enter the row's full name as printed (case and accents optional). Szolnok: the part of town of your street, e.g. 'Széchenyi városrész' (the street finder on the site names it). Szajol: 'Szajol' or 'Alamand dűlő'. Martfű: e.g. 'Óváros (utcajegyzék, a hátoldalon)'. Újszász: e.g. 'I. Gyűjtőjárat - Hétfő (utcajegyzék a hátoldalon)'. Mezőtúr: the selective and the green-waste route separated by ';', e.g. 'II. Gyűjtőjárat (utcajegyzék, a hátoldalon); I. Zöldjárat (utcajegyzék, a hátoldalon)'. Rákóczifalva: e.g. 'I. Gyűjtőjárat (utcajegyzék, a hátoldalon)'. Tószeg: e.g. 'I. Gyűjtőjárat (utcajegyzék a hátoldalon)'. Abony: the weekday of your street, e.g. 'HÉTFŐ'. If the name is missing or wrong, the error lists the valid ones. Where the mixed waste day depends on the street, enter the street as printed in the calendar's street list (e.g. 'Béke út' in Kengyel, 'Alma út' in Rákóczifalva) to add the mixed waste dates; where the town has district rows, give 'District' too. Szolnok: enter 'Street' as the 'Utcakereső' on the site prints it (e.g. 'Sándor utca'; an undated list). Tószeg's green waste dates are not returned.",
-      "hu": "A települést úgy írd be, ahogy a https://nhszszolnok.hu oldal településválasztójában szerepel (az ékezetek elhagyhatók), például „Zagyvarékas”. A „Körzet” mezőt csak akkor töltsd ki, ha a településed naptárában több sor van: ekkor a sor teljes nevét írd be, ahogy a naptárban áll (a kis- és nagybetű, illetve az ékezet nem számít). Szolnok: az utcád városrésze, például „Széchenyi városrész” (az oldal utcakeresője megmutatja). Szajol: „Szajol” vagy „Alamand dűlő”. Martfű: például „Óváros (utcajegyzék, a hátoldalon)”. Újszász: például „I. Gyűjtőjárat - Hétfő (utcajegyzék a hátoldalon)”. Mezőtúr: a szelektív és a zöldhulladék járata pontosvesszővel elválasztva, például „II. Gyűjtőjárat (utcajegyzék, a hátoldalon); I. Zöldjárat (utcajegyzék, a hátoldalon)”. Rákóczifalva: például „I. Gyűjtőjárat (utcajegyzék, a hátoldalon)”. Tószeg: például „I. Gyűjtőjárat (utcajegyzék a hátoldalon)”. Abony: az utcád napja, például „HÉTFŐ”. Ha a név hiányzik vagy hibás, a hibaüzenet felsorolja a jókat. Ahol a vegyes hulladék napja utcánként más, a dátumokhoz add meg az utcát is, úgy, ahogy a naptár utcajegyzékében áll (például Kengyelen „Béke út”, Rákóczifalván „Alma út”); ha a településen körzetek is vannak, a „Körzet” is kell. Szolnokon az „Utca” mezőt úgy töltsd ki, ahogy az oldal „Utcakereső” része írja, például „Sándor utca” (ezen a listán nincs dátum). Tószegen a zöldhulladék dátumai nem jelennek meg."
+      "en": "Enter your settlement as listed in the settlement selector on https://nhszszolnok.hu (accents optional, e.g. 'Zagyvarékas'). Leave 'District' empty unless your town's calendar has several rows, then enter the row's full name as printed (case and accents optional). Szolnok: the part of town of your street, e.g. 'Széchenyi városrész' (the street finder on the site names it). Szajol: 'Szajol' or 'Alamand dűlő'. Martfű: e.g. 'Óváros (utcajegyzék, a hátoldalon)'. Újszász: e.g. 'I. Gyűjtőjárat - Hétfő (utcajegyzék a hátoldalon)'. Mezőtúr: the selective and the green-waste route separated by ';', e.g. 'II. Gyűjtőjárat (utcajegyzék, a hátoldalon); I. Zöldjárat (utcajegyzék, a hátoldalon)'. Rákóczifalva: e.g. 'I. Gyűjtőjárat (utcajegyzék, a hátoldalon)'. Tószeg: e.g. 'I. Gyűjtőjárat (utcajegyzék a hátoldalon)'. Balassagyarmat: 'Észak' or 'Dél'. Abony: the weekday of your street, e.g. 'HÉTFŐ'. If the name is missing or wrong, the error lists the valid ones. Where the mixed waste day depends on the street, enter the street as printed in the calendar's street list (e.g. 'Béke út' in Kengyel, 'Béke u.' in Szécsény, 'Alma út' in Rákóczifalva) to add the mixed waste dates; where the town has district rows, give 'District' too. Szolnok: enter 'Street' as the 'Utcakereső' on the site prints it (e.g. 'Sándor utca'; an undated list). Tószeg's green waste dates are not returned.",
+      "hu": "A települést úgy írd be, ahogy a https://nhszszolnok.hu oldal településválasztójában szerepel (az ékezetek elhagyhatók), például „Zagyvarékas”. A „Körzet” mezőt csak akkor töltsd ki, ha a településed naptárában több sor van: ekkor a sor teljes nevét írd be, ahogy a naptárban áll (a kis- és nagybetű, illetve az ékezet nem számít). Szolnok: az utcád városrésze, például „Széchenyi városrész” (az oldal utcakeresője megmutatja). Szajol: „Szajol” vagy „Alamand dűlő”. Martfű: például „Óváros (utcajegyzék, a hátoldalon)”. Újszász: például „I. Gyűjtőjárat - Hétfő (utcajegyzék a hátoldalon)”. Mezőtúr: a szelektív és a zöldhulladék járata pontosvesszővel elválasztva, például „II. Gyűjtőjárat (utcajegyzék, a hátoldalon); I. Zöldjárat (utcajegyzék, a hátoldalon)”. Rákóczifalva: például „I. Gyűjtőjárat (utcajegyzék, a hátoldalon)”. Tószeg: például „I. Gyűjtőjárat (utcajegyzék a hátoldalon)”. Balassagyarmat: „Észak” vagy „Dél”. Abony: az utcád napja, például „HÉTFŐ”. Ha a név hiányzik vagy hibás, a hibaüzenet felsorolja a jókat. Ahol a vegyes hulladék napja utcánként más, a dátumokhoz add meg az utcát is, úgy, ahogy a naptár utcajegyzékében áll (például Kengyelen „Béke út”, Szécsényben „Béke u.”, Rákóczifalván „Alma út”); ha a településen körzetek is vannak, a „Körzet” is kell. Szolnokon az „Utca” mezőt úgy töltsd ki, ahogy az oldal „Utcakereső” része írja, például „Sándor utca” (ezen a listán nincs dátum). Tószegen a zöldhulladék dátumai nem jelennek meg."
     },
     "urls": {}
   },
@@ -4553,16 +4610,16 @@
   "stkh_hu": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/stkh_hu.md",
     "howto": {
-      "en": "Find your municipality's waste calendar (hulladéknaptár) PDF on https://www.stkh.hu (Szolgáltatásaink), then enter the direct PDF link as the 'Calendar PDF URL' value.",
-      "hu": "Keresd meg a településed hulladéknaptárát (PDF) a https://www.stkh.hu oldalon, a „Szolgáltatásaink” alatt, majd a PDF közvetlen linkjét másold be az „URL” mezőbe."
+      "en": "Enter your settlement as listed on https://stkh.hu/hulladeknaptar/ (accents optional). New calendars are found by themselves.\n\nIn the towns enter your street too, as the calendar's street list writes it: Bük, Celldömölk, Ják, Kapuvár, Körmend, Kőszeg, Sárvár, Sopron, Szentgotthárd and Vép. If a waste type's list does not name your street, that waste type has no dates.\n\n'District' is only needed where a street is in several rounds: the round's code ('V2' mixed, 'SZ1' selective, 'Z1' garden waste), several separated by ';'. Leave it empty at first; the error message lists the codes.\n\nMixed waste is only included where the calendar prints its dates: Bük, Celldömölk, Ják, Körmend, Kőszeg, Sárvár, Szentgotthárd and Vép. Elsewhere the calendar names a weekday only; you can add it with the 'static' source.\n\nThe link to the calendar PDF is not needed any more. A link set earlier is still read, but only has the dates of its own year.",
+      "hu": "A települést úgy írd be, ahogy a https://stkh.hu/hulladeknaptar/ oldalon szerepel (az ékezetek elhagyhatók). Az új naptárakat a forrás magától megtalálja.\n\nA városokban az utcát is add meg, úgy, ahogy a naptár utcalistája írja: Bük, Celldömölk, Ják, Kapuvár, Körmend, Kőszeg, Sárvár, Sopron, Szentgotthárd és Vép. Ha valamelyik hulladékfajta listájában nincs benne az utcád, annak a hulladékfajtának nem lesznek dátumai.\n\nA „Körzet” csak annál az utcánál kell, amelyik több körzetben is szerepel: ilyenkor a körzet jelét írd be („V2” vegyes, „SZ1” szelektív, „Z1” zöldhulladék), több esetén pontosvesszővel elválasztva. Először hagyd üresen, a hibaüzenet felsorolja a lehetséges jeleket.\n\nA vegyes hulladék csak ott szerepel, ahol a naptár a dátumait is kiírja: Bük, Celldömölk, Ják, Körmend, Kőszeg, Sárvár, Szentgotthárd és Vép. Máshol a naptár csak a hét napját írja, ott a „static” forrással veheted fel.\n\nA naptár PDF-jének linkjére már nincs szükség. A korábban beállított link továbbra is működik, de csak a saját évének dátumai vannak benne."
     },
     "urls": {}
   },
   "szegedihulladek_hu": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/szegedihulladek_hu.md",
     "howto": {
-      "en": "Enter the four-digit postal code you would type into the 'Hulladéknaptár' search on https://www.szegedihulladek.hu (e.g. '6422' for Tompa). Leave 'District' empty unless the calendar of your postal code has a row per district; the error message then lists the names. Enter the full name as listed, and where the same area has different names for different waste types enter all of them separated by ';', e.g. 6758: 'Belterület'. In 6725 write the mixed waste area as 'Vegyes: <name>' where a garden waste area has the same name, e.g. 'Móraváros Moszkvai krt; Vegyes: Móraváros'. Some areas get no mixed or garden waste dates because the calendar's days cannot be read for them.",
-      "hu": "Azt a négyjegyű irányítószámot írd be, amelyet a https://www.szegedihulladek.hu oldal „Hulladéknaptár” keresőjébe is beírnál, például Tompánál „6422”. A „Körzet” mezőt csak akkor töltsd ki, ha az irányítószámod naptárában körzetenként külön sor van; a neveket ilyenkor a hibaüzenet sorolja fel. A teljes nevet írd be, ahogy a listában áll. Ha ugyanannak a területnek hulladékfajtánként más a neve, mindegyiket add meg pontosvesszővel elválasztva. Például 6758: „Belterület”. A 6725-ös irányítószámnál a vegyes hulladék területe elé írd oda, hogy „Vegyes:”, ha egy zöldhulladékos területnek is ugyanaz a neve, például „Móraváros Moszkvai krt; Vegyes: Móraváros”. Néhány területnél a vegyes vagy a zöldhulladék dátumai nem jelennek meg, mert a napjaik nem olvashatók ki a naptárból."
+      "en": "Enter the four-digit postal code you would type into the 'Hulladéknaptár' search on https://www.szegedihulladek.hu (e.g. '6422' for Tompa). Leave 'District' empty unless the calendar of your postal code has a row per district; the error message then lists the names. Choose or enter one of them as listed, e.g. 6758: 'Belterület'. Where the mixed waste areas are not those of the other types, the list has them in pairs separated by ';' (6724: 'Kálvária – Rókus; Kálvária-Rókus- Párizsi krt-Londoni krt páratlan oldal'). In 6725 write the mixed waste area as 'Vegyes: <name>' where a garden waste area has the same name, e.g. 'Móraváros Moszkvai krt; Vegyes: Móraváros'. Some areas get no mixed or garden waste dates because the calendar's days cannot be read for them.",
+      "hu": "Azt a négyjegyű irányítószámot írd be, amelyet a https://www.szegedihulladek.hu oldal „Hulladéknaptár” keresőjébe is beírnál, például Tompánál „6422”. A „Körzet” mezőt csak akkor töltsd ki, ha az irányítószámod naptárában körzetenként külön sor van; a neveket ilyenkor a hibaüzenet sorolja fel. Válaszd ki vagy írd be valamelyiket úgy, ahogy a listában áll. Például 6758: „Belterület”. Ahol a vegyes hulladék körzetei mások, mint a többié, a lista pontosvesszővel elválasztott párokat ad (6724: „Kálvária – Rókus; Kálvária-Rókus- Párizsi krt-Londoni krt páratlan oldal”). A 6725-ös irányítószámnál a vegyes hulladék területe elé írd oda, hogy „Vegyes:”, ha egy zöldhulladékos területnek is ugyanaz a neve, például „Móraváros Moszkvai krt; Vegyes: Móraváros”. Néhány területnél a vegyes vagy a zöldhulladék dátumai nem jelennek meg, mert a napjaik nem olvashatók ki a naptárból."
     },
     "urls": {}
   },
@@ -4622,19 +4679,27 @@
     },
     "urls": {}
   },
-  "zkn_hu": {
-    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/zkn_hu.md",
-    "howto": {
-      "en": "Enter your settlement as listed on https://www.zkn.hu/index.php/tevekenysegek/hulladeknaptarak (accents optional, e.g. 'Alibánfa'). Leave 'District' empty except for Bocfölde and Csatár ('Normál utcákban' or 'Szűk utcákban', the narrow streets are listed in the calendar), Sárhida ('Sárhida; Normál utcákban' or 'szűk utcák; Szűk utcákban') and Vasvár ('KELET' or 'NYUGAT', the side of your street in the calendar's street list). In Vasvár you can instead enter 'Street' as printed in that list (e.g. 'Alkotmány utca'): this also adds the mixed waste dates of family houses; add 'House number' where the two sides of the street differ. For Zalaegerszeg enter the street as printed in the calendar's street list (e.g. 'Ady Endre utca'); this gives the mixed waste dates and, for most streets, the recyclables and garden waste dates. The list gives the days of family houses; blocks of flats are collected more often and are not covered. For Lenti use the Lenti Hulladékkezelő Kft. source.",
-      "hu": "A települést úgy írd be, ahogy a https://www.zkn.hu/index.php/tevekenysegek/hulladeknaptarak oldalon szerepel (az ékezetek elhagyhatók), például „Alibánfa”. A „Körzet” mezőt hagyd üresen, kivéve négy településen. Bocfölde és Csatár: „Normál utcákban” vagy „Szűk utcákban” (a szűk utcákat a naptár sorolja fel). Sárhida: „Sárhida; Normál utcákban” vagy „szűk utcák; Szűk utcákban”. Vasvár: „KELET” vagy „NYUGAT”, aszerint, hogy az utcád a naptár utcajegyzékében melyik oldalon van. Vasváron a körzet helyett az „Utca” mezőt is kitöltheted, úgy, ahogy a jegyzékben áll, például „Alkotmány utca”: így a családi házak vegyes hulladékának dátumai is megjelennek. Ha az utca két oldala eltér, a „Házszám” mezőt is töltsd ki. Zalaegerszegen az utcát úgy add meg, ahogy a naptár utcajegyzékében áll, például „Ady Endre utca”: ettől jelennek meg a vegyes hulladék dátumai, a legtöbb utcánál pedig a szelektív és a zöldhulladék dátumai is. A jegyzék a családi házak napjait tartalmazza; a társasházaktól gyakrabban szállítanak, ezeket a forrás nem kezeli. Lentihez a Lenti Hulladékkezelő Kft. forrását válaszd."
-    },
-    "urls": {}
-  },
   "zalaispa_hu": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/zalaispa_hu.md",
     "howto": {
       "en": "Enter your settlement as listed on https://www.zalaispa.hu/informaciok/telepulesi-hulladekok-szallitasi-rendje (accents optional, e.g. 'Alsóújlak'). Leave 'District' empty unless your town's calendar has several districts (Zalaszentgrót: 'I.' or 'II.', by the street list on the calendar). Hévíz, Balatongyörök and Vonyarcvashegy list mixed waste days by season; every weekday listed is included, also outside the service period that the last two print for holiday home owners (April to September). Keszthely publishes its schedule as rules with a street list and is not supported.",
       "hu": "A települést úgy írd be, ahogy a https://www.zalaispa.hu/informaciok/telepulesi-hulladekok-szallitasi-rendje oldalon szerepel (az ékezetek elhagyhatók), például „Alsóújlak”. A „Körzet” mezőt csak akkor töltsd ki, ha a településed naptárában több körzet van (Zalaszentgrót: „I.” vagy „II.”, a naptárban lévő utcajegyzék szerint). Hévíz, Balatongyörök és Vonyarcvashegy évszakonként adja meg a vegyes hulladék napjait. A forrás minden felsorolt napot megjelenít, azon az időszakon kívül is, amelyet az utóbbi kettő a nyaralótulajdonosoknak ad meg (áprilistól szeptemberig). Keszthelyt a forrás nem kezeli, mert ott a rend szabályokból és utcajegyzékből áll."
+    },
+    "urls": {}
+  },
+  "zhk_hu": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/zhk_hu.md",
+    "howto": {
+      "en": "Enter your settlement as listed under 'Hulladéknaptár kereső' on https://zhk.hu (accents optional, e.g. 'Abaújalpár'). Leave 'Street' empty except in Encs, Sárospatak, Sátoraljaújhely, Szerencs, Taktaharkány, Tiszalúc and Tiszaújváros: there enter your street as listed at the bottom of the calendar, e.g. 'Béke út'. If a street is listed on two days, add yours in brackets, e.g. 'Rákóczi utca (kedd)'; the error message lists the choices.",
+      "hu": "A települést úgy írd be, ahogy a https://zhk.hu oldalon a „Hulladéknaptár kereső” listájában szerepel (az ékezetek elhagyhatók), például „Abaújalpár”. Az „Utca” mezőt csak Encsen, Sárospatakon, Sátoraljaújhelyen, Szerencsen, Taktaharkányban, Tiszalúcon és Tiszaújvárosban töltsd ki, úgy, ahogy az utca a naptár alján szerepel, például „Béke út”. Ha az utca két napnál is szerepel, írd mögé zárójelben a tiédet, például „Rákóczi utca (kedd)”; a választható napokat a hibaüzenet felsorolja."
+    },
+    "urls": {}
+  },
+  "zkn_hu": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/zkn_hu.md",
+    "howto": {
+      "en": "Enter your settlement as listed on https://www.zkn.hu/index.php/tevekenysegek/hulladeknaptarak (accents optional, e.g. 'Alibánfa'). Leave 'District' empty except for Bocfölde and Csatár ('Normál utcákban' or 'Szűk utcákban', the narrow streets are listed in the calendar), Sárhida ('Sárhida; Normál utcákban' or 'szűk utcák; Szűk utcákban') and Vasvár ('KELET' or 'NYUGAT', the side of your street in the calendar's street list). In Vasvár you can instead enter 'Street' as printed in that list (e.g. 'Alkotmány utca'): this also adds the mixed waste dates of family houses; add 'House number' where the two sides of the street differ. For Zalaegerszeg enter the street as printed in the calendar's street list (e.g. 'Ady Endre utca'); this gives the mixed waste dates and, for most streets, the recyclables and garden waste dates. The list gives the days of family houses; blocks of flats are collected more often and are not covered. For Lenti use the Lenti Hulladékkezelő Kft. source.",
+      "hu": "A települést úgy írd be, ahogy a https://www.zkn.hu/index.php/tevekenysegek/hulladeknaptarak oldalon szerepel (az ékezetek elhagyhatók), például „Alibánfa”. A „Körzet” mezőt hagyd üresen, kivéve négy településen. Bocfölde és Csatár: „Normál utcákban” vagy „Szűk utcákban” (a szűk utcákat a naptár sorolja fel). Sárhida: „Sárhida; Normál utcákban” vagy „szűk utcák; Szűk utcákban”. Vasvár: „KELET” vagy „NYUGAT”, aszerint, hogy az utcád a naptár utcajegyzékében melyik oldalon van. Vasváron a körzet helyett az „Utca” mezőt is kitöltheted, úgy, ahogy a jegyzékben áll, például „Alkotmány utca”: így a családi házak vegyes hulladékának dátumai is megjelennek. Ha az utca két oldala eltér, a „Házszám” mezőt is töltsd ki. Zalaegerszegen az utcát úgy add meg, ahogy a naptár utcajegyzékében áll, például „Ady Endre utca”: ettől jelennek meg a vegyes hulladék dátumai, a legtöbb utcánál pedig a szelektív és a zöldhulladék dátumai is. A jegyzék a családi házak napjait tartalmazza; a társasházaktól gyakrabban szállítanak, ezeket a forrás nem kezeli. Lentihez a Lenti Hulladékkezelő Kft. forrását válaszd."
     },
     "urls": {}
   },
@@ -5599,7 +5664,7 @@
   "bochnia_gmina_pl": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/bochnia_gmina_pl.md",
     "howto": {
-      "en": "Enter the name of the town in Gmina Bochnia (e.g. Baczków, Damienice, Proszówki, Łapczyca, etc.)."
+      "en": "Enter the name of the town in Gmina Bochnia (e.g. Cikowice, Baczków, Damienice, Proszówki, Łapczyca, etc.)."
     },
     "urls": {}
   },
@@ -5614,6 +5679,14 @@
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/pronatura_bydgoszcz_pl.md",
     "howto": {
       "en": "Enter your street name and building number in Bydgoszcz as they appear in the Pronatura schedule. Neither is case-sensitive."
+    },
+    "urls": {}
+  },
+  "ekostela_pl": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/ekostela_pl.md",
+    "howto": {
+      "en": "Open https://ekostela.pl/harmonogram-wywozu-odpadow and choose your municipality and area. For Cieszyn choose your Rejon from the street list in the 'odpady segregowane' PDF and your weekday group from the 'odpady zmieszane' PDF. For Hażlach, Wisła and Skoczów choose the area whose PDF street list contains your street; for Wisła's 'Centrum i Obłaziec' choose (Boczna) or (1 Maja) by the first street in the PDF link. For Istebna choose the village and street group whose list contains your street. The source reads the current and next year's schedules from the Eko Stela page. Wisła's additional summer collections for hotel/mixed-use properties are included with the mixed and segregated rounds. Cieszyn's special collection is reported as bulky, hazardous, electronics and textiles.",
+      "pl": "Otwórz https://ekostela.pl/harmonogram-wywozu-odpadow i wybierz gminę oraz obszar. Dla Cieszyna wybierz Rejon z listy ulic w PDF 'odpady segregowane' oraz grupę dni tygodnia z PDF 'odpady zmieszane'. Dla Hażlacha, Wisły i Skoczowa wybierz obszar, którego lista ulic zawiera Twoją ulicę; dla Wisły 'Centrum i Obłaziec' wybierz (Boczna) lub (1 Maja) według listy ulic w treści linku. Dla Istebnej wybierz miejscowość i grupę ulic zawierającą Twój adres. Źródło odczytuje harmonogramy z bieżącego i przyszłego roku ze strony Eko Stela. Dodatkowe letnie odbiory dla nieruchomości mieszanych w Wiśle są dołączone do odpadów zmieszanych i segregowanych. Specjalny odbiór w Cieszynie jest zgłaszany jako odpady wielkogabarytowe, niebezpieczne, elektroniczne i tekstylia."
     },
     "urls": {}
   },
@@ -5692,6 +5765,13 @@
     },
     "urls": {}
   },
+  "kiedyodpady_pl": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/kiedyodpady_pl.md",
+    "howto": {
+      "en": "Open https://{municipality}.kiedyodpady.pl (e.g. https://pabianice.kiedyodpady.pl) and step through the address selection. The municipality is the subdomain prefix (everything before `.kiedyodpady.pl`). Copy the city, street and house number exactly as displayed in the dropdown lists; street and house number are optional for some localities. If the site also asks for a building type (rodzaj zabudowy), select the same value as building type; without it the schedules of all building types are combined."
+    },
+    "urls": {}
+  },
   "tamax_koniusza_pl": {
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/tamax_koniusza_pl.md",
     "howto": {
@@ -5710,13 +5790,6 @@
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/tamax_ksiaz_wielki_pl.md",
     "howto": {
       "en": "Open Gmina Książ Wielki (mieszkańcy) at https://www.tamax.net.pl/harmonogramy/malopolskie/gmina-ksiaz-wielki/ and select the village group your village appears in. The current half-year calendar is found on the page each time, so a new upload is picked up without a change. Mixed waste is collected together with either the segregated waste or the bio waste; the bulky waste collection also takes car tyres and textiles. Apartment blocks (BLOKI) are only given as weekday rules without dates and are not supported."
-    },
-    "urls": {}
-  },
-  "kiedyodpady_pl": {
-    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/kiedyodpady_pl.md",
-    "howto": {
-      "en": "Open https://{municipality}.kiedyodpady.pl (e.g. https://pabianice.kiedyodpady.pl) and step through the address selection. The municipality is the subdomain prefix (everything before `.kiedyodpady.pl`). Copy the city, street and house number exactly as displayed in the dropdown lists; street and house number are optional for some localities."
     },
     "urls": {}
   },
@@ -6472,6 +6545,14 @@
     "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/uddevallaenergi_se.md",
     "howto": {
       "en": "Search for your address on the Uddevalla Energi waste collection webpage and enter it exactly as shown, including the town, e.g. `Fjällvägen 11, Ljungskile`."
+    },
+    "urls": {}
+  },
+  "ueab_se": {
+    "docs_url": "https://github.com/mampfes/hacs_waste_collection_schedule/blob/master/doc/source/ueab_se.md",
+    "howto": {
+      "en": "Enter your street and house number as shown by the address search on https://ueab.se, e.g. `Storgatan 12`. If the same address exists in several towns, also enter the town (e.g. `Dalum`). The service only publishes the next collection date of each bin.",
+      "sv": "Ange gata och husnummer så som de visas i adressökningen på https://ueab.se, t.ex. `Storgatan 12`. Finns samma adress på flera orter anger du även orten (t.ex. `Dalum`). Tjänsten visar bara nästa hämtningsdatum för varje kärl."
     },
     "urls": {}
   },

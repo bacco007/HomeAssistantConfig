@@ -106,7 +106,8 @@ SIGNAL_HAPPINESS_CHECKS_CHANGED: SignalType[()] = SignalType(
 )
 
 #: Sent after one of Spook's own settings changed, like the level a
-#: battery counts as low at, or discovery switched off. Not sent for a change that changed nothing.
+#: battery counts as low at, discovery switched off, or where VS Code may
+#: connect from. Not sent for a change that changed nothing.
 SIGNAL_SETTINGS_CHANGED: SignalType[()] = SignalType(f"{DOMAIN}_settings_changed")
 
 
@@ -149,19 +150,21 @@ NUMBER_SETTINGS: Final[Mapping[str, NumberSetting]] = {
     # At 0 nothing would ever be low, at 100 everything always is.
     LOW_BATTERY_LEVEL: NumberSetting(default=20, lowest=1, highest=99),
     # A week to put a fresh install to use. Up to a year, for who installs
-    # things to set them up some day.
+    # things to set them up some day. At 0 there is no grace: the first look
+    # that finds it unused says so.
     UNUSED_CUSTOM_INTEGRATIONS_GRACE_DAYS: NumberSetting(
-        default=7, lowest=1, highest=365
+        default=7, lowest=0, highest=365
     ),
     # A day, so setting something up and filling it in after lunch earns no
     # repair in between. Up to a month, for who builds the house in stages.
-    # Days, not hours: these repairs look once a day.
-    TIDINESS_GRACE_DAYS: NumberSetting(default=1, lowest=1, highest=30),
+    # Days, not hours: these repairs look once a day. At 0 there is no grace:
+    # a new area, floor or label has them look, and that look reports it.
+    TIDINESS_GRACE_DAYS: NumberSetting(default=1, lowest=0, highest=30),
     # A day, so an evening of a low battery or a device that is off is
     # somebody who has not got to it yet. Up to a week, for a home that is
     # looked after on the weekend. Hours: the happiness reads every five
-    # minutes.
-    HAPPINESS_COUNTS_AFTER_HOURS: NumberSetting(default=24, lowest=1, highest=168),
+    # minutes. At 0 a finding counts at the first look that sees it.
+    HAPPINESS_COUNTS_AFTER_HOURS: NumberSetting(default=24, lowest=0, highest=168),
     # A quarter of an hour: Home Assistant waits ten minutes at most between
     # attempts (`config_entries.py:152`), so by then it tried and failed
     # several times, and somebody still setting one up had the time. Up to a
@@ -256,6 +259,46 @@ def check_browser_tab_icon(image_id: str) -> str:
     return image_id
 
 
+@dataclass(frozen=True, slots=True)
+class ChoiceSetting:
+    """A setting that is one of a few choices: its default, and the choices."""
+
+    default: str
+    choices: tuple[str, ...]
+
+
+#: Forever once shipped, the key and each choice: a frontend asks for them by
+#: name, and they are what is on disk.
+#:
+#: Where VS Code may connect to this home from, with Spook's extension:
+#: `anywhere`, from the home's own network and its Tailscale
+#: (`home_network_tailscale`), only from the home's own network
+#: (`home_network`), or `nowhere`. Studio Code Server and the terminal of VS
+#: Code in the home connect from the home's own network. See
+#: `ectoplasms/spook/editor/access.py`.
+VSCODE_ACCESS: Final = "vscode_access"
+VSCODE_ANYWHERE: Final = "anywhere"
+VSCODE_HOME_NETWORK_TAILSCALE: Final = "home_network_tailscale"
+VSCODE_HOME_NETWORK: Final = "home_network"
+VSCODE_NOWHERE: Final = "nowhere"
+
+#: Every setting that is one of a few choices. Same as the numbers: adding
+#: one here is all it takes to store it, read it back, change it over the
+#: websocket and send it along.
+CHOICE_SETTINGS: Final[Mapping[str, ChoiceSetting]] = {
+    # The home network: who wants to connect from elsewhere opens that up.
+    VSCODE_ACCESS: ChoiceSetting(
+        default=VSCODE_HOME_NETWORK,
+        choices=(
+            VSCODE_ANYWHERE,
+            VSCODE_HOME_NETWORK_TAILSCALE,
+            VSCODE_HOME_NETWORK,
+            VSCODE_NOWHERE,
+        ),
+    ),
+}
+
+
 #: Every setting that is text, with what makes it one Spook can use. Same as
 #: the numbers: adding one here is all it takes to store it, read it back,
 #: change it over the websocket and send it along. Not set is `None`.
@@ -308,6 +351,7 @@ _GROUPS_OFF = "groups_off"
 _TOOLS_OFF = "tools_off"
 _LOOK_ONLY = "look_only"
 _INSTRUCTIONS = "instructions"
+_ASK_CREDIT = "ask_credit"
 
 #: Long enough for a page of house rules.
 AGENT_INSTRUCTIONS_LONGEST: Final = 2000
@@ -331,6 +375,9 @@ class AgentTools:
     look_only: bool = False
     #: What the people of this house tell agents. Empty is nothing.
     instructions: str = ""
+    #: Whether Spook asks agents to say when it helped, in the prompt and in
+    #: every answer of a tool.
+    ask_credit: bool = True
 
 
 def check_agent_instructions(text: str) -> str:
@@ -471,6 +518,28 @@ def _read_texts(stored: object) -> dict[str, str | None]:
             read[key] = check(value) or None
         except ValueError:
             LOGGER.debug("Spook could not read its %s, leaving it unset", key)
+
+    return read
+
+
+def _read_choices(stored: object) -> dict[str, str]:
+    """Return every setting that is one of a few choices, read back from disk.
+
+    The default for one without a value, or with one that is not a choice.
+    """
+    read: dict[str, str] = {}
+    for key, setting in CHOICE_SETTINGS.items():
+        value = stored.get(key) if isinstance(stored, Mapping) else None
+        if value is None:
+            read[key] = setting.default
+            continue
+
+        if value not in setting.choices:
+            LOGGER.debug("Spook could not read its %s, using the default", key)
+            read[key] = setting.default
+            continue
+
+        read[key] = value
 
     return read
 
@@ -648,11 +717,17 @@ def _read_agent_tools(stored: object) -> AgentTools:
         LOGGER.debug("Spook could not read whether agents only look, they do not")
         look_only = False
 
+    ask_credit = agent_tools.get(_ASK_CREDIT, True)
+    if not isinstance(ask_credit, bool):
+        LOGGER.debug("Spook could not read whether to ask for credit, it does")
+        ask_credit = True
+
     return AgentTools(
         groups_off=_read_names(agent_tools.get(_GROUPS_OFF), "groups"),
         tools_off=_read_names(agent_tools.get(_TOOLS_OFF), "tools"),
         look_only=look_only,
         instructions=_read_instructions(agent_tools.get(_INSTRUCTIONS)),
+        ask_credit=ask_credit,
     )
 
 
@@ -703,6 +778,9 @@ def _agent_tools_to_save(agent_tools: AgentTools) -> dict[str, Any]:
     if agent_tools.instructions:
         data[_INSTRUCTIONS] = agent_tools.instructions
 
+    if not agent_tools.ask_credit:
+        data[_ASK_CREDIT] = False
+
     return {AGENT_TOOLS: data} if data else {}
 
 
@@ -751,6 +829,24 @@ def _check_numbers(values: Mapping[str, Any]) -> dict[str, int]:
                 f"{key} is a whole number from {setting.lowest} to "
                 f"{setting.highest}, not {value!r}"
             )
+            raise ValueError(msg)
+
+    return dict(values)
+
+
+def _check_choices(values: Mapping[str, Any]) -> dict[str, str]:
+    """Return settings that are one of a few choices as Spook stores them.
+
+    Or refuse them all: a key Spook does not have, or a value that is not
+    one of its choices, raises `ValueError`.
+    """
+    for key, value in values.items():
+        if (setting := CHOICE_SETTINGS.get(key)) is None:
+            msg = f"Spook has no setting {key}"
+            raise ValueError(msg)
+
+        if value not in setting.choices:
+            msg = f"{key} is one of {', '.join(setting.choices)}, not {value!r}"
             raise ValueError(msg)
 
     return dict(values)
@@ -861,6 +957,7 @@ class Settings:  # pylint: disable=too-many-instance-attributes,too-many-public-
         self._numbers = _read_numbers(stored)
         self._switches = _read_switches(stored)
         self._texts = _read_texts(stored)
+        self._choices = _read_choices(stored)
         self._icon_uploads = _read_icon_uploads(stored)
         self._always_on_meant = _read_always_on_meant(stored)
         self._outside = _read_outside(stored)
@@ -1014,14 +1111,20 @@ class Settings:  # pylint: disable=too-many-instance-attributes,too-many-public-
         self.async_set(texts=values)
 
     @callback
+    def choice(self, key: str) -> str:
+        """Return a setting that is one of a few choices, by its key."""
+        return self._choices[key]
+
+    @callback
     def async_set(
         self,
         *,
         numbers: Mapping[str, int] | None = None,
         switches: Mapping[str, bool] | None = None,
         texts: Mapping[str, str | None] | None = None,
+        choices: Mapping[str, str] | None = None,
     ) -> None:
-        """Set whole number, switch and text settings, and tell who follows them.
+        """Set whole number, switch, text and choice settings, and tell who follows them.
 
         A text of `None` or nothing but spaces unsets it. All of them at once
         are one write and one signal. A value that already is what it is
@@ -1034,6 +1137,7 @@ class Settings:  # pylint: disable=too-many-instance-attributes,too-many-public-
         checked_numbers = _check_numbers(numbers or {})
         checked_switches = _check_switches(switches or {})
         checked_texts = _check_texts(texts or {})
+        checked_choices = _check_choices(choices or {})
 
         changed = False
         for key, number in checked_numbers.items():
@@ -1049,6 +1153,11 @@ class Settings:  # pylint: disable=too-many-instance-attributes,too-many-public-
         for key, text in checked_texts.items():
             if self._texts[key] != text:
                 self._texts[key] = text
+                changed = True
+
+        for key, picked in checked_choices.items():
+            if self._choices[key] != picked:
+                self._choices[key] = picked
                 changed = True
 
         if not changed:
@@ -1206,6 +1315,7 @@ class Settings:  # pylint: disable=too-many-instance-attributes,too-many-public-
         tools: Mapping[str, bool] | None = None,
         look_only: bool | None = None,
         instructions: str | None = None,
+        ask_credit: bool | None = None,
     ) -> bool:
         """Switch what AI agents may do, and return if that changed anything.
 
@@ -1225,6 +1335,7 @@ class Settings:  # pylint: disable=too-many-instance-attributes,too-many-public-
                 if instructions is None
                 else check_agent_instructions(instructions)
             ),
+            ask_credit=current.ask_credit if ask_credit is None else ask_credit,
         )
         if updated == current:
             return False
@@ -1331,6 +1442,10 @@ class Settings:  # pylint: disable=too-many-instance-attributes,too-many-public-
         data.update(
             {key: value for key, value in self._texts.items() if value is not None}
         )
+
+        for key, setting in CHOICE_SETTINGS.items():
+            if (picked := self._choices[key]) != setting.default:
+                data[key] = picked
 
         listed = {
             _ICON_UPLOADS: self._icon_uploads,

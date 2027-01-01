@@ -16,19 +16,35 @@ cards:
   - !include /config/ui/cards/common/sidebar-menu.yaml
 
   # Content
-  - type: "custom:layout-card"
+  - type: custom:layout-card
     view_layout:
       grid-area: content
     layout_type: custom:masonry-layout
     layout:
-      max_cols: 3
-      width: 500
-      max_width: 1000
+      max_cols: 4
+      width: 450
+      max_width: 900
+    card_mod:
+      style:
+        masonry-layout$: |
+          hui-vertical-stack-card {
+            height: auto !important;
+          }
+          @media (max-width: 768px),
+                (max-width: 1000px) and (pointer: coarse) and (hover: none) {
+            :host, .column, .column > * {
+              min-width: 0 !important;
+              max-width: 100% !important;
+              box-sizing: border-box !important;
+            }
+          }
     cards:
       - !include /config/ui/cards/other/birthdays.yaml
       - !include /config/ui/cards/other/hibp_breaches.yaml
       - !include /config/ui/cards/other/location_history.yaml
-      - !include /config/ui/cards/other/ontheline.yaml
+      - !include /config/ui/cards/other/life_milestones.yaml
+      - !include /config/ui/cards/other/calendar_long_weekends.yaml
+      - !include /config/ui/cards/other/year_in_review.yaml
 
   # Actions
   - !include /config/ui/cards/common/actions.yaml

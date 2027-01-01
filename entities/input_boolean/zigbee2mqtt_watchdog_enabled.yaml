@@ -1,0 +1,5 @@
+---
+zigbee2mqtt_watchdog_enabled:
+  name: "[Zigbee2MQTT] Automatic recovery"
+  icon: mdi:shield-refresh
+  # Restore previous value. Off on first installation.

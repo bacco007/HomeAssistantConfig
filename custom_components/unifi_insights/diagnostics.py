@@ -278,6 +278,13 @@ RULE_SECTION_TO_REDACT: dict[str, set[str]] = {
     "static_routes": STATIC_ROUTE_TO_REDACT,
 }
 
+# VPN clients: the only fields that keep their value. The console's record also
+# holds the VPN's credentials (password, private keys and whole configuration
+# files), so an unknown field is hidden rather than published.
+VPN_CLIENT_SAFE_KEYS: Final[frozenset[str]] = frozenset(
+    {"name", "purpose", "vpn_type", "enabled", "openvpn_id", "wireguard_id"}
+)
+
 # Keys whose value is a MAC address even when it arrives unpunctuated. Values
 # are replaced with a per-report placeholder rather than dropped; see
 # _anonymize_macs.
@@ -390,6 +397,16 @@ def _anonymize_macs(
     return value
 
 
+def _redact_vpn_client(client: Any) -> Any:
+    """Keep the allow-listed fields of one VPN client and replace the rest."""
+    if not isinstance(client, Mapping):
+        return REDACTED
+    return {
+        key: value if key in VPN_CLIENT_SAFE_KEYS else REDACTED
+        for key, value in client.items()
+    }
+
+
 def _redact_coordinator_data(data: Any) -> Any:
     """
     Redact a coordinator data snapshot.
@@ -417,6 +434,22 @@ def _redact_coordinator_data(data: Any) -> Any:
                 site_id: async_redact_data(site_records, to_redact)
                 for site_id, site_records in records.items()
             }
+
+    if "vpn_clients" in data:
+        vpn_clients = data["vpn_clients"]
+        redacted["vpn_clients"] = (
+            {
+                site_id: {
+                    client_id: _redact_vpn_client(client)
+                    for client_id, client in site_clients.items()
+                }
+                if isinstance(site_clients, Mapping)
+                else REDACTED
+                for site_id, site_clients in vpn_clients.items()
+            }
+            if isinstance(vpn_clients, Mapping)
+            else REDACTED
+        )
 
     protect = redacted.get("protect")
     if isinstance(protect, dict):

@@ -1,14 +1,92 @@
 ---
-type: custom:tailwindcss-template-card
-ignore_line_breaks: true
-content: '{% macro val(e,d=1,u='''',scale=1) %}{% if is_number(states(e)) %}{{ (states(e)|float / scale)|round(d) }}{{ u }}{%
-  else %}—{% endif %}{% endmacro %}<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:12px;padding:12px">{%
-  for label,e,unit,scale,color,icon in [(''Solar'',''sensor.energy_power_solar'','' kW'',1000,''#fbbf24'',''solar-power''),(''Battery'',''sensor.goodwe_battery_state_of_charge'',''%'',1,''#4ade80'',''battery-charging''),(''House'',''sensor.energy_power_house'',''
-  kW'',1000,''#60a5fa'',''home-lightning-bolt''),(''Grid import'',''sensor.energy_power_grid_import'','' kW'',1000,''#a78bfa'',''transmission-tower''),(''Cost
-  before credit'',''sensor.energy_cost_net_daily_before_zerohero'','' AUD'',1,''currentColor'',''cash'')] %}<div style="padding:8px
-  12px;background:rgba(128,128,128,.08);border-radius:10px"><div class="text-sm opacity-70"><ha-icon icon="mdi:{{icon}}" style="--mdc-icon-size:18px;color:{{color}}"></ha-icon>
-  {{label}}</div><div style="font-size:24px;font-weight:650;color:{{color}}">{{val(e,2,unit,scale)}}</div></div>{% endfor
-  %}<div style="padding:8px 12px"><div class="text-sm opacity-70">Current tariff</div><div style="font-size:22px;font-weight:650">{{states(''sensor.energy_tariff_current'')|title}}</div><div>{{val(''sensor.energy_tariff_import_rate'',3,''
-  AUD/kWh'')}}</div></div></div>'
+type: custom:tailwind-template-card
+parse_jinja: false
+entities:
+  - sensor.energy_cost_net_daily_before_zerohero
+  - sensor.energy_power_grid_export
+  - sensor.energy_power_grid_import
+  - sensor.energy_power_house
+  - sensor.energy_power_solar
+  - sensor.energy_tariff_current
+  - sensor.energy_tariff_import_rate
+  - sensor.goodwe_battery_state_of_charge
+actions:
+  - selector: '[data-entity]'
+    type: click
+    call: moreInfo(this.dataset.entity)
+bindings:
+  - selector: '[data-reading]'
+    type: text
+    bind: |
+      const num = id => {
+        const raw = hass.states[id]?.state;
+        if (typeof raw !== 'string' || raw.trim() === '') return null;
+        const n = Number(raw);
+        return Number.isFinite(n) ? n : null;
+      };
+      const n = num(this.dataset.reading);
+      if (n === null || (this.dataset.nonnegative === 'true' && n < 0)) return '—';
+      const value = n * Number(this.dataset.factor || '1');
+      const prefix = this.dataset.prefix || '';
+      const rendered = value.toFixed(Number(this.dataset.decimals || '1'));
+      return (prefix === '$' && rendered.startsWith('-') ? '-$' + rendered.slice(1) : prefix + rendered) + (this.dataset.unit || '');
+  - selector: '[data-state]'
+    type: text
+    bind: |
+      const raw = hass.states[this.dataset.state]?.state;
+      if (typeof raw !== 'string' || !raw.trim() || ['unknown','unavailable','undefined','nan','infinity','-infinity'].includes(raw.toLowerCase())) return 'Unavailable';
+      return raw.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase());
+content: |-
+  <div class="@container p-3 min-w-0 space-y-2">
+  <div class="grid grid-cols-2 @sm:grid-cols-4 @3xl:grid-cols-8 gap-2">
+  <button type="button" data-entity="sensor.energy_power_solar" aria-label="Solar: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+  <div class="text-xs opacity-75">
+  <ha-icon icon="mdi:solar-power" style="--mdc-icon-size:17px;color:#fbbf24"></ha-icon> Solar</div>
+  <div class="text-lg leading-tight mt-1">
+  <span class="font-semibold tabular-nums" style="color:#fbbf24" data-reading="sensor.energy_power_solar" data-unit=" kW" data-decimals="2" data-factor="0.001" data-prefix="" data-nonnegative="true">—</span></div>
+  </button>
+  <button type="button" data-entity="sensor.goodwe_battery_state_of_charge" aria-label="Battery: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+  <div class="text-xs opacity-75">
+  <ha-icon icon="mdi:battery-high" style="--mdc-icon-size:17px;color:#4ade80"></ha-icon> Battery</div>
+  <div class="text-lg leading-tight mt-1">
+  <span class="font-semibold tabular-nums" style="color:#4ade80" data-reading="sensor.goodwe_battery_state_of_charge" data-unit="%" data-decimals="0" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+  </button>
+  <button type="button" data-entity="sensor.energy_power_house" aria-label="House: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+  <div class="text-xs opacity-75">
+  <ha-icon icon="mdi:home-lightning-bolt" style="--mdc-icon-size:17px;color:#60a5fa"></ha-icon> House</div>
+  <div class="text-lg leading-tight mt-1">
+  <span class="font-semibold tabular-nums" style="color:#60a5fa" data-reading="sensor.energy_power_house" data-unit=" kW" data-decimals="2" data-factor="0.001" data-prefix="" data-nonnegative="true">—</span></div>
+  </button>
+  <button type="button" data-entity="sensor.energy_power_grid_import" aria-label="Grid import: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+  <div class="text-xs opacity-75">
+  <ha-icon icon="mdi:transmission-tower" style="--mdc-icon-size:17px;color:#f87171"></ha-icon> Grid import</div>
+  <div class="text-lg leading-tight mt-1">
+  <span class="font-semibold tabular-nums" style="color:#f87171" data-reading="sensor.energy_power_grid_import" data-unit=" kW" data-decimals="2" data-factor="0.001" data-prefix="" data-nonnegative="true">—</span></div>
+  </button>
+  <button type="button" data-entity="sensor.energy_power_grid_export" aria-label="Grid export: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+  <div class="text-xs opacity-75">
+  <ha-icon icon="mdi:transmission-tower-export" style="--mdc-icon-size:17px;color:#a78bfa"></ha-icon> Grid export</div>
+  <div class="text-lg leading-tight mt-1">
+  <span class="font-semibold tabular-nums" style="color:#a78bfa" data-reading="sensor.energy_power_grid_export" data-unit=" kW" data-decimals="2" data-factor="0.001" data-prefix="" data-nonnegative="true">—</span></div>
+  </button>
+  <button type="button" data-entity="sensor.energy_cost_net_daily_before_zerohero" aria-label="Cost before ZeroHero: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+  <div class="text-xs opacity-75">
+  <ha-icon icon="mdi:cash" style="--mdc-icon-size:17px;color:var(--primary-text-color)"></ha-icon> Cost before ZeroHero</div>
+  <div class="text-lg leading-tight mt-1">
+  <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="sensor.energy_cost_net_daily_before_zerohero" data-unit="" data-decimals="2" data-factor="1" data-prefix="$" data-nonnegative="false">—</span></div>
+  </button>
+  <button type="button" data-entity="sensor.energy_tariff_current" aria-label="Current tariff: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+  <div class="text-xs opacity-75">Current tariff</div>
+  <div class="text-lg">
+  <span class="font-semibold" data-state="sensor.energy_tariff_current">Unavailable</span></div>
+  </button>
+  <button type="button" data-entity="sensor.energy_tariff_import_rate" aria-label="Import rate: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+  <div class="text-xs opacity-75">
+  <ha-icon icon="mdi:cash-clock" style="--mdc-icon-size:17px;color:var(--primary-text-color)"></ha-icon> Import rate</div>
+  <div class="text-lg leading-tight mt-1">
+  <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="sensor.energy_tariff_import_rate" data-unit="/kWh" data-decimals="3" data-factor="1" data-prefix="$" data-nonnegative="false">—</span></div>
+  </button>
+  </div>
+  </div>
 view_layout:
   grid-area: kpi

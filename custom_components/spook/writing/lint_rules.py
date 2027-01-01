@@ -29,6 +29,7 @@ from functools import cached_property
 from typing import TYPE_CHECKING, Any, Final, Literal
 
 from jinja2 import nodes
+import probatio
 
 from homeassistant.const import (
     ATTR_DEVICE_CLASS,
@@ -731,25 +732,42 @@ def _numeric_state_never(draft: Draft) -> Iterator[Hit]:
 
 
 def _mode_setting_unused(draft: Draft) -> Iterator[Hit]:
-    """Find `max` and `max_exceeded` where the mode never reads them."""
+    """Find `max` where the mode never reads it.
+
+    A `max_exceeded` with the restart mode is never read either, but nobody
+    expects anything of it. The motion light blueprint that Home Assistant
+    brings has it, too.
+    """
     mode = draft.config.get("mode", "single")
 
     if "max" in draft.config and mode in ("single", "restart"):
         yield Hit("max", f"max with mode {mode}")
 
-    # A restart never refuses a run, so there is nothing to log.
-    if "max_exceeded" in draft.config and mode == "restart":
-        yield Hit("max_exceeded", "max_exceeded with mode restart")
+
+def _is_false(value: Any) -> bool:
+    """Return whether Home Assistant takes a value as false, like `"off"` or 0."""
+    try:
+        return not cv.boolean(value)
+    except probatio.Invalid:
+        return False
 
 
 def _wait_without_timeout(draft: Draft) -> Iterator[Hit]:
-    """Find waits that say what to do on a timeout, without having one."""
+    """Find waits that say to go on after a timeout, without having one.
+
+    One that says not to waits for as long as it takes, with or without that
+    setting. That is what it reads like, so there is nothing to tell.
+    """
     for place in draft.places:
         if place.role != "step":
             continue
         if not ({"wait_template", "wait_for_trigger"} & set(place.node)):
             continue
-        if "continue_on_timeout" in place.node and "timeout" not in place.node:
+        if (
+            "continue_on_timeout" in place.node
+            and "timeout" not in place.node
+            and not _is_false(place.node["continue_on_timeout"])
+        ):
             yield Hit(place.path, "continue_on_timeout without timeout")
 
 
@@ -1664,8 +1682,8 @@ RULES: tuple[Rule, ...] = (
         topic="modes",
         applies_to=_AUTOMATIONS_AND_SCRIPTS,
         says=(
-            "max only counts for the queued and parallel modes, and "
-            "max_exceeded never comes up with restart: the setting does nothing."
+            "max only counts for the queued and parallel modes. With another "
+            "mode, it does nothing."
         ),
         avoid="mode: single with max: 10",
         instead="Set max only with mode: queued or mode: parallel.",
@@ -1682,7 +1700,7 @@ RULES: tuple[Rule, ...] = (
             "continue_on_timeout only counts when the wait has a timeout. "
             "Without one, the wait waits for good and this does nothing."
         ),
-        avoid="wait_for_trigger with continue_on_timeout and no timeout",
+        avoid="wait_for_trigger with continue_on_timeout: true and no timeout",
         instead="Give the wait a timeout, or leave continue_on_timeout out.",
         core="homeassistant/helpers/script.py:1475-1486",
         docs="https://www.home-assistant.io/building-blocks/wait_for_trigger/#options-in-yaml",

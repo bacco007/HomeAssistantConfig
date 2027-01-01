@@ -16,7 +16,8 @@ card_mod:
       border: none !important;
     }
 title-card:
-  type: custom:tailwindcss-template-card
+  type: custom:tailwind-template-card
+  parse_jinja: true
   ignore_line_breaks: true
   card_mod:
     style: |
@@ -47,7 +48,7 @@ title-card:
       </div>
 
       <div class="text-xs opacity-50">
-        30 favourites
+        32 favourites
       </div>
 
     </div>
@@ -93,7 +94,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: 92.9 Tamworth
         hold_action:
@@ -132,7 +133,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: ABC New England North West
         hold_action:
@@ -144,7 +145,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: ABC News
         hold_action:
@@ -156,7 +157,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: ABC Radio National (Sydney, NSW)
         hold_action:
@@ -168,7 +169,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: ABC Radio Sydney
         hold_action:
@@ -180,7 +181,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: ABC Sport
         hold_action:
@@ -192,7 +193,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: BBC World Service News
         hold_action:
@@ -204,7 +205,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Chris Moyles Platinum Hour Radio X
         hold_action:
@@ -216,7 +217,19 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
+          data:
+            favourite: Coles Radio
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/coles_radio.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Double J Sydney
         hold_action:
@@ -228,7 +241,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: GOLD 104.3
         hold_action:
@@ -240,7 +253,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Nova 90s
         hold_action:
@@ -252,7 +265,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Nova 96.9
         hold_action:
@@ -264,7 +277,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Nova Nation
         hold_action:
@@ -276,7 +289,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Nova Throwbacks
         hold_action:
@@ -288,7 +301,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Radio Hauraki
         hold_action:
@@ -296,11 +309,11 @@ cards:
         double_tap_action:
           action: none
         card_mod: *id001
-        picture: /local/radioicons/radio_hauraki.png
+        content: Hauraki
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Radio X
         hold_action:
@@ -312,7 +325,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Radio X 00s
         hold_action:
@@ -324,7 +337,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Radio X 90s
         hold_action:
@@ -336,7 +349,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Radio X Chilled
         hold_action:
@@ -348,7 +361,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Radio X Classic Rock
         hold_action:
@@ -360,7 +373,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Sky Sports Radio
         hold_action:
@@ -372,7 +385,19 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
+          data:
+            favourite: talkSPORT
+        hold_action:
+          action: none
+        double_tap_action:
+          action: none
+        card_mod: *id001
+        picture: /local/radioicons/talksport.png
+      - type: template
+        tap_action:
+          action: perform-action
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Tamworth's 88.9FM
         hold_action:
@@ -384,7 +409,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: TMFM 95.5
         hold_action:
@@ -396,7 +421,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: triple j (New South Wales)
         hold_action:
@@ -408,7 +433,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Triple J Hottest
         hold_action:
@@ -420,7 +445,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Triple M 1000  -  2026 (1000 - 1)
         hold_action:
@@ -432,7 +457,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Triple M 104.9 Sydney
         hold_action:
@@ -444,7 +469,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Triple M 105.1 Melbourne
         hold_action:
@@ -456,7 +481,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Triple M 80s (Sydney)
         hold_action:
@@ -468,7 +493,7 @@ cards:
       - type: template
         tap_action:
           action: perform-action
-          perform_action: script.sonos_play_favourite
+          perform_action: script.sonos_favourites_play_favourite
           data:
             favourite: Triple M 90s (Sydney)
         hold_action:

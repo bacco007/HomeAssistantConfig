@@ -10,109 +10,40 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
-
-  - type: custom:tailwindcss-template-card
+  - type: custom:tailwind-template-card
     ignore_line_breaks: true
     content: |
-      {% from 'proxmox.jinja' import
-        get_proxmox_devices,
-        get_proxmox_state,
-        get_proxmox_number,
-        get_proxmox_host,
-        metric_bar %}
-
-      {% set discover = get_proxmox_devices | as_function %}
-      {% set state = get_proxmox_state | as_function %}
-      {% set number = get_proxmox_number | as_function %}
-      {% set host = get_proxmox_host | as_function %}
-      {% set disks = discover()
-        | selectattr('category','eq','disk')
-        | sort(attribute='name') | list %}
-
-      <div style="padding:12px;display:grid;gap:10px;">
+      {% from 'proxmox_dashboard.jinja' import panel_devices,panel_state,panel_number,panel_bar,panel_tile %}
+      {% set discover=panel_devices|as_function %}
+      {% set read=panel_state|as_function %}
+      {% set number=panel_number|as_function %}
+      {% set disks=discover()|selectattr('category','eq','disk')|list %}
+      <div style="padding:8px;display:grid;gap:8px;font-variant-numeric:tabular-nums">
         {% for disk in disks %}
-          {% set health = state(disk,'binary_sensor','health') %}
-          {% set temperature = number(disk,'temperature') %}
-          {% set wearout = number(disk,'wearout') %}
-          {% set size = number(disk,'size') %}
-          {% set hours = number(disk,'power_on_hours') %}
-          {% set cycles = number(disk,'power_cycles') %}
-
-          <div style="padding:12px;border-radius:14px;
-                      background:rgba(128,128,128,.06);
-                      border:1px solid rgba(128,128,128,.12);">
-
-            <div style="display:flex;align-items:center;gap:10px;">
-              <ha-icon icon="mdi:harddisk"
-                style="--mdc-icon-size:28px;">
-              </ha-icon>
-
-              <div style="flex:1;min-width:0;">
-                <div style="font-size:13px;font-weight:600;">
-                  {{ disk.label.split(': ',1)[-1] }}
-                </div>
-                <div style="font-size:11px;opacity:.65;">
-                  {{ host(disk) }}
-                  {% if size is not none %}
-                    · {{ '%.2f TB'|format(size/1000)
-                      if size >= 1000 else '%.0f GB'|format(size) }}
-                  {% endif %}
-                </div>
+          {% set health=read(disk,'binary_sensor','health') %}
+          {% set temp=number(disk,'temperature') %}
+          {% set wear=number(disk,'wearout') %}
+          {% set size=number(disk,'size') %}
+          {% set hours=number(disk,'power_on_hours') %}
+          {% set cycles=number(disk,'power_cycles') %}
+          <div style="background:rgba(128,128,128,.055);border:1px solid rgba(128,128,128,.12);border-radius:10px;padding:9px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+              <div style="min-width:0">
+                <strong style="font-size:14px;overflow-wrap:anywhere">{{ disk.label.split(': ',1)[-1]|e }}</strong>
+                <div style="font-size:11px;opacity:.7">{{ disk.host|e }}{% if size is not none and size>=0 %} · {{ '%.2f TB'|format(size/1000) if size>=1000 else '%.0f GB'|format(size) }}{% endif %}</div>
               </div>
-
-              <div style="font-size:11px;
-                          color:{{ '#66bb6a' if health == 'off'
-                            else '#ef5350' if health == 'on'
-                            else 'var(--secondary-text-color)' }};">
-                {{ 'Healthy' if health == 'off'
-                  else 'Problem' if health == 'on'
-                  else 'Unknown' }}
-              </div>
+              <strong style="font-size:12px;color:{{ '#4ade80' if health=='off' else '#f87171' if health=='on' else '#fbbf24' }}">{{ 'Healthy' if health=='off' else 'Problem' if health=='on' else 'Unknown' }}</strong>
             </div>
-
-            <div style="display:grid;
-                        grid-template-columns:repeat(3,minmax(0,1fr));
-                        gap:10px;margin-top:16px;">
-
-              <div>
-                <div style="font-size:10px;opacity:.65;">Temperature</div>
-                <div style="font-size:20px;font-weight:600;
-                            color:{{ '#ef5350' if temperature is not none
-                              and temperature >= 70
-                              else '#fb923c' if temperature is not none
-                              and temperature >= 60
-                              else 'var(--primary-text-color)' }};">
-                  {{ ('%.0f'|format(temperature)) ~ '°C'
-                    if temperature is not none else 'N/A' }}
-                </div>
-              </div>
-
-              <div>
-                <div style="font-size:10px;opacity:.65;">Power-on hours</div>
-                <div style="font-size:20px;font-weight:600;">
-                  {{ '{:,.0f}'.format(hours) if hours is not none else 'N/A' }}
-                </div>
-              </div>
-
-              <div>
-                <div style="font-size:10px;opacity:.65;">Power cycles</div>
-                <div style="font-size:20px;font-weight:600;">
-                  {{ cycles|int if cycles is not none else 'N/A' }}
-                </div>
-              </div>
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:9px">
+              {{ panel_tile('Temperature',('%.0f°C'|format(temp)) if temp is not none else none,'#f87171' if temp is not none and temp>=70 else '#fbbf24' if temp is not none and temp>=60 else 'var(--primary-text-color)') }}
+              {{ panel_tile('Power-on hours','{:,.0f}'.format(hours) if hours is not none and hours>=0 else none) }}
+              {{ panel_tile('Power cycles','{:,.0f}'.format(cycles) if cycles is not none and cycles>=0 else none) }}
             </div>
-
-            {% if wearout is not none %}
-              <div style="margin-top:14px;">
-                {{ metric_bar('Reported SSD wearout',wearout) }}
-              </div>
-            {% endif %}
-
-            {% if hours is not none %}
-              <div style="margin-top:10px;font-size:10px;opacity:.6;">
-                {{ '%.1f'|format(hours/8766) }} years of powered-on operation
-              </div>
-            {% endif %}
+            {% if wear is not none %}<div style="margin-top:8px">{{ panel_bar('Reported SSD wearout',wear,true) }}</div>{% endif %}
+            {% if hours is not none and hours>=0 %}<div style="font-size:11px;opacity:.65;margin-top:7px">{{ '%.1f'|format(hours/8766) }} years of powered-on operation</div>{% endif %}
           </div>
+        {% else %}
+          <div style="font-size:12px;opacity:.75">No physical disks discovered.</div>
         {% endfor %}
       </div>
+    parse_jinja: true

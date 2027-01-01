@@ -1,5 +1,6 @@
 ---
-type: custom:tailwindcss-template-card
+type: custom:tailwind-template-card
+parse_jinja: true
 ignore_line_breaks: true
 content: |-
   __LIVE_SELECTION__
@@ -163,7 +164,7 @@ content: |-
                   </div>
 
                   <div class="text-xs font-semibold mt-2 text-center">
-                    {{ (a.get(side ~ '_name') or side) | e }}
+                    {{ (a.get(side ~ '_long_name') or a.get(side ~ '_name') or side) | e }}
                   </div>
 
                 </div>

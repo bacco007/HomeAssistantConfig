@@ -1,0 +1,15 @@
+---
+sensor:
+  name: "Disabled Entities (Config Entry)"
+  unique_id: disabled_entities_configentry
+  icon: "{{ iif(states(this.entity_id)|int(-1) > 0,'mdi:alert-circle','mdi:check-circle') }}"
+  state_class: measurement
+  unit_of_measurement: entities
+  json_attributes:
+    - entities
+  value_template: >
+    {{ value_json.entities | length }}
+  command: >-
+    jq -ce '.data.entities | select(type == "array") | map(select(.disabled_by == "config_entry") | {name: .entity_id, platform, disabled_by}) | {entities: .}'
+    /config/.storage/core.entity_registry
+  scan_interval: 900

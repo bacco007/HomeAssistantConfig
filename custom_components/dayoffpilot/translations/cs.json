@@ -1,0 +1,37 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Která země?",
+        "data": {
+          "country": "Země"
+        }
+      },
+      "region": {
+        "title": "Který region?",
+        "description": "Některé svátky platí jen v části regionů a školní prázdniny se často liší. Bez regionu uvidíš jen celostátní svátky.",
+        "data": {
+          "region": "Region pro svátky",
+          "school_region": "Region pro školní prázdniny"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "dayoffpilot.com neodpovídá. Zkus to znovu."
+    },
+    "abort": {
+      "already_configured": "Toto místo už je nastavené.",
+      "cannot_connect": "dayoffpilot.com neodpovídá. Zkus to později."
+    }
+  },
+  "entity": {
+    "calendar": {
+      "public_holidays": {
+        "name": "Státní svátky"
+      },
+      "school_holidays": {
+        "name": "Školní prázdniny"
+      }
+    }
+  }
+}

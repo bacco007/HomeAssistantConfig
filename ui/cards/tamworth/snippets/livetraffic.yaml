@@ -30,7 +30,8 @@ cards:
   # SUMMARY
   # ==================================================
 
-  - type: custom:tailwindcss-template-card
+  - type: custom:tailwind-template-card
+    parse_jinja: true
     content: |
       {% from 'livetrafficnsw.jinja' import get_summary %}
       {% set s = (get_summary | as_function)() %}
@@ -273,7 +274,8 @@ cards:
   # NEAREST INCIDENTS
   # ==================================================
 
-  - type: custom:tailwindcss-template-card
+  - type: custom:tailwind-template-card
+    parse_jinja: true
     content: |
       {% from 'livetrafficnsw.jinja' import
         get_summary, format_distance %}
@@ -386,7 +388,8 @@ cards:
   # DISTANCE DISTRIBUTION
   # ==================================================
 
-  - type: custom:tailwindcss-template-card
+  - type: custom:tailwind-template-card
+    parse_jinja: true
     content: |
       {% from 'livetrafficnsw.jinja' import get_summary %}
       {% set s = (get_summary | as_function)() %}

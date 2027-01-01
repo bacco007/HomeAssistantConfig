@@ -6,16 +6,14 @@ VERSION = __version__
 
 # Base component constants
 DOMAIN = "nodered"
-DOMAIN_DATA = f"{DOMAIN}_data"
 CONTRIB_VERSION_DATA = f"{DOMAIN}_contrib_version"
+SERVER_CONNECTIONS_DATA = f"{DOMAIN}_server_connections"
+LOST_SERVERS_DATA = f"{DOMAIN}_lost_servers"
 
 # First contrib that doesn't echo value_change back with nodered/entity
 CONTRIB_MIN_VERSION_NO_ECHO = "0.84.0"
 # How long to wait for an echo before forgetting the value sent
 ECHO_TIMEOUT = 5
-WEBHOOKS = "webhooks"
-
-ISSUE_URL = "https://github.com/zachowj/hass-node-red/issues"
 
 # Home Assistant limits any state to 255 characters
 HA_MAX_STATE_LENGTH = 255
@@ -61,21 +59,3 @@ EVENT_ENTITY_SYNC = "entity_sync"
 EVENT_VALUE_CHANGE = "value_change"
 
 SERVICE_TRIGGER = "trigger"
-
-# Defaults
-NAME = "Node-RED Companion"
-NUMBER_ICON = "mdi:numeric"
-SWITCH_ICON = "mdi:electric-switch-closed"
-SELECT_ICON = "mdi:format-list-bulleted"
-TEXT_ICON = "mdi:form-textbox"
-TIME_ICON = "mdi:clock-time-three"
-
-STARTUP_MESSAGE = f"""
--------------------------------------------------------------------
-{NAME}
-Version: {VERSION}
-This is a custom integration!
-If you have any issues with this you need to open an issue here:
-{ISSUE_URL}
--------------------------------------------------------------------
-"""

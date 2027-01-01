@@ -1,0 +1,105 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Calendar & long weekends
+    icon: mdi:calendar-weekend
+    styles: |
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.date
+      - sensor.personal_holiday_calendar
+      - sensor.next_holiday
+      - binary_sensor.workday
+      - binary_sensor.workday_tomorrow
+    content: |
+      <div style="padding:12px;min-width:0;font-variant-numeric:tabular-nums" data-personal>Waiting for data…</div>
+    bindings:
+      - selector: '[data-personal]'
+        type: html
+        bind: |
+          return (() => {
+            const raw = id => hass.states[id]?.state;
+            const attributes = id => hass.states[id]?.attributes || {};
+            const ready = id => typeof raw(id)==='string' && !['','unknown','unavailable','none','null'].includes(raw(id).toLowerCase());
+            const num = v => (typeof v==='number'||typeof v==='string'&&v.trim()!=='')&&Number.isFinite(Number(v))?Number(v):null;
+            const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+            const fmt = (v,d=0) => num(v)===null?'—':Number(v).toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});
+            const tz = hass.config?.time_zone || 'Australia/Sydney';
+            const dateFormatter = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'});
+            const day = value => {
+              if(typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)){
+                const ts=Date.parse(value+'T00:00:00Z');
+                return Number.isFinite(ts)&&new Date(ts).toISOString().slice(0,10)===value?ts:null;
+              }
+              if(typeof value==='string'&&!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value))return null;
+              const ts=typeof value==='number'?value:Date.parse(value);
+              if(!Number.isFinite(ts))return null;
+              const p=Object.fromEntries(dateFormatter.formatToParts(ts).map(x=>[x.type,x.value]));
+              return Date.UTC(+p.year,+p.month-1,+p.day);
+            };
+            const today = day(raw('sensor.date')) ?? day(Date.now());
+            const DAY = 86400000;
+            const dateLabel=(t,year=false)=>t===null?'—':new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short',...(year?{year:'numeric'}:{})}).format(t);
+            const label=(v)=>'<div style="font-size:12px;color:var(--secondary-text-color);overflow-wrap:anywhere">'+esc(v)+'</div>';
+            const value=(v,c='var(--primary-text-color)',size=22)=>'<div style="font-weight:650;font-size:'+size+'px;line-height:1.25;color:'+c+';overflow-wrap:anywhere">'+esc(v)+'</div>';
+            const box=(s)=>'<div style="background:rgba(128,128,128,.07);border:1px solid var(--divider-color);border-radius:10px;padding:9px;min-width:0">'+s+'</div>';
+            const grid=(tiles,min=132)=>'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,'+min+'px),1fr));gap:7px">'+tiles.join('')+'</div>';
+            const ico=(id,c)=>'<ha-icon icon="'+id+'" style="color:'+c+';--mdc-icon-size:19px;flex:none"></ha-icon>';
+            const row=(a,b)=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:7px;min-width:0">'+a+b+'</div>';
+            const bar=(p,c)=>'<div style="height:6px;margin:7px 0 4px;border-radius:5px;background:rgba(128,128,128,.18);overflow:hidden"><div style="height:100%;width:'+Math.max(0,Math.min(100,p))+'%;background:'+c+';border-radius:5px"></div></div>';
+            const section=(name)=>'<div style="font-weight:600;font-size:13px;margin:12px 0 6px">'+esc(name)+'</div>';
+            const blue='#60a5fa',green='#4ade80',purple='#a78bfa',amber='#fbbf24',cyan='#22d3ee',muted='var(--secondary-text-color)';
+            const id='sensor.personal_holiday_calendar', a=attributes(id);
+            const cached=ready(id)&&Array.isArray(a.events)&&typeof a.fetched_at==='string'&&Number.isFinite(Date.parse(a.fetched_at))&&Date.now()-Date.parse(a.fetched_at)<24*3600000;
+            const start=day(a.window_start),end=day(a.window_end);
+            const work=(id)=>raw(id)==='on'?'Workday':raw(id)==='off'?'Non-workday':'Unknown';
+            let html=grid([box(label('Today')+value(work('binary_sensor.workday'),blue,17)),box(label('Tomorrow')+value(work('binary_sensor.workday_tomorrow'),purple,17))]);
+            if(!cached||start===null||end===null||start>today||end<=today){
+              const h='sensor.next_holiday', hDay=day(raw(h));
+              const fallback=ready(h)&&hDay!==null&&hDay>=today?box(label('Next public holiday · existing sensor')+value(attributes(h).holiday||'Public holiday',amber,17)+label(dateLabel(hDay,true))):'';
+              return html+'<div style="margin-top:8px">'+fallback+label('NSW holiday calendar cache unavailable or stale. Long weekends cannot be calculated.')+'</div>';
+            }
+            // Holiday events from the NSW calendar are normally all-day dates. Do not
+            // convert part-day events into days off or invent holiday durations.
+            const wholeDay=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?day(v):null;
+            const holidays=new Map(), limit=Math.min(today+120*DAY,end);
+            let ignored=0;
+            for(const ev of a.events){
+              if(!ev||typeof ev!=='object'){ignored++;continue;}
+              const s=wholeDay(ev.start),e=wholeDay(ev.end);
+              if(s===null||e===null||e<=s){ignored++;continue;}
+              for(let d=Math.max(s,start);d<Math.min(e,end);d+=DAY){
+                const names=holidays.get(d)||new Set();
+                names.add(String(ev.summary||'Public holiday'));
+                holidays.set(d,names);
+              }
+            }
+            const upcoming=[...holidays].filter(([d])=>d>=today&&d<limit).sort((a,b)=>a[0]-b[0]);
+            html+=section('Upcoming NSW public holidays');
+            html+=upcoming.length?upcoming.slice(0,6).map(([d,names])=>box(row('<div style="min-width:0">'+value([...names].join(' / '),'var(--primary-text-color)',14)+label(dateLabel(d,true))+'</div>',value(d===today?'Today':fmt((d-today)/DAY)+'d',amber,16)))).join('<div style="height:5px"></div>'):label(ignored?'No valid all-day holidays returned.':'No public holidays in the cached 120-day window.');
+            const weekend=d=>[0,6].includes(new Date(d).getUTCDay());
+            const off=d=>weekend(d)||holidays.has(d);
+            const runs=[];
+            for(let d=Math.max(start,today-7*DAY);d<limit;){
+              if(!off(d)){d+=DAY;continue;}
+              const first=d; let weekdays=0,hasWeekend=false,names=new Set();
+              for(;d<end&&off(d);d+=DAY){
+                if(weekend(d))hasWeekend=true;
+                else if(holidays.has(d))weekdays++;
+                for(const name of holidays.get(d)||[])names.add(name);
+              }
+              const days=(d-first)/DAY;
+              if(days>=3&&weekdays>0&&hasWeekend&&d<end&&d>today)runs.push({first,last:d-DAY,days,names:[...names]});
+            }
+            html+=section('Long weekends · standard Mon–Fri schedule');
+            html+=runs.length?runs.slice(0,3).map(r=>box(row('<div style="min-width:0">'+value(dateLabel(r.first)+' to '+dateLabel(r.last),'var(--primary-text-color)',15)+label((r.first<today?'Underway · ':'')+r.names.join(' / '))+'</div>',value(fmt(r.days)+' days',green,18)))).join('<div style="height:5px"></div>'):label(ignored?'No long weekends identified from valid all-day events.':'No upcoming 3+ day weekends in the cached window.');
+            if(ignored)html+='<div style="margin-top:8px">'+label(fmt(ignored)+' non-all-day or invalid event(s) ignored.')+'</div>';
+            return html;
+          })();

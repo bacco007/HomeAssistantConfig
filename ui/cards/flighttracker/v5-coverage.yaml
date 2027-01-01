@@ -10,8 +10,97 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.ads_b_station_maximum_range
+      - sensor.ads_b_station_maximum_range_east
+      - sensor.ads_b_station_maximum_range_north
+      - sensor.ads_b_station_maximum_range_northeast
+      - sensor.ads_b_station_maximum_range_northwest
+      - sensor.ads_b_station_maximum_range_south
+      - sensor.ads_b_station_maximum_range_southeast
+      - sensor.ads_b_station_maximum_range_southwest
+      - sensor.ads_b_station_maximum_range_west
+      - sensor.ads_b_station_range_record
+    bindings:
+      - selector: '[data-main]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => {
+            if(!usable(v))return null;
+            const num=numeric(v);
+            if(num!==null)return num>0&&num<8.64e15?(num<1e11?num*1000:num):null;
+            const t=typeof v==='string'?Date.parse(v):NaN;return Number.isFinite(t)&&t>0?t:null;
+          };
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const tz=hass.config?.time_zone||'Australia/Sydney';
+          const day = v => {const t=timestamp(v);if(t===null)return '';try{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(t).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;}catch{return '';}};
+          const hm = v => {const t=timestamp(v);if(t===null)return '—';try{return new Intl.DateTimeFormat('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t);}catch{return '—';}};
+          const list = (id,k) => {const a=get(id,k);return Array.isArray(a)?a.filter(object):null;};
+          const first = (...v) => v.find(usable)??'—';
+          const joined = (...v) => v.filter(usable).join(' · ');
+          const valueUnit = (v,u,d=0) => numeric(v)===null?'—':fmt(v,d)+(u?' '+u:'');
+          const val = (id,u,d=0) => valueUnit(raw(id),attributesFor(id).unit_of_measurement||u,d);
+          const textRow = (label,details,right='',colour=BLUE) => box('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(label)+'</strong>'+ (details?note(details):'')+'</div><strong style="text-align:right;min-width:0;overflow-wrap:anywhere;color:'+colour+'">'+esc(right)+'</strong></div>');
+          const linkOk = v => typeof v==='string'&&/^https?:\/\//i.test(v);
+
+          const directions=[["N", "sensor.ads_b_station_maximum_range_north"], ["NE", "sensor.ads_b_station_maximum_range_northeast"], ["E", "sensor.ads_b_station_maximum_range_east"], ["SE", "sensor.ads_b_station_maximum_range_southeast"], ["S", "sensor.ads_b_station_maximum_range_south"], ["SW", "sensor.ads_b_station_maximum_range_southwest"], ["W", "sensor.ads_b_station_maximum_range_west"], ["NW", "sensor.ads_b_station_maximum_range_northwest"]];
+          const rows=directions.map(([l,id])=>[l,nn(raw(id))]),m=Math.max(0,...rows.map(([,v])=>v??0)),complete=rows.every(([,v])=>v!==null);
+          const scale=m<=100?100:m<=200?200:m<=400?400:m<=800?800:Math.ceil(m/400)*400;
+          const points=rows.map(([,v],i)=>{const a=i*Math.PI/4;return [50+Math.sin(a)*(v??0)/scale*42,50-Math.cos(a)*(v??0)/scale*42]});
+          let radar='';
+          if(complete&&m>0){
+          radar='<div role="img" aria-label="Directional receiver range" style="position:relative;width:min(100%,280px);aspect-ratio:1;margin:4px auto;background:radial-gradient(circle,transparent 10%,rgba(128,128,128,.15) 10.2%,transparent 10.8%,transparent 20%,rgba(128,128,128,.15) 20.2%,transparent 20.8%,transparent 31%,rgba(128,128,128,.15) 31.2%,transparent 31.8%,transparent 41.9%,rgba(128,128,128,.35) 42.1%,transparent 42.6%)"><div style="position:absolute;inset:0;background:rgba(96,165,250,.35);clip-path:polygon('+points.map(p=>p.map(x=>x.toFixed(2)+'%').join(' ')).join(',')+')"></div>'+rows.map(([l,v],i)=>{const a=i*Math.PI/4;return '<span style="position:absolute;left:'+(50+Math.sin(a)*47)+'%;top:'+(50-Math.cos(a)*47)+'%;transform:translate(-50%,-50%);font-size:10px">'+l+'</span>';}).join('')+'</div>'+note('Outer ring: '+scale+' km');
+          }else radar=note(complete?'No positive directional range reported':'Directional plot unavailable: one or more sectors missing');
+          return grid([tile('Maximum range',val('sensor.ads_b_station_maximum_range','km',1)),tile('Record',val('sensor.ads_b_station_range_record','km',1),GREEN)])+radar+grid(rows.map(([l,v])=>tile(l,valueUnit(v,'km',1),v===m&&m>0?GREEN:BLUE)),4);
     card_mod:
       style: |
         ha-card {
@@ -19,61 +108,7 @@ cards:
           border: none !important;
           min-width: 0;
         }
-    content: |-
-      {% set directions=[{'name':'N','key':'north'},{'name':'NE','key':'northeast'},{'name':'E','key':'east'},{'name':'SE','key':'southeast'},{'name':'S','key':'south'},{'name':'SW','key':'southwest'},{'name':'W','key':'west'},{'name':'NW','key':'northwest'}] %}
-      {% set ns=namespace(rows=[],maximum=0) %}
-      {% for d in directions %}{% set id='sensor.ads_b_station_maximum_range_' ~ d.key %}{% set v=states(id) | float(none) %}{% set v=v if v is not none and v>=0 else none %}{% set ns.rows=ns.rows+[{'name':d.name,'v':v}] %}{% if v is not none and v>ns.maximum %}{% set ns.maximum=v %}{% endif %}{% endfor %}
-      {% set complete=(ns.rows | selectattr('v','none') | list | count)==0 %}
-      {% set step=25 if ns.maximum<=100 else 50 if ns.maximum<=200 else 100 if ns.maximum<=400 else 200 if ns.maximum<=800 else ((ns.maximum/400)|round(0,'ceil')|int)*100 %}
-      {% set scale=step*4 %}
-      {% set poly=namespace(points=[],dots=[]) %}
-      {% set factors=[[0,-1],[0.707,-0.707],[1,0],[0.707,0.707],[0,1],[-0.707,0.707],[-1,0],[-0.707,-0.707]] %}
-      {% for r in ns.rows %}
-        {% set radius=(r.v | float(0))/scale*42 %}
-        {% set f=factors[loop.index0] %}{% set x=50+f[0]*radius %}{% set y=50+f[1]*radius %}
-        {% set poly.points=poly.points+[('%.2f' | format(x)) ~ '% ' ~ ('%.2f' | format(y)) ~ '%'] %}
-        {% if r.v is not none %}{% set poly.dots=poly.dots+[{'x':x,'y':y,'name':r.name,'v':r.v}] %}{% endif %}
-      {% endfor %}
-      {% set current=states('sensor.ads_b_station_maximum_range') | float(none) %}{% set record=states('sensor.ads_b_station_range_record') | float(none) %}
-      <div class="p-2">
-        <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center">
-          <div style="width:100%;max-width:185px;aspect-ratio:1;position:relative;margin:auto;font-variant-numeric:tabular-nums">
-            {% if complete and ns.maximum>0 %}
-              <div style="position:absolute;inset:0;background:rgba(96,165,250,.36);clip-path:polygon({{ poly.points | join(',') }});"></div>
-            {% endif %}
-            {% for angle in [0,45,90,135] %}
-              <div style="position:absolute;left:50%;top:50%;width:84%;height:1px;background:rgba(148,163,184,.30);transform:translate(-50%,-50%) rotate({{ angle }}deg)"></div>
-            {% endfor %}
-            {% for ring in [1,2,3,4] %}
-              <div style="position:absolute;left:50%;top:50%;width:{{ ring*21 }}%;height:{{ ring*21 }}%;box-sizing:border-box;border-radius:50%;border:1px solid rgba(148,163,184,{{ 0.55 if ring==4 else 0.32 }});transform:translate(-50%,-50%)"></div>
-              <span style="position:absolute;left:53%;top:{{ 50-ring*10.5 }}%;font-size:9px;line-height:1;transform:translateY(-50%);color:var(--primary-text-color);padding:0 1px;background:var(--ha-card-background,var(--card-background-color));border-radius:2px;opacity:.85">{{ ring*step }}</span>
-            {% endfor %}
-            {% for d in poly.dots if complete and ns.maximum>0 %}
-              <div style="position:absolute;left:{{ '%.2f' | format(d.x) }}%;top:{{ '%.2f' | format(d.y) }}%;height:5px;width:5px;background:{{ '#fbbf24' if d.v==ns.maximum else '#60a5fa' }};border-radius:50%;transform:translate(-50%,-50%)"></div>
-            {% endfor %}
-            <div style="position:absolute;left:50%;top:50%;width:4px;height:4px;transform:translate(-50%,-50%);border-radius:50%;background:var(--primary-text-color)"></div>
-            <span style="position:absolute;left:50%;top:0;transform:translateX(-50%);font-size:10px;font-weight:600;line-height:1">N</span>
-            <span style="position:absolute;right:0;top:50%;transform:translateY(-50%);font-size:10px;font-weight:600;line-height:1">E</span>
-            <span style="position:absolute;left:50%;bottom:0;transform:translateX(-50%);font-size:10px;font-weight:600;line-height:1">S</span>
-            <span style="position:absolute;left:0;top:50%;transform:translateY(-50%);font-size:10px;font-weight:600;line-height:1">W</span>
-          </div>
-          <div class="min-w-0">
-            <div class="text-xs opacity-65 mb-1">Sector maxima (km)</div>
-            <div class="grid grid-cols-2 gap-1">
-              {% for r in ns.rows %}
-                {% set best=r.v is not none and r.v==ns.maximum and ns.maximum>0 %}
-                <div class="rounded-md px-1.5 py-1 flex items-baseline justify-between gap-1" style="background:{{ 'rgba(251,191,36,.10)' if best else 'rgba(128,128,128,.06)' }};min-width:0;font-variant-numeric:tabular-nums">
-                  <span class="text-xs opacity-70">{{ r.name }}</span>
-                  <span class="text-xs font-semibold" style="color:{{ '#fbbf24' if best else 'var(--primary-text-color)' }}">{{ '%.0f'|format(r.v) if r.v is not none else '—' }}</span>
-                </div>
-              {% endfor %}
-            </div>
-            <div class="text-xs opacity-55 mt-1">Rings: {{ step }} km{% if not complete %} · partial data{% endif %}</div>
-          </div>
-        </div>
-        <div class="grid grid-cols-2 gap-2 mt-2">
-          <div class="rounded-lg p-2" style="background:rgba(128,128,128,.06)"><div class="text-xs opacity-65">Current furthest</div><div class="text-base font-bold">{{ ('%.1f'|format(current)) ~ ' km' if current is not none else '—' }}</div></div>
-          <div class="rounded-lg p-2" style="background:rgba(128,128,128,.06)"><div class="text-xs opacity-65">Overall range record</div><div class="text-base font-bold">{{ ('%.1f'|format(record)) ~ ' km' if record is not none else '—' }}</div></div>
-        </div>
-        <div class="text-xs opacity-55 mt-1.5">Directional and overall records may cover different periods.{% if not complete %} Shape hidden until all sectors are available.{% endif %}</div>
+    content: |
+      <div style="padding:8px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums">
+      <div data-main>Waiting for data…</div>
       </div>

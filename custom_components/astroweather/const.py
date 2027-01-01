@@ -6,7 +6,7 @@ from homeassistant.const import Platform
 # Domain and platforms
 # #####################################################
 DOMAIN = "astroweather"
-VERSION = "0.85.0"
+VERSION = "0.86.0"
 MANUFACTURER = "AstroWeather"
 
 ASTROWEATHER_PLATFORMS = (
@@ -105,6 +105,8 @@ ATTR_WEATHER_SUN_NEXT_RISING_NAUTICAL = "sun_next_rising_nautical"
 ATTR_WEATHER_SUN_NEXT_SETTING_NAUTICAL = "sun_next_setting_nautical"
 ATTR_WEATHER_SUN_NEXT_RISING_ASTRO = "sun_next_rising_astro"
 ATTR_WEATHER_SUN_NEXT_SETTING_ASTRO = "sun_next_setting_astro"
+ATTR_WEATHER_SUN_NEXT_SUNRISE = "sun_next_sunrise"
+ATTR_WEATHER_SUN_NEXT_SUNSET = "sun_next_sunset"
 ATTR_WEATHER_MOON_NEXT_RISING = "moon_next_rising"
 ATTR_WEATHER_MOON_NEXT_SETTING = "moon_next_setting"
 ATTR_WEATHER_MOON_NEXT_TRANSIT = "moon_next_transit"

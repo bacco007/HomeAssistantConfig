@@ -1,26 +1,109 @@
 ---
-type: custom:tailwindcss-template-card
-ignore_line_breaks: true
-content: '{% macro val(e,d=1,u='''',scale=1) %}{% if is_number(states(e)) %}{{ (states(e)|float / scale)|round(d) }}{{ u }}{%
-  else %}—{% endif %}{% endmacro %}<div class="p-4"><div class="text-lg font-semibold mb-1">Live energy distribution</div>{%
-  set ids=[''solar'',''house'',''grid_import'',''grid_export'',''battery_charge'',''battery_discharge''] %}{% set ns=namespace(ok=true)
-  %}{% for i in ids %}{% if not is_number(states(''sensor.energy_power_''~i)) %}{% set ns.ok=false %}{% endif %}{% endfor
-  %}{% if ns.ok %}{% set s=states(''sensor.energy_power_solar'')|float %}{% set h=states(''sensor.energy_power_house'')|float
-  %}{% set gi=states(''sensor.energy_power_grid_import'')|float %}{% set ge=states(''sensor.energy_power_grid_export'')|float
-  %}{% set bc=states(''sensor.energy_power_battery_charge'')|float %}{% set bd=states(''sensor.energy_power_battery_discharge'')|float
-  %}<svg viewBox="0 0 360 250" style="width:100%;height:205px;display:block"><defs><marker id="arrow" markerWidth="5" markerHeight="5"
-  refX="4" refY="2.5" orient="auto"><path d="M0 0 L5 2.5 L0 5Z" fill="currentColor"/></marker></defs>{% for x,y,p,c,rev in
-  [(180,48,s,''#fbbf24'',false),(48,125,gi+ge,''#a78bfa'',ge>0),(312,125,h,''#60a5fa'',true),(180,202,bc+bd,''#4ade80'',bc>0)]
-  %}<line x1="{{180 if rev else x}}" y1="{{125 if rev else y}}" x2="{{x if rev else 180}}" y2="{{y if rev else 125}}" stroke="{{c}}"
-  stroke-width="{{ 2+[p/1000,8]|min }}" opacity="{{0.25 if p<1 else 0.9}}" stroke-dasharray="{{''4 5'' if p<1 else ''none''}}"/>{%
-  if p>1 %}<circle r="3" fill="{{c}}"><animateMotion dur="1.8s" repeatCount="indefinite" path="M{{180 if rev else x}} {{125 if rev else y}}
-  L{{x if rev else 180}} {{y if rev else 125}}"/></circle>{% endif %}{% endfor %}<circle cx="180" cy="125" r="27" fill="#334155"
-  stroke="#94a3b8"/><text x="180" y="129" text-anchor="middle" fill="white" font-size="10">GoodWe</text>{% for x,y,label,p,c
-  in [(180,38,''Solar'',s,''#fbbf24''),(48,125,''Import'' if gi>0 else ''Export'' if ge>0 else ''Grid idle'',gi+ge,''#a78bfa''),(312,125,''House'',h,''#60a5fa''),(180,212,''Charging''
-  if bc>0 else ''Discharging'' if bd>0 else ''Battery idle'',bc+bd,''#4ade80'')] %}<rect x="{{x-46}}" y="{{y-25}}" width="92"
-  height="50" rx="12" fill="#263449" stroke="{{c}}"/><text x="{{x}}" y="{{y-5}}" text-anchor="middle" fill="white" font-size="10">{{label}}</text><text
-  x="{{x}}" y="{{y+13}}" text-anchor="middle" fill="{{c}}" font-size="15" font-weight="bold">{{(p/1000)|round(2)}} kW</text>{%
-  endfor %}</svg>{% else %}<div class="py-10 text-center opacity-60">Live power data unavailable</div>{% endif %}<div class="flex
-  justify-between py-2 border-b border-white/10"><span class="opacity-70">Balance residual</span><b>{{ val(''sensor.energy_power_balance_residual'',0,'' W'',1) }}</b></div></div>'
+type: custom:tailwind-template-card
+parse_jinja: false
+entities:
+  - binary_sensor.energy_grid_outage
+  - sensor.goodwe_back_up_load
+  - sensor.energy_power_balance_residual
+  - sensor.energy_power_battery_charge
+  - sensor.energy_power_battery_discharge
+  - sensor.energy_power_grid_export
+  - sensor.energy_power_grid_import
+  - sensor.energy_power_house
+  - sensor.energy_power_solar
+actions:
+  - selector: '[data-entity]'
+    type: click
+    call: moreInfo(this.dataset.entity)
+bindings:
+  - selector: '[data-grid-status]'
+    type: html
+    bind: |
+      const state = hass.states['binary_sensor.energy_grid_outage'];
+      if (!state) return '';
+      if (state.state === 'off') return '<span style="color:#4ade80">Grid connected</span>';
+      if (state.state !== 'on') return '<span style="color:#fbbf24">Grid status unavailable</span>';
+      const raw = hass.states['sensor.goodwe_back_up_load']?.state;
+      const load = typeof raw === 'string' && raw.trim() && Number.isFinite(Number(raw)) ? (Number(raw)/1000).toFixed(2) + ' kW' : '—';
+      return '<div style="color:#f87171;font-weight:600">Grid outage · Off-grid</div><div style="font-size:12px">Backup load: ' + load + '</div>';
+  - selector: '[data-reading]'
+    type: text
+    bind: |
+      const num = id => {
+        const raw = hass.states[id]?.state;
+        if (typeof raw !== 'string' || raw.trim() === '') return null;
+        const n = Number(raw);
+        return Number.isFinite(n) ? n : null;
+      };
+      const n = num(this.dataset.reading);
+      if (n === null || (this.dataset.nonnegative === 'true' && n < 0)) return '—';
+      const value = n * Number(this.dataset.factor || '1');
+      const prefix = this.dataset.prefix || '';
+      const rendered = value.toFixed(Number(this.dataset.decimals || '1'));
+      return (prefix === '$' && rendered.startsWith('-') ? '-$' + rendered.slice(1) : prefix + rendered) + (this.dataset.unit || '');
+  - selector: '[data-flow]'
+    type: opacity
+    bind: |
+      const num = id => {
+        const raw = hass.states[id]?.state;
+        if (typeof raw !== 'string' || raw.trim() === '') return null;
+        const n = Number(raw);
+        return Number.isFinite(n) ? n : null;
+      };
+      const n = num(this.dataset.flow);
+      return n !== null && n > 1 ? '1' : '0.12';
+content: |-
+  <div class="@container p-3 min-w-0 space-y-2">
+  <div class="text-base font-semibold mb-3">Live energy distribution</div>
+  <div data-grid-status></div>
+  <div class="flex justify-between text-xs opacity-65">
+  <span>Solar / grid</span>
+  <span>House / battery</span></div>
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) clamp(36px,15%,100px) minmax(0,1fr);grid-template-rows:minmax(64px,1fr) minmax(98px,1fr);gap:6px 0;">
+  <button type="button" data-entity="sensor.energy_power_solar" aria-label="Solar generation: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+  <div class="text-xs opacity-75">
+  <ha-icon icon="mdi:solar-power" style="--mdc-icon-size:17px;color:#fbbf24"></ha-icon> Solar generation</div>
+  <div class="text-lg leading-tight mt-1">
+  <span class="font-semibold tabular-nums" style="color:#fbbf24" data-reading="sensor.energy_power_solar" data-unit=" kW" data-decimals="2" data-factor="0.001" data-prefix="" data-nonnegative="true">—</span></div>
+  </button>
+  <div style="grid-column:2;grid-row:1 / 3;min-width:0">
+  <svg viewBox="0 0 100 160" preserveAspectRatio="none" aria-hidden="true" style="width:100%;height:100%;display:block">
+  <path data-flow="sensor.energy_power_solar" d="M0 38 H50 V72 M45 65 L50 72 L55 65" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".15" vector-effect="non-scaling-stroke"/>
+  <path data-flow="sensor.energy_power_house" d="M50 72 V38 H99 M91 33 L99 38 L91 43" fill="none" stroke="#60a5fa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".15" vector-effect="non-scaling-stroke"/>
+  <path data-flow="sensor.energy_power_grid_import" d="M0 113 H40 V88 M35 96 L40 88 L45 96" fill="none" stroke="#f87171" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".15" vector-effect="non-scaling-stroke"/>
+  <path data-flow="sensor.energy_power_grid_export" d="M50 88 V132 H1 M9 127 L1 132 L9 137" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".15" vector-effect="non-scaling-stroke"/>
+  <path data-flow="sensor.energy_power_battery_charge" d="M50 88 V113 H99 M91 108 L99 113 L91 118" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".15" vector-effect="non-scaling-stroke"/>
+  <path data-flow="sensor.energy_power_battery_discharge" d="M100 132 H60 V88 M55 96 L60 88 L65 96" fill="none" stroke="#22d3ee" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity=".15" vector-effect="non-scaling-stroke"/>
+  <rect x="34" y="69" width="32" height="22" rx="5" fill="var(--ha-card-background,var(--card-background-color))" stroke="var(--secondary-text-color)" stroke-opacity=".6"/>
+  <path d="M52 71 L44 81 H50 L48 89 L57 78 H51 Z" fill="currentColor"/></svg>
+  </div>
+  <button type="button" data-entity="sensor.energy_power_house" aria-label="House load: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+  <div class="text-xs opacity-75">
+  <ha-icon icon="mdi:home-lightning-bolt" style="--mdc-icon-size:17px;color:#60a5fa"></ha-icon> House load</div>
+  <div class="text-lg leading-tight mt-1">
+  <span class="font-semibold tabular-nums" style="color:#60a5fa" data-reading="sensor.energy_power_house" data-unit=" kW" data-decimals="2" data-factor="0.001" data-prefix="" data-nonnegative="true">—</span></div>
+  </button>
+  <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.08)">
+  <div class="text-xs opacity-75">
+  <ha-icon icon="mdi:transmission-tower" style="--mdc-icon-size:17px"></ha-icon> Grid</div>
+  <button type="button" data-entity="sensor.energy_power_grid_import" aria-label="Import: details" class="w-full flex flex-wrap justify-between items-baseline text-left gap-1 py-1 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+  <span class="text-xs opacity-75">Import</span> <span class="font-semibold tabular-nums" style="color:#f87171" data-reading="sensor.energy_power_grid_import" data-unit=" kW" data-decimals="2" data-factor="0.001" data-prefix="" data-nonnegative="true">—</span></button>
+  <button type="button" data-entity="sensor.energy_power_grid_export" aria-label="Export: details" class="w-full flex flex-wrap justify-between items-baseline text-left gap-1 py-1 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+  <span class="text-xs opacity-75">Export</span> <span class="font-semibold tabular-nums" style="color:#a78bfa" data-reading="sensor.energy_power_grid_export" data-unit=" kW" data-decimals="2" data-factor="0.001" data-prefix="" data-nonnegative="true">—</span></button>
+  </div>
+  <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.08)">
+  <div class="text-xs opacity-75">
+  <ha-icon icon="mdi:battery-high" style="--mdc-icon-size:17px"></ha-icon> Battery</div>
+  <button type="button" data-entity="sensor.energy_power_battery_charge" aria-label="Charge: details" class="w-full flex flex-wrap justify-between items-baseline text-left gap-1 py-1 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+  <span class="text-xs opacity-75">Charge</span> <span class="font-semibold tabular-nums" style="color:#4ade80" data-reading="sensor.energy_power_battery_charge" data-unit=" kW" data-decimals="2" data-factor="0.001" data-prefix="" data-nonnegative="true">—</span></button>
+  <button type="button" data-entity="sensor.energy_power_battery_discharge" aria-label="Discharge: details" class="w-full flex flex-wrap justify-between items-baseline text-left gap-1 py-1 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+  <span class="text-xs opacity-75">Discharge</span> <span class="font-semibold tabular-nums" style="color:#22d3ee" data-reading="sensor.energy_power_battery_discharge" data-unit=" kW" data-decimals="2" data-factor="0.001" data-prefix="" data-nonnegative="true">—</span></button>
+  </div>
+  </div>
+  <button type="button" data-entity="sensor.energy_power_balance_residual" aria-label="Balance residual: details" class="w-full flex flex-wrap justify-between items-baseline gap-2 text-left px-0 py-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;border-bottom:1px solid rgba(128,128,128,.15);color:inherit">
+  <span class="text-sm opacity-75">Balance residual</span>
+  <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="sensor.energy_power_balance_residual" data-unit=" W" data-decimals="0" data-factor="1" data-prefix="" data-nonnegative="false">—</span></button>
+  <div class="text-xs opacity-65 mt-2">GoodWe power readings. Arrows indicate measured direction above 1 W, not individual source-to-load attribution. Missing readings appear as —.</div>
+  </div>
 view_layout:
   grid-area: flow

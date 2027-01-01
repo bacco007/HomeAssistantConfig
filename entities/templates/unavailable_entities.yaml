@@ -1,16 +1,95 @@
 ---
+# One snapshot supplies all three health sensors and both legacy monitor groups.
+# State/attribute contracts and existing exclusion policies are retained.
+
 triggers:
-  - trigger: homeassistant
-    event: start
   - trigger: time_pattern
-    seconds: /30
+    minutes: "/2"
+    seconds: "10"
   - trigger: state
-    entity_id:
-      - group.monitor_unavailable_entities
-      - group.ignored_unavailable_entities
+    entity_id: input_boolean.ha_startup_pending
+    to: "off"
+    for:
+      minutes: 2
+  - trigger: state
+    entity_id: group.ignored_unavailable_entities
+    attribute: entity_id
+  - trigger: event
+    event_type: tbsh_entity_health_refresh
+
+conditions:
+  - condition: state
+    entity_id: input_boolean.ha_startup_pending
+    state: "off"
+    for:
+      minutes: 2
+
 actions:
+  # The original monitored-entity exclusion policy.
   - variables:
-      excluded_domains:
+      ignore_seconds: 60
+      ignore_label: ignored
+      ignored_domains:
+        - button
+        - conversation
+        - device_tracker
+        - event
+        - group
+        - image
+        - input_button
+        - input_text
+        - remote
+        - tts
+        - scene
+        - stt
+        - media_player
+        - select
+      ignored_patterns:
+        - rssfeed_
+        - button.
+        - select.
+        - _color
+        - wunder
+        - gosungrow
+        - z2m
+        - zigbee2mqtt
+        - local_stop_zone
+        - in_radius_zone
+        - sensor.weather_
+        - upcoming_sport
+      ignored_integrations:
+        - browser_mod
+        - gdacs
+        - github
+        - glances
+        - hassio
+        - openuv
+        - utility_meter
+        - waqi
+        - tautulli
+        - here_travel_time
+        - tomorrowio
+        - pirateweather
+        - proxmoxve
+        - blitzortung
+        - ble_monitor
+        - waternsw
+        - ical
+        - bureau_of_meteorology
+        - weatherflow
+        - eufy_security
+        - mobile_app
+        - gtfs2
+        - google_fit
+        - sensibo
+        - astroweather
+        - satellitetracker
+        - openweathermap
+        - withings
+        - hdhomerun
+        - flightradar24
+        - bermuda
+      summary_excluded_domains:
         - group
         - button
         - media_player
@@ -18,172 +97,163 @@ actions:
         - camera
         - update
         - remote
-      problem_states:
-        - unavailable
-        - unknown
-        - none
-      monitored_entities: |
-        {{ state_attr(
-          'group.monitor_unavailable_entities',
-          'entity_id'
-        ) | default([], true) | list }}
-      ignored_entities: |
-        {{ state_attr(
-          'group.ignored_unavailable_entities',
-          'entity_id'
-        ) | default([], true) | list }}
-      monitor_group_exists: |
-        {{ state_attr(
-          'group.monitor_unavailable_entities',
-          'entity_id'
-        ) is not none }}
-  - variables:
-      unavailable_entities: |
-        {{ expand(monitored_entities)
-          | map(attribute='entity_id')
-          | unique
-          | list
-          | sort }}
-  - variables:
-      unavailable_devices: |
-        {% set ns = namespace(
-          devices={},
-          standalone=[]
-        ) %}
-        {% for entity in unavailable_entities %}
-          {% set dev_id = device_id(entity) %}
 
-          {% if dev_id %}
-            {% set existing = ns.devices.get(dev_id) %}
-            {% if existing is none %}
-              {% set existing = {
-                'name': device_attr(dev_id, 'name_by_user')
-                  or device_attr(dev_id, 'name')
-                  or dev_id,
+  # Collect all faulty live state objects once, not once per output sensor.
+  - variables:
+      snapshot: >-
+        {%- set raw_ignored = state_attr('group.ignored_unavailable_entities', 'entity_id') -%}
+        {%- set ignored_ok = raw_ignored is iterable and raw_ignored is not string
+          and raw_ignored is not mapping -%}
+        {%- set ignored = raw_ignored | select('string') | list if ignored_ok else [] -%}
+        {%- set summary_ignored = set(ignored) -%}
+        {%- set raw_disabled = state_attr('sensor.disabled_entities', 'entities') -%}
+        {%- set disabled_ok = raw_disabled is mapping or raw_disabled is string
+          or (raw_disabled is iterable and raw_disabled is not mapping) -%}
+        {%- set disabled_ok = disabled_ok and has_value('sensor.disabled_entities') -%}
+        {%- set disabled = namespace(items=[]) -%}
+        {%- if raw_disabled is mapping -%}
+          {%- set raw_disabled = [raw_disabled] -%}
+        {%- elif raw_disabled is string -%}
+          {%- set raw_disabled = raw_disabled | regex_findall('[a-z0-9_]+[.][a-z0-9_]+') -%}
+        {%- elif not disabled_ok -%}
+          {%- set raw_disabled = [] -%}
+        {%- endif -%}
+        {%- for item in raw_disabled -%}
+          {%- if item is mapping and item.get('entity_id') is string -%}
+            {%- set disabled.items = disabled.items + [item.entity_id] -%}
+          {%- elif item is string -%}
+            {%- set disabled.items = disabled.items + [item] -%}
+          {%- endif -%}
+        {%- endfor -%}
+
+        {%- set cutoff = now() - timedelta(seconds=ignore_seconds) -%}
+        {%- set monitor_ok = ignored_ok and disabled_ok -%}
+        {%- set early_excluded = set(ignored + disabled.items) -%}
+        {%- set ns = namespace(candidates=[], unknown=[], unavailable=[], none=[], monitored=[]) -%}
+        {%- set problems = states
+          | selectattr('state', 'in', ['unknown', 'unavailable', 'none']) | list -%}
+
+        {# Preserve the original broad diagnostic and the separate alert scope. #}
+        {%- for entity in problems -%}
+          {%- set eid = entity.entity_id -%}
+          {%- if entity.domain not in summary_excluded_domains and eid not in summary_ignored -%}
+            {%- if entity.state == 'unknown' -%}
+              {%- set ns.unknown = ns.unknown + [eid] -%}
+            {%- elif entity.state == 'unavailable' -%}
+              {%- set ns.unavailable = ns.unavailable + [eid] -%}
+            {%- elif entity.state == 'none' -%}
+              {%- set ns.none = ns.none + [eid] -%}
+            {%- endif -%}
+          {%- endif -%}
+          {%- if monitor_ok and entity.state in ['unknown', 'unavailable']
+            and entity.domain not in ignored_domains and entity.last_changed < cutoff
+            and eid not in early_excluded -%}
+            {%- set match = namespace(ignored=false) -%}
+            {%- for pattern in ignored_patterns -%}
+              {%- if pattern in eid -%}
+                {%- set match.ignored = true -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {%- if not match.ignored -%}
+              {%- set ns.candidates = ns.candidates + [eid] -%}
+            {%- endif -%}
+          {%- endif -%}
+        {%- endfor -%}
+
+        {# Only resolve label/integration exclusions if there are real candidates. #}
+        {%- if monitor_ok and ns.candidates | count > 0 -%}
+          {%- set exclusions = namespace(ids=ignored + disabled.items
+            + ['group.monitor_unavailable_entities', 'group.ignored_unavailable_entities']
+            + label_entities(ignore_label)) -%}
+          {%- for dev in label_devices(ignore_label) -%}
+            {%- set exclusions.ids = exclusions.ids + device_entities(dev) -%}
+          {%- endfor -%}
+          {%- for integration in ignored_integrations -%}
+            {%- set exclusions.ids = exclusions.ids + integration_entities(integration) -%}
+          {%- endfor -%}
+          {%- set excluded = set(exclusions.ids) -%}
+          {%- set ns.monitored = ns.candidates | reject('in', excluded) | list -%}
+        {%- endif -%}
+
+        {# Affected devices retain the existing "Device name [count]" format. #}
+        {%- set devs = namespace(by_id={}, standalone=[], names=[]) -%}
+        {%- for eid in ns.monitored -%}
+          {%- set did = device_id(eid) -%}
+          {%- if did -%}
+            {%- set previous = devs.by_id.get(did) -%}
+            {%- if previous is none -%}
+              {%- set previous = {
+                'name': device_attr(did, 'name_by_user') or device_attr(did, 'name') or did,
                 'count': 0
-              } %}
-            {% endif %}
+              } -%}
+            {%- endif -%}
+            {%- set devs.by_id = dict(devs.by_id, **{did: {
+              'name': previous.name, 'count': previous.count + 1
+            }}) -%}
+          {%- else -%}
+            {%- set devs.standalone = devs.standalone + [eid] -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {%- for dev in devs.by_id.values() | sort(attribute='name') -%}
+          {%- set devs.names = devs.names + [dev.name ~ ' [' ~ dev.count ~ ']'] -%}
+        {%- endfor -%}
 
-            {% set ns.devices = dict(
-              ns.devices,
-              **{
-                dev_id: {
-                  'name': existing.name,
-                  'count': existing.count + 1
-                }
-              }
-            ) %}
-          {% else %}
-            {% set ns.standalone =
-              ns.standalone + [entity] %}
-          {% endif %}
-        {% endfor %}
-        {% set result = namespace(items=[]) %}
-        {% for device in ns.devices.values()
-          | sort(attribute='name') %}
-          {% set result.items = result.items + [
-            device.name ~ ' [' ~ device.count ~ ']'
-          ] %}
-        {% endfor %}
-        {{ result.items + (ns.standalone | sort) }}
-  - variables:
-      entity_health: |
-        {% set ns = namespace(
-          total=0,
-          unknown=[],
-          unavailable=[],
-          none=[]
-        ) %}
-        {% set excluded = set(ignored_entities) %} {% for entity in states
-          if entity.state in problem_states %}
-
-          {% set ns.total = ns.total + 1 %}
-
-          {% if entity.domain not in excluded_domains
-            and entity.entity_id not in excluded %}
-
-            {% if entity.state == 'unknown' %}
-              {% set ns.unknown =
-                ns.unknown + [entity.entity_id] %}
-
-            {% elif entity.state == 'unavailable' %}
-              {% set ns.unavailable =
-                ns.unavailable + [entity.entity_id] %}
-
-            {% elif entity.state == 'none' %}
-              {% set ns.none =
-                ns.none + [entity.entity_id] %}
-            {% endif %}
-
-          {% endif %}
-        {% endfor %}
-        {{ {
-          'total': ns.total,
+        {{- {
+          'monitor_ok': monitor_ok,
+          'error': (
+            'Ignored entities group missing or invalid' if not ignored_ok
+            else 'Disabled entities inventory unavailable or invalid' if not disabled_ok
+            else ''
+          ),
+          'last_scan': now().isoformat(),
+          'monitored': ns.monitored | sort,
+          'devices': devs.names + (devs.standalone | sort),
+          'available_updates': states.update | selectattr('state', 'eq', 'on')
+            | map(attribute='entity_id') | list | sort,
+          'total': problems | count,
           'unknown': ns.unknown | sort,
           'unavailable': ns.unavailable | sort,
-          'none': ns.none | sort,
-          'unknown_count': ns.unknown | count,
-          'unavailable_count': ns.unavailable | count,
-          'none_count': ns.none | count
-        } }}
+          'none': ns.none | sort
+        } -}}
+
 sensor:
-  - name: Unavailable Entities
+  - name: "Unavailable Entities"
     unique_id: unavailable_entities
     state_class: measurement
     unit_of_measurement: entities
-    icon: |
-      {% if not monitor_group_exists %}
-        mdi:help-circle
-      {% elif monitored_entities | count > 0 %}
-        mdi:alert-circle
-      {% else %}
-        mdi:check-circle
-      {% endif %}
-    state: |
-      {{ monitored_entities | count
-        if monitor_group_exists else -1 }}
+    icon: >-
+      {{ 'mdi:help-circle' if not snapshot.monitor_ok
+         else 'mdi:alert-circle' if snapshot.monitored | count > 0
+         else 'mdi:check-circle' }}
+    state: "{{ snapshot.monitored | count if snapshot.monitor_ok else -1 }}"
     attributes:
-      entity_id: |
-        {{ unavailable_entities }}
-  - name: Unavailable Devices
+      entity_id: "{{ snapshot.monitored }}"
+      monitor_ok: "{{ snapshot.monitor_ok }}"
+      error: "{{ snapshot.error }}"
+      last_scan: "{{ snapshot.last_scan }}"
+      available_updates: "{{ snapshot.available_updates }}"
+
+  - name: "Unavailable Devices"
     unique_id: unavailable_devices
-    icon: |
-      {% if not monitor_group_exists %}
-        mdi:help-circle
-      {% elif unavailable_devices | count > 0 %}
-        mdi:alert-circle
-      {% else %}
-        mdi:check-circle
-      {% endif %}
-    state: |
-      {{ unavailable_devices | count
-        if monitor_group_exists else -1 }}
+    icon: >-
+      {{ 'mdi:help-circle' if not snapshot.monitor_ok
+         else 'mdi:alert-circle' if snapshot.devices | count > 0
+         else 'mdi:check-circle' }}
+    state: "{{ snapshot.devices | count if snapshot.monitor_ok else -1 }}"
     attributes:
-      devices: |
-        {{ unavailable_devices }}
-  - name: Unknown/Unavailable/None Entities
+      devices: "{{ snapshot.devices }}"
+      monitor_ok: "{{ snapshot.monitor_ok }}"
+      error: "{{ snapshot.error }}"
+
+  - name: "Unknown/Unavailable/None Entities"
     unique_id: unk_una_none_entities
     unit_of_measurement: entities
-    icon: |
-      {{ 'mdi:alert-circle'
-        if entity_health.total > 0
-        else 'mdi:check-circle' }}
-    state: |
-      {{ entity_health.total }}
+    icon: "{{ 'mdi:alert-circle' if snapshot.total > 0 else 'mdi:check-circle' }}"
+    state: "{{ snapshot.total }}"
     attributes:
-      unknown: |
-        {{ entity_health.unknown }}
-      unknown_count: |
-        {{ entity_health.unknown_count }}
-      unavailable: |
-        {{ entity_health.unavailable }}
-      unavailable_count: |
-        {{ entity_health.unavailable_count }}
-      none: |
-        {{ entity_health.none }}
-      none_count: |
-        {{ entity_health.none_count }}
-      total_all_problem_states: '{{ entity_health.total }}'
-      total_after_exclusions: '{{ entity_health.unknown_count + entity_health.unavailable_count + entity_health.none_count }}'
-      excluded_count: '{{ entity_health.total - entity_health.unknown_count - entity_health.unavailable_count - entity_health.none_count
-        }}'
+      unknown: "{{ snapshot.unknown }}"
+      unknown_count: "{{ snapshot.unknown | count }}"
+      unavailable: "{{ snapshot.unavailable }}"
+      unavailable_count: "{{ snapshot.unavailable | count }}"
+      none: "{{ snapshot.none }}"
+      none_count: "{{ snapshot.none | count }}"

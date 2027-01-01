@@ -6,49 +6,49 @@ sensor:
 
     availability: >
       {{
-        is_number(states('sensor.bin_day_general_waste'))
-        or is_number(states('sensor.bin_day_greenwaste'))
-        or is_number(states('sensor.bin_day_recycling'))
+        is_number(states('sensor.general_waste_red_days_until_collection'))
+        or is_number(states('sensor.greenwaste_green_days_until_collection'))
+        or is_number(states('sensor.recycling_yellow_days_until_collection'))
       }}
 
     state: >
-      {% set bins = [
-        'sensor.bin_day_general_waste',
-        'sensor.bin_day_greenwaste',
-        'sensor.bin_day_recycling'
+      {%- set bins = [
+        'sensor.general_waste_red_days_until_collection',
+        'sensor.greenwaste_green_days_until_collection',
+        'sensor.recycling_yellow_days_until_collection'
       ] %}
 
-      {% set ns = namespace(days=[]) %}
+      {%- set ns = namespace(days=[]) %}
 
-      {% for bin in bins %}
-        {% if is_number(states(bin)) %}
-          {% set ns.days = ns.days + [states(bin) | int] %}
-        {% endif %}
-      {% endfor %}
+      {%- for bin in bins %}
+        {%- if is_number(states(bin)) %}
+          {%- set ns.days = ns.days + [states(bin) | int] %}
+        {%- endif %}
+      {%- endfor %}
 
-      {% if ns.days | count > 0 %}
-        {% set next_days = ns.days | min %}
+      {%- if ns.days | count > 0 %}
+        {%- set next_days = ns.days | min %}
         {{ (today_at('00:00') + timedelta(days=next_days)).isoformat() }}
-      {% else %}
+      {%- else %}
         {{ none }}
-      {% endif %}
+      {%- endif %}
 
     icon: >
-      {% set bins = [
-        ('sensor.bin_day_greenwaste', 'mdi:leaf'),
-        ('sensor.bin_day_recycling', 'mdi:recycle')
+      {%- set bins = [
+        ('sensor.greenwaste_green_days_until_collection', 'mdi:leaf'),
+        ('sensor.recycling_yellow_days_until_collection', 'mdi:recycle')
       ] %}
 
-      {% set ns = namespace(days=9999, icon='mdi:trash-can') %}
+      {%- set ns = namespace(days=9999, icon='mdi:trash-can') %}
 
-      {% for entity, icon in bins %}
-        {% set days = states(entity) | int(-1) %}
+      {%- for entity, icon in bins %}
+        {%- set days = states(entity) | int(-1) %}
 
-        {% if days >= 0 and days < ns.days %}
-          {% set ns.days = days %}
-          {% set ns.icon = icon %}
-        {% endif %}
-      {% endfor %}
+        {%- if days >= 0 and days < ns.days %}
+          {%- set ns.days = days %}
+          {%- set ns.icon = icon %}
+        {%- endif %}
+      {%- endfor %}
 
       {{ ns.icon }}
 
@@ -56,87 +56,87 @@ sensor:
       category: binday
 
       days: >
-        {% set bins = [
-          'sensor.bin_day_general_waste',
-          'sensor.bin_day_greenwaste',
-          'sensor.bin_day_recycling'
+        {%- set bins = [
+          'sensor.general_waste_red_days_until_collection',
+          'sensor.greenwaste_green_days_until_collection',
+          'sensor.recycling_yellow_days_until_collection'
         ] %}
 
-        {% set ns = namespace(days=[]) %}
+        {%- set ns = namespace(days=[]) %}
 
-        {% for bin in bins %}
-          {% if is_number(states(bin)) %}
-            {% set ns.days = ns.days + [states(bin) | int] %}
-          {% endif %}
-        {% endfor %}
+        {%- for bin in bins %}
+          {%- if is_number(states(bin)) %}
+            {%- set ns.days = ns.days + [states(bin) | int] %}
+          {%- endif %}
+        {%- endfor %}
 
         {{ ns.days | min if ns.days else none }}
 
       display: >
-        {% set bins = [
-          'sensor.bin_day_general_waste',
-          'sensor.bin_day_greenwaste',
-          'sensor.bin_day_recycling'
+        {%- set bins = [
+          'sensor.general_waste_red_days_until_collection',
+          'sensor.greenwaste_green_days_until_collection',
+          'sensor.recycling_yellow_days_until_collection'
         ] %}
 
-        {% set ns = namespace(days=[]) %}
+        {%- set ns = namespace(days=[]) %}
 
-        {% for bin in bins %}
-          {% if is_number(states(bin)) %}
-            {% set ns.days = ns.days + [states(bin) | int] %}
-          {% endif %}
-        {% endfor %}
+        {%- for bin in bins %}
+          {%- if is_number(states(bin)) %}
+            {%- set ns.days = ns.days + [states(bin) | int] %}
+          {%- endif %}
+        {%- endfor %}
 
-        {% if not ns.days %}
+        {%- if not ns.days %}
           Unknown
-        {% else %}
-          {% set days = ns.days | min %}
+        {%- else %}
+          {%- set days = ns.days | min %}
 
-          {% if days == 0 %}
+          {%- if days == 0 %}
             Today
-          {% elif days == 1 %}
+          {%- elif days == 1 %}
             Tomorrow
-          {% elif days <= 7 %}
+          {%- elif days <= 7 %}
             In {{ days }} days
-          {% else %}
+          {%- else %}
             {{ (now() + timedelta(days=days)).strftime('%a, %b %d') }}
-          {% endif %}
-        {% endif %}
+          {%- endif %}
+        {%- endif %}
 
       waste_type: >
-        {% set bins = [
-          ('sensor.bin_day_general_waste', 'waste'),
-          ('sensor.bin_day_greenwaste', 'greenwaste'),
-          ('sensor.bin_day_recycling', 'recycle')
+        {%- set bins = [
+          ('sensor.general_waste_red_days_until_collection', 'waste'),
+          ('sensor.greenwaste_green_days_until_collection', 'greenwaste'),
+          ('sensor.recycling_yellow_days_until_collection', 'recycle')
         ] %}
 
-        {% set ns = namespace(days=9999, types=[]) %}
+        {%- set ns = namespace(days=9999, types=[]) %}
 
-        {% for entity, type in bins %}
-          {% set days = states(entity) | int(-1) %}
+        {%- for entity, type in bins %}
+          {%- set days = states(entity) | int(-1) %}
 
-          {% if days >= 0 %}
-            {% if days < ns.days %}
-              {% set ns.days = days %}
-              {% set ns.types = [type] %}
-            {% elif days == ns.days %}
-              {% set ns.types = ns.types + [type] %}
-            {% endif %}
-          {% endif %}
-        {% endfor %}
+          {%- if days >= 0 %}
+            {%- if days < ns.days %}
+              {%- set ns.days = days %}
+              {%- set ns.types = [type] %}
+            {%- elif days == ns.days %}
+              {%- set ns.types = ns.types + [type] %}
+            {%- endif %}
+          {%- endif %}
+        {%- endfor %}
 
         {{ ns.types | join(', ') }}
 
       bins: >
-        {% set bins = [
-          ('sensor.bin_day_general_waste', 'General Waste'),
-          ('sensor.bin_day_greenwaste', 'Greenwaste'),
-          ('sensor.bin_day_recycling', 'Recycling')
+        {%- set bins = [
+          ('sensor.general_waste_red_days_until_collection', 'General Waste (Red Bin)'),
+          ('sensor.greenwaste_green_days_until_collection', 'Greenwaste (Green Bin)'),
+          ('sensor.recycling_yellow_days_until_collection', 'Recycling (Yellow Bin)')
         ] %}
 
-        {% set ns = namespace(days=9999, types=[]) %}
+        {%- set ns = namespace(days=9999, types=[]) %}
 
-        {% for entity, name in bins %}
+        {%- for entity, name in bins %}
           {% set days = states(entity) | int(-1) %}
 
           {% if days >= 0 %}
@@ -152,10 +152,10 @@ sensor:
         {{ ns.types | join(', ') }}
 
       general_waste_days: >
-        {{ states('sensor.bin_day_general_waste') | int(-1) }}
+        {{ states('sensor.general_waste_red_days_until_collection') | int(-1) }}
 
       greenwaste_days: >
-        {{ states('sensor.bin_day_greenwaste') | int(-1) }}
+        {{ states('sensor.greenwaste_green_days_until_collection') | int(-1) }}
 
       recycling_days: >
-        {{ states('sensor.bin_day_recycling') | int(-1) }}
+        {{ states('sensor.recycling_yellow_days_until_collection') | int(-1) }}

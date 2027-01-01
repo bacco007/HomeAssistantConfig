@@ -16,8 +16,134 @@ cards:
         tap_action:
           action: url
           url_path: https://192.168.1.1/network/default/clients
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - binary_sensor.unifi_wan_192_168_1_1_default_unifi_active_wan_up
+      - binary_sensor.unifi_wan_192_168_1_1_default_unifi_wan_internet
+      - sensor.the_dream_police_100_105_201_134_wan_uptime
+      - sensor.unifi_wan_192_168_1_1_default_unifi_active_wan_name
+      - sensor.unifi_wan_192_168_1_1_default_unifi_wan_asn
+      - sensor.unifi_wan_192_168_1_1_default_unifi_wan_city
+      - sensor.unifi_wan_192_168_1_1_default_unifi_wan_country
+      - sensor.unifi_wan_192_168_1_1_default_unifi_wan_download_scan_interval
+      - sensor.unifi_wan_192_168_1_1_default_unifi_wan_ipv4
+      - sensor.unifi_wan_192_168_1_1_default_unifi_wan_ipv6
+      - sensor.unifi_wan_192_168_1_1_default_unifi_wan_isp
+      - sensor.unifi_wan_192_168_1_1_default_unifi_wan_isp_organization
+      - sensor.unifi_wan_192_168_1_1_default_unifi_wan_upload_scan_interval
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-wan-status]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const ids=["sensor.unifi_wan_192_168_1_1_default_unifi_wan_isp", "sensor.unifi_wan_192_168_1_1_default_unifi_active_wan_name", "binary_sensor.unifi_wan_192_168_1_1_default_unifi_wan_internet", "binary_sensor.unifi_wan_192_168_1_1_default_unifi_active_wan_up"];
+          const [isp,wan,internet,link]=ids,a=raw(internet),b=raw(link);
+          return box('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><div style="font-size:11px;opacity:.75">Internet provider</div><div style="font-size:21px;font-weight:650">'+esc(reading(isp,0,'version'))+'</div></div><strong style="color:'+(a==='on'?GREEN:a==='off'?RED:AMBER)+'">'+esc(a==='on'?'Online':a==='off'?'Offline':'Unknown')+'</strong></div>'+statusRow('Active WAN · '+reading(wan,0,'version'),b,'Link up','Link down')+(a==='on'&&b==='off'?notice('WAN reports disagree'):''));
+      - selector: '[data-reading]'
+        type: text
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const d=this.dataset, id=d.reading;
+          if(d.kind==='time')return localTime(raw(id));
+          if(d.kind==='mbit'){
+            const n=nn(raw(id)); if(n===null)return '—';
+            const u=attributesFor(id).unit_of_measurement;
+            const f={'bit/s':1e-6,'kbit/s':1e-3,'Mbit/s':1,'Gbit/s':1e3}[u];
+            return f===undefined?'—':fmt(n*f,Number(d.decimals||2))+' Mbit/s';
+          }
+          if(d.kind==='toggle'){return raw(id)==='on'?'On':raw(id)==='off'?'Off':'—';}
+          if(d.kind==='update'){return raw(id)==='on'?'Available':raw(id)==='off'?'Current':'—';}
+          if(d.kind==='influx'){
+            const n=nn(raw(id)); if(n===null)return '—';
+            return attributesFor(id).unit_of_measurement==='MiB'?fmt(n/1024,2)+' GiB':reading(id,1);
+          }
+          return reading(id,Number(d.decimals||0),d.kind);
     card_mod:
       style: |
         ha-card {
@@ -25,67 +151,21 @@ cards:
           box-shadow: none !important;
           min-width: 0;
         }
-    content: |-
-      {% macro value(e, digits=1, divisor=1, unit=none) -%}
-        {% set n = states(e) | float(none) if has_value(e) else none %}
-        {% set u = unit if unit is not none else state_attr(e,'unit_of_measurement') %}
-        {% if n is not none %}
-          {{ ('{:,.%df}' | format(digits)).format(n/divisor) }}{% if u %}<span class="text-xs font-normal opacity-70"> {{ u | e }}</span>{% endif %}
-        {% elif has_value(e) %}{{ states(e) | e }}
-        {% else %}—
-        {% endif %}
-      {%- endmacro %}
-      {% macro tile(label,e,icon,colour='#60a5fa',digits=1,divisor=1,unit=none) -%}
-        <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.065)">
-          <div class="flex items-center gap-1 text-xs" style="color:var(--secondary-text-color)">
-            <ha-icon icon="{{ icon }}" style="color:{{ colour }};--mdc-icon-size:17px;flex-shrink:0"></ha-icon>{{ label }}
-          </div>
-          <div class="text-lg font-semibold leading-tight mt-1" style="color:{{ colour }};font-variant-numeric:tabular-nums;overflow-wrap:anywhere">{{ value(e,digits,divisor,unit) }}</div>
-        </div>
-      {%- endmacro %}
-      {% macro status(e,on_label='Connected',off_label='Disconnected',good_on=true) -%}
-        {% set s = states(e) %}
-        {% set good = (s == 'on' and good_on) or (s == 'off' and not good_on) %}
-        <span style="color:{{ '#4ade80' if good else '#f87171' if s in ['on','off'] else 'var(--secondary-text-color)' }};font-weight:600">
-          {{ on_label if s == 'on' else off_label if s == 'off' else 'Unavailable' }}
-        </span>
-      {%- endmacro %}
-      {% macro line(label,e,digits=1) -%}
-        <div class="flex items-center justify-between gap-2 py-1 text-xs" style="border-top:1px solid rgba(128,128,128,.10)">
-          <span class="opacity-75">{{ label }}</span><span class="font-medium text-right" style="overflow-wrap:anywhere">{{ value(e,digits) }}</span>
-        </div>
-      {%- endmacro %}
-      {% macro time(e) -%}
-        {% set t = as_timestamp(states(e),none) if has_value(e) else none %}
-        {{ t | timestamp_custom('%d %b %Y · %H:%M',true) if t is not none else '—' }}
-      {%- endmacro %}
-      <div class="p-2">
-
-      <div class="p-2 rounded-lg mb-2" style="background:rgba(96,165,250,.08)">
-        <div class="flex items-center justify-between gap-2"><div class="text-lg font-semibold">{{ value('sensor.unifi_wan_192_168_1_1_default_unifi_wan_isp') }}</div>{{ status('binary_sensor.unifi_wan_192_168_1_1_default_unifi_wan_internet') }}</div>
-        <div class="flex justify-between gap-2 text-xs opacity-75 mt-1"><span>{{ value('sensor.unifi_wan_192_168_1_1_default_unifi_active_wan_name') }}</span><span>{{ status('binary_sensor.unifi_wan_192_168_1_1_default_unifi_active_wan_up','Link up','Link down') }}</span></div>
+    content: |
+      <div style="padding:8px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums">
+      <div data-wan-status>Waiting for data…</div>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0">
+      <button type="button" data-entity="sensor.unifi_wan_192_168_1_1_default_unifi_wan_download_scan_interval" aria-label="Current download details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)"><ha-icon icon="mdi:download" style="--mdc-icon-size:15px;color:#60a5fa;flex-shrink:0"></ha-icon>Current download</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.unifi_wan_192_168_1_1_default_unifi_wan_download_scan_interval" data-decimals="2" data-kind="number" style="color:#60a5fa">—</span></div></button>
+      <button type="button" data-entity="sensor.unifi_wan_192_168_1_1_default_unifi_wan_upload_scan_interval" aria-label="Current upload details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)"><ha-icon icon="mdi:upload" style="--mdc-icon-size:15px;color:#4ade80;flex-shrink:0"></ha-icon>Current upload</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.unifi_wan_192_168_1_1_default_unifi_wan_upload_scan_interval" data-decimals="2" data-kind="number" style="color:#4ade80">—</span></div></button>
       </div>
-      <div class="grid grid-cols-2 gap-2">
-      {{ tile("Current download","sensor.unifi_wan_192_168_1_1_default_unifi_wan_download_scan_interval","mdi:download","#60a5fa",2) }}
-      {{ tile("Current upload","sensor.unifi_wan_192_168_1_1_default_unifi_wan_upload_scan_interval","mdi:upload","#4ade80",2) }}
-      </div><details class="mt-2"><summary class="text-xs opacity-75 py-2" style="cursor:pointer">Connection details</summary>{{ line("WAN uptime","sensor.the_dream_police_100_105_201_134_wan_uptime") }}
-      {{ line("Provider location","sensor.unifi_wan_192_168_1_1_default_unifi_wan_city") }}
-      {{ line("ASN","sensor.unifi_wan_192_168_1_1_default_unifi_wan_asn",0) }}
-      {{ line("IPv4","sensor.unifi_wan_192_168_1_1_default_unifi_wan_ipv4") }}
-      {{ line("IPv6","sensor.unifi_wan_192_168_1_1_default_unifi_wan_ipv6") }}</details><div class="text-xs opacity-65 mt-2">Throughput is the reported scan-interval rate, not a speed test.</div>
-      {% set probes=[
-        ('Cloudflare','sensor.the_dream_police_cloudflare_wan_latency'),
-        ('Google','sensor.the_dream_police_google_wan_latency'),
-        ('Microsoft','sensor.the_dream_police_microsoft_wan_latency')
-      ] %}
-      {% set ns=namespace(available=0) %}
-      {% for label,e in probes %}{% if has_value(e) %}{% set ns.available=ns.available+1 %}{% endif %}{% endfor %}
-      {% if ns.available %}
-        <div class="text-xs font-semibold opacity-75 mt-3 mb-1">Gateway latency probes</div>
-        <div class="grid grid-cols-3 gap-1">
-          {% for label,e in probes %}
-            {{ tile(label,e,'mdi:timer-outline','#60a5fa',1) }}
-          {% endfor %}
-        </div>
-      {% endif %}
+      <details><summary style="font-size:12px;padding:7px 0;cursor:pointer">Connection details</summary>
+      <button type="button" data-entity="sensor.the_dream_police_100_105_201_134_wan_uptime" aria-label="WAN uptime details" style="width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;color:inherit;border:0;border-top:1px solid rgba(128,128,128,.12);background:none;padding:6px 0;font-size:12px;cursor:pointer"><span style="color:var(--secondary-text-color)">WAN uptime</span><span style="text-align:right;font-weight:550"><span data-reading="sensor.the_dream_police_100_105_201_134_wan_uptime" data-decimals="0" data-kind="version" style="color:var(--primary-text-color)">—</span></span></button>
+      <button type="button" data-entity="sensor.unifi_wan_192_168_1_1_default_unifi_wan_isp_organization" aria-label="Provider organisation details" style="width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;color:inherit;border:0;border-top:1px solid rgba(128,128,128,.12);background:none;padding:6px 0;font-size:12px;cursor:pointer"><span style="color:var(--secondary-text-color)">Provider organisation</span><span style="text-align:right;font-weight:550"><span data-reading="sensor.unifi_wan_192_168_1_1_default_unifi_wan_isp_organization" data-decimals="0" data-kind="version" style="color:var(--primary-text-color)">—</span></span></button>
+      <button type="button" data-entity="sensor.unifi_wan_192_168_1_1_default_unifi_wan_city" aria-label="Provider location details" style="width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;color:inherit;border:0;border-top:1px solid rgba(128,128,128,.12);background:none;padding:6px 0;font-size:12px;cursor:pointer"><span style="color:var(--secondary-text-color)">Provider location</span><span style="text-align:right;font-weight:550"><span data-reading="sensor.unifi_wan_192_168_1_1_default_unifi_wan_city" data-decimals="0" data-kind="version" style="color:var(--primary-text-color)">—</span></span></button>
+      <button type="button" data-entity="sensor.unifi_wan_192_168_1_1_default_unifi_wan_country" aria-label="Country details" style="width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;color:inherit;border:0;border-top:1px solid rgba(128,128,128,.12);background:none;padding:6px 0;font-size:12px;cursor:pointer"><span style="color:var(--secondary-text-color)">Country</span><span style="text-align:right;font-weight:550"><span data-reading="sensor.unifi_wan_192_168_1_1_default_unifi_wan_country" data-decimals="0" data-kind="version" style="color:var(--primary-text-color)">—</span></span></button>
+      <button type="button" data-entity="sensor.unifi_wan_192_168_1_1_default_unifi_wan_asn" aria-label="ASN details" style="width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;color:inherit;border:0;border-top:1px solid rgba(128,128,128,.12);background:none;padding:6px 0;font-size:12px;cursor:pointer"><span style="color:var(--secondary-text-color)">ASN</span><span style="text-align:right;font-weight:550"><span data-reading="sensor.unifi_wan_192_168_1_1_default_unifi_wan_asn" data-decimals="0" data-kind="version" style="color:var(--primary-text-color)">—</span></span></button>
+      <button type="button" data-entity="sensor.unifi_wan_192_168_1_1_default_unifi_wan_ipv4" aria-label="IPv4 details" style="width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;color:inherit;border:0;border-top:1px solid rgba(128,128,128,.12);background:none;padding:6px 0;font-size:12px;cursor:pointer"><span style="color:var(--secondary-text-color)">IPv4</span><span style="text-align:right;font-weight:550"><span data-reading="sensor.unifi_wan_192_168_1_1_default_unifi_wan_ipv4" data-decimals="0" data-kind="version" style="color:var(--primary-text-color)">—</span></span></button>
+      <button type="button" data-entity="sensor.unifi_wan_192_168_1_1_default_unifi_wan_ipv6" aria-label="IPv6 details" style="width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;color:inherit;border:0;border-top:1px solid rgba(128,128,128,.12);background:none;padding:6px 0;font-size:12px;cursor:pointer"><span style="color:var(--secondary-text-color)">IPv6</span><span style="text-align:right;font-weight:550"><span data-reading="sensor.unifi_wan_192_168_1_1_default_unifi_wan_ipv6" data-decimals="0" data-kind="version" style="color:var(--primary-text-color)">—</span></span></button>
+      </details>
+      <div style="font-size:11px;opacity:.72;margin:6px 0">Current traffic is the reported scan-interval rate, not a speed test.</div>
       </div>

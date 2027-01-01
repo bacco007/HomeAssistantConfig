@@ -1,8 +1,52 @@
 ---
+id: admin_run_chores
 alias: "Admin: Run Chores"
-description: Run shell and Python scripts in utils folder.
-trigger:
-  platform: time_pattern
-  hours: "/3"
-action:
-  service: shell_command.run_chores
+description: >-
+  Run configuration maintenance twice daily and report unsuccessful runs.
+mode: single
+max_exceeded: silent
+
+triggers:
+  - trigger: time
+    at:
+      - "09:35:00"
+      - "21:35:00"
+
+conditions:
+  - condition: state
+    entity_id: input_boolean.ha_startup_pending
+    state: "off"
+    for:
+      minutes: 5
+
+actions:
+  - variables:
+      chores_result: {}
+
+  - action: shell_command.run_chores
+    response_variable: chores_result
+    continue_on_error: true
+
+  - if:
+      - condition: template
+        value_template: >-
+          {{ chores_result is mapping
+             and chores_result.get('returncode') == 0 }}
+    then:
+      - action: persistent_notification.dismiss
+        data:
+          notification_id: admin_run_chores
+    else:
+      - action: persistent_notification.create
+        data:
+          notification_id: admin_run_chores
+          title: "Configuration maintenance failed"
+          message: >-
+            Chores did not complete successfully.
+            {% if chores_result is mapping
+               and chores_result.get('returncode') is number %}
+              Exit code: {{ chores_result.get('returncode') }}.
+            {% else %}
+              No valid result was returned (possible timeout or action error).
+            {% endif %}
+            Review the automation trace or terminal output before retrying.

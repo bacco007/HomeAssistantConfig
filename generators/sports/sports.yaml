@@ -18,6 +18,19 @@ settings:
   planner_day_source: sensor.upcoming_sport_next_24_hours
   planner_max_height: 340
   hide_empty_fixtures: false
+league_next_games:
+  AFL: sensor.teamtracker_afl
+  NRL: sensor.teamtracker_nrl
+  MLB: sensor.teamtracker_mlb
+  NFL: sensor.teamtracker_nfl
+  NHL: sensor.teamtracker_nhl
+  NASCAR: sensor.teamtracker_nascar
+  F1: sensor.teamtracker_f1
+  EPL: sensor.teamtracker_epl
+  BBL: sensor.teamtracker_bbl
+  NBL: sensor.teamtracker_nbl
+  SRP: sensor.teamtracker_superrugby
+  AL: sensor.teamtracker_aleague
 # Reorder groups by moving their blocks, or assign a different column (1–4).
 # enabled: false on a group hides ONLY its fixture cards.
 fixture_groups:
@@ -1067,6 +1080,9 @@ entries:
         part: 0
       after_description:
         part: 0
+    live:
+      - sensor.sports_radar_vfl_swans
+    favourite: true
 
   nrl_all_teams:
     enabled: true
@@ -1791,11 +1807,18 @@ entries:
         remove: "[F1] "
     results:
       - title: Formula 1 drivers
-        source: sensor.scoreboard_f1_driver_2
+        source: sensor.scoreboard_f1_driver
         profile: motorsport_drivers
         section: motorsport
         column: 1
         order: 10
+
+      - title: Formula 1 constructors
+        source: sensor.scoreboard_f1_constructor
+        profile: motorsport_constructors
+        section: motorsport
+        column: 1
+        order: 20
 
   formula_2:
     enabled: true

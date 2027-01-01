@@ -130,7 +130,7 @@ SENSOR_TYPES: dict[str, PirateWeatherSensorEntityDescription] = {
         si_unit=UnitOfLength.KILOMETERS,
         us_unit=UnitOfLength.MILES,
         ca_unit=UnitOfLength.KILOMETERS,
-        uk_unit=UnitOfLength.KILOMETERS,
+        uk_unit=UnitOfLength.MILES,
         uk2_unit=UnitOfLength.MILES,
         suggested_display_precision=2,
         icon="mdi:weather-lightning",
@@ -405,7 +405,7 @@ SENSOR_TYPES: dict[str, PirateWeatherSensorEntityDescription] = {
         si_unit=UnitOfLength.KILOMETERS,
         us_unit=UnitOfLength.MILES,
         ca_unit=UnitOfLength.KILOMETERS,
-        uk_unit=UnitOfLength.KILOMETERS,
+        uk_unit=UnitOfLength.MILES,
         uk2_unit=UnitOfLength.MILES,
         suggested_display_precision=2,
         icon="mdi:eye",
@@ -1114,7 +1114,7 @@ async def async_setup_entry(
 class PirateWeatherSensor(SensorEntity):
     """Class for an Pirate Weather sensor."""
 
-    # _attr_should_poll = False
+    _attr_should_poll = False
     _attr_attribution = ATTRIBUTION
     entity_description: PirateWeatherSensorEntityDescription
 

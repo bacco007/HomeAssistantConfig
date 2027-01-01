@@ -23,7 +23,7 @@ cards:
     animate_graph: false
     state_layout: horizontal
     entities:
-      - entity: sensor.flighttracker_aircraft_total
+      - entity: sensor.adsb_aircraft_count
         name: Today
         color: "#60a5fa"
         aggregate_func: max
@@ -31,7 +31,7 @@ cards:
         show_state: false
         show_trend_icon: false
         show_in_legend: true
-      - entity: sensor.flighttracker_aircraft_total
+      - entity: sensor.adsb_aircraft_count
         name: Yesterday
         color: "#94a3b8"
         time_offset: 1d

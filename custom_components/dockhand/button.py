@@ -11,7 +11,6 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import DockhandConfigEntry
 from .const import (
-    CONF_API_URL,
     CONF_ENABLE_SCHEDULES,
     CONF_ENABLE_UPDATE_ENTITIES,
     DEFAULT_ENABLE_UPDATE_ENTITIES,
@@ -69,7 +68,7 @@ async def async_setup_entry(
         entry.runtime_data.update_coordinator
     )
     client = entry.runtime_data.client
-    base_url: str = entry.data.get(CONF_API_URL, "")
+    base_url = entry.runtime_data.link_url
     # Update entities off also means no Update all button (issue #23).
     update_entities_enabled = entry.options.get(
         CONF_ENABLE_UPDATE_ENTITIES, DEFAULT_ENABLE_UPDATE_ENTITIES
@@ -825,10 +824,11 @@ class DockhandGitStackDeployButton(_BaseSlowGitStackButton):
         )
 
     @callback
+    @override
     def async_entity_id_changed(self, old_entity_id: str) -> None:
         # Nothing is keyed on entity_id: rename in place (HA 2026.11+), as
         # event.py explains.
-        super().async_entity_id_changed(old_entity_id)  # type: ignore[misc, unused-ignore]
+        super().async_entity_id_changed(old_entity_id)
 
     @callback
     def _handle_fast_update(self) -> None:

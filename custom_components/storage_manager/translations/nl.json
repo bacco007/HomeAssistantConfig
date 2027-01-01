@@ -1,0 +1,587 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Storage Manager",
+        "description": "Voegt een zijbalkpaneel toe dat laat zien wat je schijf gebruikt en waarmee je veilig ruimte terugwint. Er wordt niets verwijderd zonder je bevestiging."
+      }
+    },
+    "abort": {
+      "already_configured": "Storage Manager is al ingesteld.",
+      "single_instance_allowed": "Storage Manager is al ingesteld."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opties van Storage Manager",
+        "data": {
+          "low_space_percent": "Waarschuwen onder vrije ruimte",
+          "forecast_warning_days": "Waarschuwen als vol binnen",
+          "backup_rotation": "Lokale kopieën uitdunnen",
+          "keep_daily": "Dagelijkse bewaren",
+          "keep_weekly": "Wekelijkse bewaren",
+          "keep_monthly": "Maandelijkse bewaren",
+          "require_offsite": "Alleen verwijderen als elders opgeslagen",
+          "backup_before_delete": "Back-up maken voor verwijderen uit de database",
+          "targeted_backup": "Gerichte back-up met ongedaan maken in plaats van een volledige back-up",
+          "nightly_run": "Nachtelijk onderhoud om 04:37",
+          "update_interval": "Update-interval",
+          "analysis_hour": "Dagelijkse database-analyse om",
+          "extra_folders": "Meer mappen voor de mapverkenner",
+          "notify_services": "Meldingen sturen naar",
+          "notify_disk": "Melden als de schijf bijna of binnenkort vol is",
+          "notify_backups": "Melden als de back-upbescherming rood is",
+          "notify_database": "Melden als de database beschadigd is",
+          "notify_test": "Bij het opslaan een testmelding sturen"
+        },
+        "data_description": {
+          "low_space_percent": "Maakt een reparatiemelding aan als de vrije ruimte onder dit aandeel zakt.",
+          "forecast_warning_days": "Dagen tot de schijf vol is volgens de groeitrend.",
+          "backup_rotation": "Lokale back-upkopieën buiten het dag-/week-/maandschema verwijderen: elke nacht met het nachtelijke onderhoud (staat in de activiteit) en bij het opruimen. De enige kopie van een back-up blijft zolang een kopie buiten het apparaat vereist is. Heeft het nachtelijke onderhoud (of de actie) nodig; zonder wordt alleen bij het opruimen uitgedund.",
+          "require_offsite": "Bewaart een lokale kopie tenzij dezelfde back-up op een andere locatie bestaat (NAS, cloud).",
+          "backup_before_delete": "Staat ‘Gerichte back-up met ongedaan maken in plaats van een volledige back-up’ uit of kan die de rijen die gaan niet bewaren (te veel rijen, te weinig ruimte), dan wordt eerst een back-up van Home Assistant met de database gemaakt en gecontroleerd. Een back-up met de database van de laatste tien minuten wordt hergebruikt. Staat deze optie uit en die andere aan, dan stopt zo'n verwijdering (een opschoning vraagt of ze zonder kopie verder moet). Staan beide uit, dan wordt vóór het verwijderen niets bewaard: de voorvertoning zegt dat, en er wordt verwijderd zodra je bevestigt.",
+          "targeted_backup": "Vóór een verwijdering in de database (geschiedenis van verwijderde entiteiten, statistieken, dode entiteiten, gebeurtenissen, gewijzigde bewaartermijn, regels per apparaat, integratie en gebeurtenistype, langetermijnstatistieken op leeftijd (de eerste run), overgezette statistieken) worden alleen de rijen bewaard die gaan, en de activiteit biedt tot 14 dagen Ongedaan maken. Als dat niet kan (te veel rijen, te weinig ruimte), wordt in plaats daarvan de volledige back-up gemaakt, of stopt de verwijdering als ‘Back-up maken voor verwijderen uit de database’ uit staat. Alle geschiedenis ouder dan de bewaartermijn in één keer verwijderen (de eigen opschoning van Home Assistant) heeft geen Ongedaan maken: zolang de nachtelijke opschoning van Home Assistant aan staat, wordt niets bewaard (die opschoning verwijdert die rijen toch), anders is de volledige back-up nodig. De nachtelijke runs die regels handhaven hebben ook geen Ongedaan maken.",
+          "nightly_run": "Past elke nacht de bewaartermijn (per entiteit, apparaat, integratie en gebeurtenistype) en de grenzen van de langetermijnstatistieken toe, en dunt lokale back-ups uit als dat aan staat. Zet het uit om de actie storage_manager.run_nightly vanuit je eigen automatisering te starten; zonder een van beide werken ze alleen als je ze wijzigt.",
+          "extra_folders": "Absolute paden van mappen die de mapverkenner ook mag scannen, bijvoorbeeld een gekoppelde schijf. Alleen-lezen: er wordt niets in gewijzigd of verwijderd. Systeemmappen zoals /proc zijn niet toegestaan.",
+          "notify_services": "Telefoons (de Home Assistant-app) of andere meldingsdiensten. Leeg: geen meldingen; de reparaties en de probleemsensor blijven. Elk probleem wordt één keer gemeld als het begint, opnieuw pas nadat het een dag weg was, en niet nog eens na een herstart.",
+          "notify_disk": "Vrije ruimte onder de waarschuwingsdrempel, of vol binnen het hierboven ingestelde aantal dagen.",
+          "notify_backups": "De laatste automatische back-up is mislukt, of er is geen back-up met de database. Of de kleine back-ups mislukken meerdere keren achter elkaar.",
+          "notify_database": "De integriteitscontrole van de database heeft schade gevonden.",
+          "notify_test": "Stuurt bij het opslaan één bericht naar de hierboven gekozen diensten; neemt geen enkele het aan, dan worden de opties niet opgeslagen.",
+          "keep_daily": "Voor elk van deze dagen blijft de nieuwste lokale kopie. 1 tot 60.",
+          "keep_weekly": "Voor elk van deze weken blijft één lokale kopie. 0 schakelt dit uit.",
+          "keep_monthly": "Voor elk van deze maanden blijft één lokale kopie. 0 schakelt dit uit.",
+          "update_interval": "Hoe vaak de vrije ruimte en de sensoren worden bijgewerkt, in minuten. Back-ups worden hoe dan ook eens per uur gelezen.",
+          "analysis_hour": "Het uur waarin de hele database wordt gelezen (5 minuten na het hele uur). Liefst op een rustig moment; er wordt niets gewijzigd."
+        }
+      },
+      "thinning": {
+        "title": "Lokale kopieën elke nacht uitdunnen?",
+        "description": "Met deze opties wordt bij de volgende run definitief van dit apparaat verwijderd:\n\n- lokale kopieën: **{count}** ({size})\n- daarvan nergens anders opgeslagen: **{only_here}**\n\nDit loopt bij elke opruiming en, zolang het nachtelijke onderhoud aanstaat, elke nacht, zonder opnieuw te vragen. Voor back-ups bestaat geen ongedaan maken. Wat verwijderd is, staat daarna in de activiteit. De namen staan op de pagina Back-ups van [Storage Manager]({panel}) onder *Lokale kopieën uitdunnen*.\n\nBevestig om alle opties op te slaan. Wil je de aantallen wijzigen of het uitdunnen uit laten, sluit dan dit venster: er wordt dan niets opgeslagen."
+      }
+    },
+    "error": {
+      "folder_not_absolute": "Voer absolute paden in die met / beginnen.",
+      "folder_system": "Systeemmappen (/, /proc, /sys, /dev, /run) kunnen niet worden gescand.",
+      "folder_symlink": "Dat pad is een symbolische koppeling. Voer de map in waarnaar het verwijst.",
+      "folder_missing": "Die map bestaat niet of is niet zichtbaar voor Home Assistant.",
+      "notify_no_services": "Kies minstens één dienst om de test naartoe te sturen.",
+      "notify_test_failed": "Geen van de gekozen diensten heeft het testbericht aangenomen. De reden staat in het logboek.",
+      "notify_not_loaded": "Storage Manager draait niet; de test kan nu niet worden verstuurd.",
+      "options_changed": "De opties zijn intussen ergens anders gewijzigd. Dit zijn de huidige: maak je wijzigingen opnieuw."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "disk_free": {
+        "name": "Vrije schijfruimte"
+      },
+      "disk_used_percent": {
+        "name": "Schijf gebruikt"
+      },
+      "days_until_full": {
+        "name": "Dagen tot vol"
+      },
+      "growth_per_day": {
+        "name": "Groei per dag"
+      },
+      "database_size": {
+        "name": "Databasegrootte"
+      },
+      "local_backups_size": {
+        "name": "Lokale back-ups"
+      },
+      "reclaimable": {
+        "name": "Terug te winnen"
+      },
+      "open_recommendations": {
+        "name": "Openstaande aanbevelingen"
+      },
+      "freed_total": {
+        "name": "In totaal vrijgemaakt"
+      },
+      "last_small_backup": {
+        "name": "Laatste kleine back-up"
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Probleem"
+      }
+    },
+    "button": {
+      "safe_cleanup": {
+        "name": "Veilig opruimen"
+      },
+      "analyze_database": {
+        "name": "Database analyseren"
+      },
+      "repack_database": {
+        "name": "Databasebestand verkleinen"
+      }
+    }
+  },
+  "issues": {
+    "low_space": {
+      "title": "De schijfruimte raakt op",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Veilig opruimen",
+            "description": "{free} vrij ({percent} % van de schijf).\n\nDit verwijdert voorgoed, zonder ongedaan maken:\n- {backup_count} oudere back-ups op deze schijf die je bewaarregel (dagen, weken, maanden) niet meer houdt ({backups}): {backup_names}. Kopieën op andere back-uplocaties blijven; een back-up zonder andere kopie is weg.\n- bestanden die Home Assistant zelf opnieuw maakt, zoals caches en oude logs ({files}).\n\nDe database wordt hier niet aangeraakt: open het [Storage Manager-paneel]({panel})."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager is niet geladen.",
+          "nothing_to_clean": "Er kan nu niets veilig worden verwijderd. Open het [Storage Manager-paneel]({panel}) om de bewaartermijn van de grootste database-entiteiten in te korten.",
+          "failed": "Dat is niet gelukt: {error}"
+        }
+      }
+    },
+    "disk_full_forecast": {
+      "title": "De schijf is binnenkort vol",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Veilig opruimen",
+            "description": "{free} vrij ({percent} % van de schijf).\n\nDit verwijdert voorgoed, zonder ongedaan maken:\n- {backup_count} oudere back-ups op deze schijf die je bewaarregel (dagen, weken, maanden) niet meer houdt ({backups}): {backup_names}. Kopieën op andere back-uplocaties blijven; een back-up zonder andere kopie is weg.\n- bestanden die Home Assistant zelf opnieuw maakt, zoals caches en oude logs ({files}).\n\nDe database wordt hier niet aangeraakt: open het [Storage Manager-paneel]({panel})."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager is niet geladen.",
+          "nothing_to_clean": "Er kan nu niets veilig worden verwijderd. Open het [Storage Manager-paneel]({panel}) om de bewaartermijn van de grootste database-entiteiten in te korten.",
+          "failed": "Dat is niet gelukt: {error}"
+        }
+      }
+    },
+    "restart_required": {
+      "title": "Herstart om recorder-wijzigingen toe te passen",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Home Assistant herstarten",
+            "description": "Storage Manager heeft de recorderconfiguratie gewijzigd (uitsluitingen, instellingen of uitgeschakelde statistieken). Wijzigingen: {count}. De recorder leest die alleen bij het opstarten: ze werken na een herstart.\n\n**Bij bevestigen start Home Assistant meteen opnieuw op.** Tot het weer draait, lopen er geen automatiseringen."
+          }
+        },
+        "abort": {
+          "failed": "Dat is niet gelukt: {error}"
+        }
+      }
+    },
+    "package_file_edited": {
+      "title": "Het package-bestand van de recorder is gewijzigd",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Het bestand opnieuw schrijven?",
+            "description": "{file} is niet zoals Storage Manager het schreef: met de hand gewijzigd, of er kwam een crash tussen. De recorder volgt het bestand, niet het paneel.\n\n**Dagen geschiedenis: nu {now}, na het schrijven en een herstart {then}** (∞: er wordt niets verwijderd). Entiteiten die je langer bewaart, hebben een eigen aantal. Bij minder dagen verwijdert Home Assistant de oudere geschiedenis definitief in de nacht na de herstart. Wil je meer houden, vul het aantal dan in het paneel in onder Regels → Recorderinstellingen en sla op: ook dat schrijft het bestand.\n\nOpnieuw schrijven verandert dit (+ komt erin, - gaat eruit). De genoemde entiteiten zijn die welke *niet* worden vastgelegd; statistics_off betekent geen langetermijnstatistieken:\n\n```\n{changes}\n```\n\nWat je verder aan het bestand hebt toegevoegd, verdwijnt ook. Het huidige bestand blijft ernaast staan als kopie ({file}.bak). Herstart daarna Home Assistant.\n\nWil je het bestand zo laten, negeer dan deze melding. Zolang het niet opnieuw is geschreven, bereiken wijzigingen zoals een hernoemde entiteit de recorder niet. De volgende wijziging van recorderinstellingen of uitsluitingen in het paneel schrijft het bestand toch; zet eigen regels daarom in een eigen package-bestand. Een hoger aantal dagen in het bestand, of verwijderen dat daar is uitgeschakeld, blijft ook dan staan, tot je hier bevestigt of die instelling in het paneel wijzigt."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager is niet geladen.",
+          "failed": "Dat is niet gelukt: {error}",
+          "no_packages": "In configuration.yaml staat geen regel packages: ingesprongen onder homeassistant:.",
+          "as_written": "Het bestand is weer zoals Storage Manager het schreef. Er is niets meer te doen."
+        },
+        "error": {
+          "changed": "Het bestand is intussen gewijzigd. Controleer het opnieuw."
+        }
+      }
+    },
+    "packages_missing": {
+      "title": "Stel packages in om entiteiten niet meer op te nemen",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Packages instellen",
+            "description": "Storage Manager schrijft recorder-uitsluitingen in zijn eigen package-bestand en wijzigt nooit je configuration.yaml. Voeg deze regels er zelf aan toe:\n\n```yaml\n{snippet}```\n\n> [!WARNING]\n> De regel packages: moet onder homeassistant: staan, twee spaties ingesprongen. Helemaal links meldt Home Assistant een fout en leest het geen package.\n\n- Als er al een homeassistant:-sectie is, voeg dan alleen de regel packages: daaronder toe.\n- Is je configuratie opgesplitst en staat er homeassistant: !include, voeg de regel packages: dan toe aan het ingevoegde bestand, daar zonder inspringing. De map wordt dan naast dat bestand gezocht.\n\nVoer *Configuratie controleren* uit in Home Assistant. Verschijnt er geen fout, bevestig dan hier en herstart.\n\n[Volledige uitleg]({docs})"
+          }
+        },
+        "error": {
+          "not_found": "In configuration.yaml staat geen regel packages: ingesprongen onder homeassistant:."
+        },
+        "abort": {
+          "failed": "Dat is niet gelukt: {error}"
+        }
+      }
+    },
+    "settings_not_taken_over": {
+      "title": "Home Assistant gebruikt de recorder-instellingen van Storage Manager niet",
+      "description": "Het pakketbestand van Storage Manager bevatte bij de laatste start instellingen waar de recorder zonder draait (*purge_keep_days*: aantal in het bestand → aantal dat geldt; *exclude*: uitgesloten entiteiten die nog worden vastgelegd):\n\n{settings}\n\nEntiteiten die je langer wilt bewaren kunnen 's nachts geschiedenis verliezen, en uitgesloten entiteiten worden mogelijk nog vastgelegd.\n\nDe gebruikelijke redenen:\n- je eigen YAML stelt dezelfde recorder-instelling in, dus slaat Home Assistant het bestand over (het logboek noemt `storage_manager`)\n- het pakketbestand of de packages-regel ontbrak (Storage Manager schrijft het bestand opnieuw)\n- deze versie van Home Assistant bewaart recorder-instellingen ergens anders\n\nStaat er nog een herstart open, herstart dan eerst. Blijft de melding, open dan Storage Manager → Regels: daar staat wat er ontbreekt."
+    },
+    "heavy_writers": {
+      "title": "Entiteiten schrijven plots veel meer geschiedenis",
+      "description": "Entiteiten die minstens tien keer zoveel rijen per dag schrijven als normaal: {count} (normaal → nu): {entities}\n\nDit volgt vaak op een update van een apparaat of integratie. Open Storage Manager → Database om de entiteit te bekijken, de geschiedenis in te korten of uit te schakelen, of markeer daar het nieuwe tempo als normaal. Afremmen bij de bron (bijvoorbeeld in ESPHome) helpt het meest."
+    },
+    "purge_stuck": {
+      "title": "Home Assistant komt niet klaar met het verwijderen van oude geschiedenis",
+      "description": "De oudste geschiedenis in de database is {days} dagen oud. Home Assistant staat op {keep} dagen en had de rest 's nachts (04:12) moeten verwijderen. De database groeit tot dit weer lukt.\n\nDe reden is van hieruit niet te zien; meestal is het een fout van de recorder. Zoek naar \"recorder\" onder Instellingen → Systeem → Logboeken. Onder Storage Manager → Database kun je de opschoning met de hand starten en zien of ze klaar komt."
+    },
+    "purge_stuck_offline": {
+      "title": "Home Assistant komt niet klaar met het verwijderen van oude geschiedenis",
+      "description": "De oudste geschiedenis in de database is {days} dagen oud. Home Assistant staat op {keep} dagen en had de rest 's nachts (04:12) moeten verwijderen. De database groeit tot dit weer lukt.\n\nDe afgelopen nachten stond Home Assistant op dat moment uit of stopte het kort daarna. Verplaats een geplande herstart of uitschakeling naar een andere tijd. Onder Storage Manager → Database kun je de opschoning met de hand starten."
+    },
+    "purge_stuck_space": {
+      "title": "Home Assistant komt niet klaar met het verwijderen van oude geschiedenis",
+      "description": "De oudste geschiedenis in de database is {days} dagen oud. Home Assistant staat op {keep} dagen en had de rest 's nachts (04:12) moeten verwijderen. De database groeit tot dit weer lukt.\n\nDe schijf is bijna vol, en verwijderen heeft eerst vrije ruimte nodig. Open Storage Manager om te zien wat weg kan."
+    },
+    "database_damaged": {
+      "title": "De recorder-database is beschadigd",
+      "description": "De integriteitscontrole van SQLite vond fouten: {details}\n\nStorage Manager verwijdert niets uit de database tot een controle weer slaagt. Als Home Assistant zelf op de schade stuit, zet het de database opzij en begint het een nieuwe, lege. Zie de recorder-documentatie voor je opties, zet een back-up terug als je de oude geschiedenis nodig hebt en voer de controle opnieuw uit vanuit het Storage Manager-paneel."
+    },
+    "schema_unknown": {
+      "title": "Storage Manager kent dit recorder-schema niet",
+      "description": "De recorder-database (schema {version}) mist wat de eigen query's van Storage Manager nodig hebben: {missing}.\n\nDe analyse, de opruimingen in de database, de bewaartermijn per gebeurtenistype en de limiet voor langetermijnstatistieken zijn uitgeschakeld tot Storage Manager is bijgewerkt; er is niets gewijzigd. Back-ups, bestanden, bewaren per niveau, de recorder-instellingen en ongedaan maken blijven werken."
+    },
+    "post_disable": {
+      "title": "Er werkt iets niet meer na het uitschakelen van entiteiten",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Weer inschakelen",
+            "description": "Nadat Storage Manager {disabled} ({integration}) heeft uitgeschakeld, zijn deze entiteiten van dezelfde integratie onbeschikbaar geworden en hebben ze al uren geen waarde: {failed}\n\nDit is een aanwijzing, geen bewijs: misschien delen ze het apparaat of de verbinding. Schakel de uitgeschakelde entiteiten weer in als ze bij elkaar horen; negeer deze melding anders. Ze verdwijnt zodra ze weer waarden tonen, uiterlijk 60 dagen na de actie.\n\nNa bevestigen worden ze weer ingeschakeld. De geschiedenis die met ze is verwijderd, komt zo niet terug; daarvoor is er ‘Ongedaan maken’ in het Storage Manager-paneel."
+          }
+        },
+        "abort": {
+          "not_loaded": "Storage Manager is niet geladen.",
+          "watch_gone": "De melding is achterhaald: de entiteiten werken weer of zijn al ingeschakeld.",
+          "failed": "Dat is niet gelukt: {error}"
+        }
+      }
+    },
+    "nightly_thinning": {
+      "title": "Lokale back-ups ook elke nacht uitdunnen?",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Elke nacht uitdunnen?",
+            "description": "Sinds versie 2.0 worden lokale back-ups ook elke nacht uitgedund, niet alleen bij een opruiming. Het uitdunnen stond al aan, dus de nachtelijke run wacht op je akkoord.\n\nBij de volgende run zou het lokale kopieën definitief verwijderen (aantal: {count}, nergens anders opgeslagen: {only_here}): elke lokale back-up buiten het dagelijkse, wekelijkse en maandelijkse schema, ook de handmatig gemaakte (met „Alleen verwijderen als elders opgeslagen” alleen die ook buiten dit apparaat staan). Bekijk eerst de tijdlijn onder Back-ups in [Storage Manager]({panel}).\n\nBevestig om elke nacht uit te dunnen. Tot dan wordt alleen bij een opschoning uitgedund, zoals in 1.x; zet je het uitdunnen uit, dan ook daar niet meer."
+          }
+        },
+        "abort": {
+          "failed": "Dat is niet gelukt: {error}",
+          "not_loaded": "Storage Manager is niet geladen."
+        }
+      }
+    },
+    "usage_dropped": {
+      "title": "Regels wachten: veel minder entiteiten in gebruik dan eerder",
+      "description": "Entiteiten die dashboards, helpers en het energiedashboard noemen: nu {now}, eerder {before}. Vaak kon een dashboard nog niet worden geladen, bijvoorbeeld vlak na een start, of een dashboardbestand ontbreekt of bevat een fout.\n\nZolang deze melding staat, korten de regels per apparaat, integratie en soort sensor niets in. Stijgt het aantal weer, dan verdwijnt de melding vanzelf. Is het na een dag nog steeds zo laag, dan geldt het als echt: deze melding verdwijnt en een tweede melding noemt de entiteiten waarvan de regels de oudere geschiedenis op zijn vroegst een dag later inkorten (bij de volgende run). Herstel een ontbrekend of kapot dashboard dus binnen een dag. Heb je bewust dashboards verwijderd, dan hoef je niets te doen."
+    },
+    "rule_notice": {
+      "title": "Een regel gaat geschiedenis inkorten die hij eerder niet bereikte",
+      "description": "Regels voor een apparaat of een integratie bereiken nu entiteiten waarvan ze de oudere geschiedenis nog niet hebben ingekort (entiteiten: {count}): {entities}\n\nDit gebeurt wanneer een entiteit naar een apparaat met een regel verhuist, of wanneer een dashboard of helper haar niet meer langer leest. Zodat niets ongemerkt verdwijnt, wachten deze regels minstens een dag voordat ze inkorten. Wil je de geschiedenis van een entiteit houden, open dan Storage Manager → Regels, zoek haar op bij de entiteiten onder *Langer of korter bewaren* en kies *Standaard*. Anders hoef je niets te doen: de melding verdwijnt zodra de regels hebben gedraaid."
+    },
+    "keep_lapsed": {
+      "title": "De langere geschiedenis van sommige entiteiten wordt binnenkort verwijderd",
+      "description": "Voor {names} (entiteiten: {count}) gold tot nu toe een langere termijn, bijvoorbeeld die van een ruimte. Nu past de regel niet meer, bijvoorbeeld omdat het apparaat is verplaatst.\n\nZodat niets ongemerkt verdwijnt, wordt er minstens een dag niets verwijderd. Onder [Storage Manager → Regels]({panel}) kies je of de geschiedenis blijft of verwijderd mag worden."
+    },
+    "statistics_wait": {
+      "title": "Oude langetermijnstatistieken wachten op je akkoord",
+      "description": "Betrokken: {count} ({statistics}). Ze hebben regels die veel ouder zijn dan je leeftijdsgrens, bijvoorbeeld omdat ze zijn geïmporteerd, van een voorganger komen of niet meer in het energiedashboard staan. Storage Manager verwijdert ze niet uit zichzelf.\n\nOm ze te behouden: Storage Manager → Regels → langetermijnstatistieken toont elk ervan met de knop om altijd te bewaren. Of maak de grens langer, of zet de entiteit terug in het energiedashboard. Om ze te verwijderen: op dezelfde plek opslaan en nu toepassen, met voorbeeld en ongedaan maken."
+    },
+    "influx_failing": {
+      "title": "De kopie naar InfluxDB staat al meer dan een dag stil",
+      "description": "Storage Manager kan de langetermijnstatistieken niet naar InfluxDB kopiëren. In Home Assistant ontbreekt niets, en zodra het weer werkt wordt alles ingehaald.\n\nDe reden staat bij [Storage Manager → Database]({panel}) onder InfluxDB. Heb je de kopie niet meer nodig, schakel die daar dan uit."
+    },
+    "influx_archive": {
+      "title": "Gearchiveerde geschiedenis is al meer dan een dag niet bevestigd",
+      "description": "Storage Manager kon de geschiedenis niet volledig met InfluxDB vergelijken. Tot dan verwijdert het niets van de gearchiveerde entiteiten. Maar Home Assistant zelf verwijdert alles na de gebruikelijke tijd, vanaf {date} ook waarden die mogelijk nog in het archief ontbreken.\n\n[Storage Manager → Database]({panel}) geeft de reden bij *Geschiedenis archiveren*."
+    },
+    "influx_archive_held": {
+      "title": "Gearchiveerde geschiedenis is al meer dan een dag niet bevestigd",
+      "description": "Storage Manager kon de geschiedenis niet volledig met InfluxDB vergelijken. Tot dan wordt niets van de gearchiveerde entiteiten verwijderd, dus de database groeit een beetje.\n\n[Storage Manager → Database]({panel}) geeft de reden bij *Geschiedenis archiveren*."
+    }
+  },
+  "exceptions": {
+    "not_loaded": {
+      "message": "Storage Manager is niet geladen."
+    },
+    "busy": {
+      "message": "Er loopt al een andere opruiming. Probeer het opnieuw als die klaar is."
+    },
+    "schema_unknown": {
+      "message": "De recorder-database heeft een schema dat Storage Manager niet kent. De databasefuncties staan uit tot een update."
+    },
+    "emergency_targets": {
+      "message": "De noodroute verwijdert uit de database alleen geschiedenis van verwijderde entiteiten en gebeurtenissen van uitgesloten typen."
+    },
+    "emergency_server": {
+      "message": "De noodroute maakt hier niets vrij: de database staat op een andere machine of schijf."
+    },
+    "emergency_not_needed": {
+      "message": "Er is genoeg vrije ruimte: gebruik de gewone opruiming."
+    },
+    "cleanup_blocked": {
+      "message": "Er is niets uit de database verwijderd: een veiligheidsstap heeft het gestopt. Bestanden en back-ups in dezelfde aanroep zijn zoals gewoonlijk opgeruimd. {reason}"
+    },
+    "retention_blocked": {
+      "message": "De bewaartermijn is niet gewijzigd: een veiligheidsstap heeft dat gestopt. {reason}"
+    },
+    "orphans_not_ready": {
+      "message": "Home Assistant start nog: entiteiten van integraties die nog laden zouden verwijderd lijken. Probeer het opnieuw zodra het gestart is."
+    },
+    "removed_settings_kept": {
+      "message": "Storage Manager is verwijderd. De recorder-instellingen ({settings}) blijven in {file}: zonder ze valt de recorder terug op zijn standaardwaarden en kan de volgende nachtelijke opschoning geschiedenis verwijderen die je wilde bewaren. Verwijder het bestand zelf en herstart wanneer je de standaardwaarden wilt."
+    },
+    "recorder_stopped": {
+      "message": "De recorder van Home Assistant is gestopt. Er wordt niets meer in de database veranderd; herstart Home Assistant."
+    },
+    "recorder_stuck": {
+      "message": "De recorder van Home Assistant kan zijn laatste waarden niet opslaan. Er wordt niets meer in de database veranderd; herstart Home Assistant. De reden staat in het logboek."
+    },
+    "removed_package_unreadable": {
+      "message": "Storage Manager is verwijderd. {file} kon niet worden gelezen (met de hand gewijzigd?) en blijft daarom zoals het is{settings}. Controleer het en verwijder het zelf en herstart wanneer je het niet meer nodig hebt."
+    },
+    "database_unavailable": {
+      "message": "De database is nu niet bereikbaar (Home Assistant start of de databaseserver herstart). Er is niets veranderd; probeer het zo opnieuw."
+    },
+    "notify_no_services": {
+      "message": "In de opties van Storage Manager is geen meldingsdienst gekozen."
+    },
+    "notify_low_space_title": {
+      "message": "Storage Manager: schijf bijna vol"
+    },
+    "notify_low_space": {
+      "message": "Nog maar {free} vrij ({percent} %)."
+    },
+    "notify_can_free": {
+      "message": "Storage Manager kan {reclaimable} vrijmaken: open Storage Manager → Opruimen."
+    },
+    "notify_open_cleanup": {
+      "message": "Open Storage Manager → Opruimen om te zien wat de ruimte inneemt."
+    },
+    "notify_disk_forecast_title": {
+      "message": "Storage Manager: schijf binnenkort vol"
+    },
+    "notify_disk_forecast": {
+      "message": "Dagen tot de schijf vol is bij de huidige groei: ongeveer {days}."
+    },
+    "notify_backups_title": {
+      "message": "Storage Manager: back-ups vragen aandacht"
+    },
+    "notify_backups": {
+      "message": "De laatste automatische back-up is mislukt, of er is geen back-up met de database. Open Storage Manager → Back-ups."
+    },
+    "notify_database_damaged_title": {
+      "message": "Storage Manager: database beschadigd"
+    },
+    "notify_database_damaged": {
+      "message": "De integriteitscontrole heeft schade in de database gevonden. Open Storage Manager → Database voordat je iets verwijdert."
+    },
+    "notify_test_title": {
+      "message": "Storage Manager: test"
+    },
+    "notify_test": {
+      "message": "Dit is een testmelding. Storage Manager meldt zich hier als de schijf bijna vol is, back-ups mislukken of de database beschadigd is."
+    },
+    "backup_unavailable": {
+      "message": "De back-upintegratie van Home Assistant is niet beschikbaar."
+    },
+    "backup_no_location": {
+      "message": "Geen van de back-uplocaties is beschikbaar."
+    },
+    "backup_busy": {
+      "message": "Home Assistant maakt of herstelt al een back-up. Probeer het daarna opnieuw."
+    },
+    "backup_failed": {
+      "message": "De back-up is mislukt: {detail}"
+    },
+    "backup_not_verified": {
+      "message": "De back-up is gestart, maar staat niet in de lijst of mist een deel."
+    },
+    "backup_no_space": {
+      "message": "Er is te weinig vrije ruimte voor een back-up."
+    },
+    "backup_no_supervisor": {
+      "message": "Apps en mappen zijn alleen te kiezen met Home Assistant OS en Supervised."
+    },
+    "backup_supervisor": {
+      "message": "De Supervisor antwoordt niet, dus de apps kunnen nu niet worden meegenomen. Er is geen back-up gemaakt."
+    },
+    "backup_no_key": {
+      "message": "Geen back-up gemaakt: de back-upinstelling van Home Assistant is niet afgerond, dus er is geen sleutel. Hij zou onversleuteld bij {detail} staan, met alle wachtwoorden uit de configuratie. Rond die af onder Instellingen → Systeem → Back-ups, of noem alleen locaties op dit apparaat."
+    },
+    "backup_no_series": {
+      "message": "Geef de back-ups een naam bij series, zodat keep alleen die telt en verwijdert."
+    },
+    "notify_small_backups_title": {
+      "message": "Storage Manager: kleine back-ups mislukken"
+    },
+    "notify_small_backups": {
+      "message": "De kleine back-ups zijn meerdere keren achter elkaar mislukt. Waar de nieuwe ontbreekt, is niets verwijderd. Open Storage Manager → Back-ups voor de reden."
+    },
+    "stopped_schema_unknown": {
+      "message": "De recorderdatabase mist wat Storage Manager nodig heeft om te verwijderen ({detail}). Hier wordt niets verwijderd tot Storage Manager is bijgewerkt."
+    },
+    "stopped_undo_failed": {
+      "message": "De betrokken rijen konden niet eerst worden opgeslagen, en een volledige back-up staat uit in de opties. Daarom wordt er niets verwijderd: er zou geen ongedaan maken zijn."
+    },
+    "stopped_undo_failed_purge": {
+      "message": "Verouderde rijen kunnen niet worden bewaard om ongedaan te maken, en de volledige back-up staat uit in de opties („Back-up maken voor verwijderen uit de database”). Daarom is er niets uit de database verwijderd. Zet die optie aan, of ruim op in het paneel: daar kun je zonder kopie doorgaan."
+    },
+    "stopped_no_space": {
+      "message": "Verwijderen en de veiligheidsback-up vereisen ongeveer {detail} vrije ruimte. Ruim eerst back-ups, bestanden of Docker-images op."
+    },
+    "stopped_corrupt": {
+      "message": "De integriteitscontrole heeft schade gevonden. Zolang de database beschadigd is, verwijdert Storage Manager er niets uit."
+    },
+    "stopped_integrity_error": {
+      "message": "De integriteitscontrole kon niet worden uitgevoerd ({detail}). Zonder die controle verwijdert Storage Manager niets. Probeer het later opnieuw."
+    },
+    "stopped_integrity_timeout": {
+      "message": "Er is niets verwijderd: de controle van de database op schade werd niet op tijd klaar, ook de snelle niet. Zonder gecontroleerde database verwijdert Storage Manager niets. Probeer het later opnieuw, als Home Assistant minder te doen heeft."
+    },
+    "stopped_backup_unavailable": {
+      "message": "De back-upfunctie van Home Assistant is niet beschikbaar."
+    },
+    "stopped_backup_no_location": {
+      "message": "Er is geen locatie voor de back-up."
+    },
+    "stopped_backup_failed": {
+      "message": "De back-up vóór het verwijderen is mislukt."
+    },
+    "stopped_backup_without_database": {
+      "message": "Een back-up van Home Assistant bevat deze database niet (die draait op een databaseserver, niet in Home Assistant). Daarom wordt er niets verwijderd. Maak zelf een back-up van de database en zet daarna „Back-up maken voor verwijderen uit de database” uit in de opties om door te gaan."
+    },
+    "stopped_backup_not_verified": {
+      "message": "De back-up is gemaakt, maar daarna niet teruggevonden in de lijst met back-ups."
+    },
+    "keep_longer_yaml": {
+      "message": "Zoveel dagen kan pas als het getal bij ‘purge_keep_days’ in je configuration.yaml groter is. Na de wijziging daar moet Home Assistant herstarten."
+    },
+    "keep_longer_purge_off": {
+      "message": "Het nachtelijke opschonen van Home Assistant staat uit (auto_purge); de geschiedenis blijft dus toch bewaard."
+    },
+    "keep_longer_only": {
+      "message": "Ruimtes en soorten sensoren kunnen alleen langer dan de standaard worden bewaard."
+    },
+    "analysis_stopped": {
+      "message": "De analyse is gestopt."
+    },
+    "recorder_tasks_missing": {
+      "message": "Deze versie van Home Assistant biedt de recorderfuncties niet die Storage Manager nodig heeft. Er is niets gewijzigd; een update van Storage Manager lost dit op."
+    }
+  },
+  "selector": {
+    "cleanup_targets": {
+      "options": {
+        "backups": "Lokale back-ups (uitdunnen)",
+        "files": "Caches en oude logboeken",
+        "orphans": "Geschiedenis van verwijderde entiteiten",
+        "statistics": "Statistieken van verwijderde entiteiten",
+        "purge": "Geschiedenis ouder dan de bewaartermijn nu verwijderen",
+        "unused_statistics": "Statistieken die niemand nodig heeft",
+        "events": "Gebeurtenissen van uitgesloten typen",
+        "unused_attributes": "Overgebleven attributen",
+        "repack": "Databasebestand verkleinen",
+        "docker": "Ongebruikte Docker-images (Supervisor)"
+      }
+    },
+    "retention_tier": {
+      "options": {
+        "default": "Standaard",
+        "7": "7 dagen",
+        "3": "3 dagen",
+        "1": "1 dag",
+        "drop": "Alleen het laatste uur"
+      }
+    },
+    "backup_folders": {
+      "options": {
+        "share": "Share",
+        "media": "Media",
+        "local_addons": "Lokale apps"
+      }
+    }
+  },
+  "services": {
+    "cleanup": {
+      "name": "Opruimen",
+      "description": "Schijfruimte terugwinnen. Standaard de veilige doelen.",
+      "fields": {
+        "targets": {
+          "name": "Doelen",
+          "description": "Wat er moet worden opgeruimd."
+        },
+        "dry_run": {
+          "name": "Proefrun",
+          "description": "Alleen melden wat zou worden vrijgemaakt."
+        }
+      }
+    },
+    "run_nightly": {
+      "name": "Nachtelijk onderhoud uitvoeren",
+      "description": "Past nu de bewaartermijn (per entiteit, apparaat, integratie en gebeurtenistype), de grenzen van de langetermijnstatistieken en, als dat aan staat, het uitdunnen van lokale back-ups toe, zoals de nachtelijke run. Vuurt daarna storage_manager_nightly_run af."
+    },
+    "analyze_database": {
+      "name": "Database analyseren",
+      "description": "Schat de grootte van elke vastgelegde entiteit."
+    },
+    "set_retention": {
+      "name": "Bewaartermijn instellen",
+      "description": "De geschiedenis van entiteiten korter bewaren dan de globale instelling.",
+      "fields": {
+        "entity_id": {
+          "name": "Entiteiten",
+          "description": "Entiteiten om te wijzigen."
+        },
+        "tier": {
+          "name": "Bewaartermijn",
+          "description": "Hoe lang de geschiedenis wordt bewaard."
+        },
+        "purge_now": {
+          "name": "Nu verwijderen",
+          "description": "Oudere geschiedenis meteen verwijderen, na de veiligheidsstappen en met Ongedaan maken, in plaats van bij de volgende geplande run."
+        }
+      }
+    },
+    "send_test_notification": {
+      "name": "Testmelding sturen",
+      "description": "Stuurt één testbericht naar de meldingsdiensten die in de opties van Storage Manager gekozen zijn."
+    },
+    "create_backup": {
+      "name": "Back-up maken",
+      "description": "Maakt een back-up van alles behalve wat je uitsluit, op een of meer locaties, ook in de cloud. Gebruikt de sleutel van de automatische back-ups van Home Assistant als die er is. Verwijdert niets, tenzij u een aantal opgeeft.",
+      "fields": {
+        "name": {
+          "name": "Naam",
+          "description": "Naam van de back-up. Zonder naam krijgt hij datum en tijd."
+        },
+        "exclude_addons": {
+          "name": "Apps weglaten",
+          "description": "Namen of slugs van apps (add-ons), ook met * als jokerteken."
+        },
+        "exclude_folders": {
+          "name": "Mappen weglaten",
+          "description": "Mappen die niet in de back-up komen."
+        },
+        "include_database": {
+          "name": "Met de database",
+          "description": "Zonder is de back-up veel kleiner, maar zonder geschiedenis."
+        },
+        "locations": {
+          "name": "Locaties",
+          "description": "Namen of id's van back-uplocaties. Zonder gaat hij naar de locaties van de automatische back-ups."
+        },
+        "include_addons": {
+          "name": "Alleen deze apps",
+          "description": "Alleen deze apps in plaats van alle. Mappen dan alleen als ze hieronder gekozen zijn."
+        },
+        "include_folders": {
+          "name": "Alleen deze mappen",
+          "description": "Alleen deze mappen in plaats van alle. Apps dan alleen als ze hierboven gekozen zijn."
+        },
+        "series": {
+          "name": "Reeks",
+          "description": "Een naam voor back-ups die bij elkaar horen, zoals dagelijks. Nodig voor het aantal om te bewaren."
+        },
+        "keep": {
+          "name": "Bewaren",
+          "description": "Hoeveel back-ups van deze reeks per locatie blijven. Oudere van de reeks worden definitief verwijderd nadat deze daar is opgeslagen. Zonder aantal wordt niets verwijderd."
+        }
+      }
+    }
+  }
+}

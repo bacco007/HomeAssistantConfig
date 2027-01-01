@@ -177,6 +177,9 @@
       "sun_next_setting_astro": {
         "name": "Prossimo tramonto astronomico"
       },
+      "sun_next_sunset": {
+        "name": "Prossimo tramonto all'orizzonte"
+      },
       "sun_next_rising": {
         "name": "Prossima alba"
       },
@@ -185,6 +188,9 @@
       },
       "sun_next_rising_astro": {
         "name": "Prossima alba astronomica"
+      },
+      "sun_next_sunrise": {
+        "name": "Prossima alba all'orizzonte"
       },
       "sun_constellation": {
         "name": "Costellazione del Sole"

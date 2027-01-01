@@ -4,107 +4,73 @@ cards:
   - type: custom:bubble-card
     card_type: separator
     name: On The Line
-    icon: mdi:chat-alert
-    styles: |-
+    icon: mdi:reddit
+    styles: |
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
-  - type: grid
-    columns: 1
-    square: false
-    style: |
-      ha-card {
-        background-color: var(--card-background-color);
-        padding: 2px;
-        box-shadow: none;
       }
-    cards:
-      - square: false
-        columns: 2
-        type: grid
-        cards:
-          - type: custom:mushroom-legacy-template-card
-            style: |
-              ha-card {
-                background-color: var(--background-color);
-            icon: mdi:reddit
-            primary: >
-              {{ state_attr('sensor.reddit_profile_bacco007', 'link_karma')
-              }}
-            secondary: Reddit Post Karma
-            fill_container: true
-          - type: custom:mushroom-legacy-template-card
-            style: |
-              ha-card {
-                background-color: var(--background-color);
-            icon: mdi:reddit
-            primary: >
-              {{ state_attr('sensor.reddit_profile_bacco007',
-              'comment_karma') }}
-            secondary: Reddit Comment Karma
-            fill_container: true
-          - type: custom:mushroom-legacy-template-card
-            style: |
-              ha-card {
-                background-color: var(--background-color);
-            icon: mdi:reddit
-            primary: >
-              {{ state_attr('sensor.reddit_profile_bacco007',
-              'awardee_karma') }}
-            secondary: Reddit Awardee Karma
-            fill_container: true
-          - type: custom:mushroom-legacy-template-card
-            style: |
-              ha-card {
-                background-color: var(--background-color);
-            icon: mdi:reddit
-            primary: >
-              {{ state_attr('sensor.reddit_profile_bacco007',
-              'awarder_karma') }}
-            secondary: Reddit Awarder Karma
-            fill_container: true
-      - type: custom:decluttering-card
-        template: mushroom_entity_graph
-        variables:
-          - entity: sensor.reddit_profile_bacco007
-          - colour: "#8694E7"
-          - title: Reddit (@bacco007)
-          - hours_to_show: 168
-          - points_per_hour: 1
-          - icon: mdi:reddit
-      - square: false
-        columns: 2
-        type: grid
-        cards:
-          - type: custom:mushroom-legacy-template-card
-            style: |
-              ha-card {
-                background-color: var(--background-color);
-            icon: si:mastodon
-            primary: >
-              {{ states('sensor.bacco007_mastodon_social_followers')
-              }}
-            secondary: Mastodon Followers
-            fill_container: true
-
-          - type: custom:mushroom-legacy-template-card
-            style: |
-              ha-card {
-                background-color: var(--background-color);
-            icon: si:mastodon
-            primary: >
-              {{ states('sensor.bacco007_mastodon_social_following')
-              }}
-            secondary: Mastodon Following
-            fill_container: true
-      - type: custom:mushroom-legacy-template-card
-        style: |
-          ha-card {
-            background-color: var(--background-color);
-        icon: si:mastodon
-        primary: >
-          {{ states('sensor.bacco007_mastodon_social_statuses')
-          }}
-        secondary: Mastodon Statuses
-        fill_container: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.reddit_profile_bacco007
+      - sensor.date
+    content: |
+      <div style="padding:12px;min-width:0;font-variant-numeric:tabular-nums" data-personal>Waiting for data…</div>
+    bindings:
+      - selector: '[data-personal]'
+        type: html
+        bind: |
+          return (() => {
+            const raw = id => hass.states[id]?.state;
+            const attributes = id => hass.states[id]?.attributes || {};
+            const ready = id => typeof raw(id)==='string' && !['','unknown','unavailable','none','null'].includes(raw(id).toLowerCase());
+            const num = v => (typeof v==='number'||typeof v==='string'&&v.trim()!=='')&&Number.isFinite(Number(v))?Number(v):null;
+            const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+            const fmt = (v,d=0) => num(v)===null?'—':Number(v).toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});
+            const tz = hass.config?.time_zone || 'Australia/Sydney';
+            const dateFormatter = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'});
+            const day = value => {
+              if(typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)){
+                const ts=Date.parse(value+'T00:00:00Z');
+                return Number.isFinite(ts)&&new Date(ts).toISOString().slice(0,10)===value?ts:null;
+              }
+              if(typeof value==='string'&&!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value))return null;
+              const ts=typeof value==='number'?value:Date.parse(value);
+              if(!Number.isFinite(ts))return null;
+              const p=Object.fromEntries(dateFormatter.formatToParts(ts).map(x=>[x.type,x.value]));
+              return Date.UTC(+p.year,+p.month-1,+p.day);
+            };
+            const today = day(raw('sensor.date')) ?? day(Date.now());
+            const DAY = 86400000;
+            const dateLabel=(t,year=false)=>t===null?'—':new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short',...(year?{year:'numeric'}:{})}).format(t);
+            const label=(v)=>'<div style="font-size:12px;color:var(--secondary-text-color);overflow-wrap:anywhere">'+esc(v)+'</div>';
+            const value=(v,c='var(--primary-text-color)',size=22)=>'<div style="font-weight:650;font-size:'+size+'px;line-height:1.25;color:'+c+';overflow-wrap:anywhere">'+esc(v)+'</div>';
+            const box=(s)=>'<div style="background:rgba(128,128,128,.07);border:1px solid var(--divider-color);border-radius:10px;padding:9px;min-width:0">'+s+'</div>';
+            const grid=(tiles,min=132)=>'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,'+min+'px),1fr));gap:7px">'+tiles.join('')+'</div>';
+            const ico=(id,c)=>'<ha-icon icon="'+id+'" style="color:'+c+';--mdc-icon-size:19px;flex:none"></ha-icon>';
+            const row=(a,b)=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:7px;min-width:0">'+a+b+'</div>';
+            const bar=(p,c)=>'<div style="height:6px;margin:7px 0 4px;border-radius:5px;background:rgba(128,128,128,.18);overflow:hidden"><div style="height:100%;width:'+Math.max(0,Math.min(100,p))+'%;background:'+c+';border-radius:5px"></div></div>';
+            const section=(name)=>'<div style="font-weight:600;font-size:13px;margin:12px 0 6px">'+esc(name)+'</div>';
+            const blue='#60a5fa',green='#4ade80',purple='#a78bfa',amber='#fbbf24',cyan='#22d3ee',muted='var(--secondary-text-color)';
+            const id='sensor.reddit_profile_bacco007',a=attributes(id);
+            const total=ready(id)?num(a.total_karma)??num(raw(id)):null;
+            if(total===null)return label('Reddit profile unavailable.');
+            const get=k=>num(a[k]);
+            const created=num(a.created_utc),joined=created!==null&&created>0?day(created*1000):null;
+            let html=row('<div>'+label('Reddit · u/'+String(a.name||'bacco007'))+value(fmt(total),'#ff7849',28)+label('Total karma')+'</div>',ico('mdi:reddit','#ff7849'));
+            if(joined!==null&&joined<=today){
+              html+='<div style="margin-top:5px">'+label('Joined '+dateLabel(joined,true)+' · '+fmt((today-joined)/DAY)+' days ago')+'</div>';
+            }
+            const parts=[['Post karma',get('link_karma')],['Comment karma',get('comment_karma')]];
+            for(const [name,key] of [['Award received karma','awardee_karma'],['Award given karma','awarder_karma']]){
+             const n=get(key);if(n!==null&&n>0)parts.push([name,n]);
+            }
+            html+='<div style="margin-top:10px">'+grid(parts.map(([name,n])=>box(label(name)+value(fmt(n),'var(--primary-text-color)',20))))+'</div>';
+            const post=get('link_karma'),comment=get('comment_karma');
+            if(post!==null&&comment!==null&&post>=0&&comment>=0&&post+comment>0){
+             const p=100*post/(post+comment);
+             html+='<div style="margin-top:8px">'+label('Post / comment karma split')+'<div style="display:flex;height:6px;overflow:hidden;border-radius:5px;margin-top:5px"><div style="width:'+p+'%;background:#ff7849"></div><div style="flex:1;background:'+blue+'"></div></div>'+row(label(fmt(p,0)+'% posts'),label(fmt(100-p,0)+'% comments'))+'</div>';
+            }
+            return html+'<a href="https://www.reddit.com/user/bacco007/" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:9px;color:var(--primary-color)">Open Reddit profile</a>';
+          })();

@@ -1,0 +1,20 @@
+---
+template:
+  binary_sensor:
+    - name: "[Energy] Grid Outage"
+      unique_id: energy_grid_outage
+      default_entity_id: binary_sensor.energy_grid_outage
+      device_class: problem
+      availability: >-
+        {% set grid = states('sensor.goodwe_grid_mode_code') | int(-1) %}
+        {% set work = states('sensor.goodwe_work_mode_code') | int(-1) %}
+        {{ grid == 1 or (grid == 2 and work == 2) }}
+      state: >-
+        {{
+          is_state('sensor.goodwe_grid_mode_code', '2')
+          and is_state('sensor.goodwe_work_mode_code', '2')
+        }}
+      delay_on:
+        seconds: 20
+      delay_off:
+        seconds: 30

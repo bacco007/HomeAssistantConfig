@@ -644,7 +644,9 @@ def instance_host(base_url: str) -> str | None:
     return f"{parsed.hostname}:{parsed.port}" if parsed.port else parsed.hostname
 
 
-def _instance_device(entry_id: str, base_url: str, title: str = "") -> DeviceInfo:
+def _instance_device(
+    entry_id: str, base_url: str, title: str = "", link_url: str | None = None
+) -> DeviceInfo:
     """The Dockhand server itself, parent of its environments.
 
     Named after the entry once the user has renamed it (dockhand1,
@@ -654,7 +656,8 @@ def _instance_device(entry_id: str, base_url: str, title: str = "") -> DeviceInf
     listener), which registers this again under the new name. Registered in
     async_setup_entry before any other device and never removed while the
     entry is loaded. Its software version is set once the version
-    coordinator has it (_update_instance_version).
+    coordinator has it (_update_instance_version). Its link is `link_url`
+    when given (Dockhand's app page, app_link.py), else the API URL.
     """
     host = instance_host(base_url)
     if title and title != base_url:
@@ -668,8 +671,8 @@ def _instance_device(entry_id: str, base_url: str, title: str = "") -> DeviceInf
         model="Dockhand",
         entry_type=DeviceEntryType.SERVICE,
     )
-    if base_url:
-        info["configuration_url"] = base_url
+    if link := (base_url if link_url is None else link_url):
+        info["configuration_url"] = link
     return _device_info(info)
 
 

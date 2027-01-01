@@ -2,7 +2,9 @@
 
 import asyncio
 import datetime
+import inspect
 import logging
+from time import time
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
@@ -34,15 +36,18 @@ from .const import (
 from .entry_settings import (
     entry_setting,
     expected_entity_keys,
+    synthetic_cap_enabled,
     warning_image_cache_enabled,
 )
 from .PyBoM.api_client import BoMApiError, NewApiClient
 from .PyBoM.new_collector import NewApiCollector
 from .PyBoM.places import find_unambiguous_nearby_place, search_places
+from .PyBoM.warning_activity import active_warnings
+from .PyBoM.warning_cap import map_warnings_to_cap
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS = ["sensor", "weather"]
+PLATFORMS = ["sensor", "weather", "binary_sensor"]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -183,7 +188,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         raise ConfigEntryNotReady(
             "Invalid saved BoM forecast location; select a location in Configure"
         ) from err
-    coordinator = BomDataUpdateCoordinator(hass=hass, collector=collector)
+    coordinator = BomDataUpdateCoordinator(
+        hass=hass, collector=collector, config_entry=entry
+    )
+    coordinator.synthetic_cap_enabled = synthetic_cap_enabled(entry)
+    if getattr(coordinator, "config_entry", None) is None:
+        coordinator.config_entry = entry
     try:
         await coordinator.async_refresh()
     except (BoMApiError, aiohttp.ClientError, TimeoutError) as ex:
@@ -198,8 +208,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         COORDINATOR: coordinator,
     }
 
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    try:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except Exception:
+        hass_data.pop(entry.entry_id, None)
+        raise
 
+    if hasattr(coordinator, "async_register_entity_registry_listener"):
+        coordinator.async_register_entity_registry_listener()
     update_listener = entry.add_update_listener(async_update_options)
     hass.data[DOMAIN][entry.entry_id][UPDATE_LISTENER] = update_listener
 
@@ -255,7 +271,15 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
             entity_registry.async_remove(entity_id=entity.entity_id)
             _LOGGER.debug("Removing %s from entity registry", entity.entity_id)
 
-    update_listener = hass.data[DOMAIN][entry.entry_id][UPDATE_LISTENER]
+    entry_data = hass.data[DOMAIN][entry.entry_id]
+    coordinator = entry_data.get(COORDINATOR)
+    if coordinator is not None:
+        if hasattr(coordinator, "async_unregister_entity_registry_listener"):
+            coordinator.async_unregister_entity_registry_listener()
+        elif getattr(coordinator, "entity_registry_updated_unsub", None) is not None:
+            coordinator.entity_registry_updated_unsub()
+            coordinator.entity_registry_updated_unsub = None
+    update_listener = entry_data[UPDATE_LISTENER]
     update_listener()
     hass.data[DOMAIN].pop(entry.entry_id)
     if not warning_image_cache_enabled(entry):
@@ -266,23 +290,72 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry):
 class BomDataUpdateCoordinator(DataUpdateCoordinator):
     """Data update coordinator for Bureau of Meteorology."""
 
-    def __init__(self, hass: HomeAssistant, collector: NewApiCollector) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        collector: NewApiCollector,
+        config_entry: ConfigEntry | None = None,
+    ) -> None:
         """Initialise the data update coordinator."""
         self.collector = collector
+        self.active_warning_snapshot: list[dict] | None = None
+        self.synthetic_cap_enabled = False
+        self.synthetic_cap_snapshot: list[dict] | None = None
+        coordinator_kwargs = {}
+        if (
+            "config_entry"
+            in inspect.signature(DataUpdateCoordinator.__init__).parameters
+        ):
+            coordinator_kwargs["config_entry"] = config_entry
         super().__init__(
             hass=hass,
             logger=_LOGGER,
             name=DOMAIN,
-            update_method=self.collector.async_update,
+            update_method=self._async_refresh_data,
             update_interval=DEFAULT_SCAN_INTERVAL,
             request_refresh_debouncer=debounce.Debouncer(
                 hass, _LOGGER, cooldown=DEBOUNCE_TIME, immediate=True
             ),
+            **coordinator_kwargs,
         )
+        if config_entry is not None and getattr(self, "config_entry", None) is None:
+            self.config_entry = config_entry
+        self.entity_registry_updated_unsub = None
 
+    def async_register_entity_registry_listener(self) -> None:
+        """Subscribe to entity-registry updates for this coordinator's entry."""
+        if self.entity_registry_updated_unsub is not None:
+            return
         self.entity_registry_updated_unsub = self.hass.bus.async_listen(
             er.EVENT_ENTITY_REGISTRY_UPDATED, self.entity_registry_updated
         )
+
+    def async_unregister_entity_registry_listener(self) -> None:
+        """Unsubscribe from entity-registry updates if currently subscribed."""
+        unsub = self.entity_registry_updated_unsub
+        self.entity_registry_updated_unsub = None
+        if unsub is not None:
+            unsub()
+
+    async def _async_refresh_data(self):
+        """Refresh once and share the active warning selection for this update."""
+        data = await self.collector.async_update()
+        self.active_warning_snapshot = None
+        if (
+            self.collector.last_update_success
+            and self.collector.warnings_update_success
+        ):
+            envelope = self.collector.warnings_data
+            if isinstance(envelope, dict):
+                self.active_warning_snapshot = active_warnings(
+                    envelope.get("data"), time()
+                )
+        self.synthetic_cap_snapshot = None
+        if self.synthetic_cap_enabled and self.active_warning_snapshot is not None:
+            self.synthetic_cap_snapshot = map_warnings_to_cap(
+                self.active_warning_snapshot
+            )
+        return data
 
     @callback
     def entity_registry_updated(self, event):
@@ -292,6 +365,8 @@ class BomDataUpdateCoordinator(DataUpdateCoordinator):
 
     def remove_empty_devices(self):
         """Remove devices with no entities."""
+        if self.config_entry is None:
+            return
         entity_registry = er.async_get(self.hass)
         device_registry = dr.async_get(self.hass)
         device_list = dr.async_entries_for_config_entry(

@@ -1,0 +1,21 @@
+---
+sensor:
+  name: Display Media
+  unique_id: display_media
+  command: "python3 /config/python_scripts/display_media.py"
+  scan_interval: 300
+  command_timeout: 45
+  icon: mdi:movie-open-outline
+  value_template: "{{ value_json.state }}"
+  json_attributes:
+    - updated_at
+    - sources_ok
+    - sources_total
+    - sonarr_upcoming
+    - sonarr_wanted
+    - sonarr_queue
+    - radarr_upcoming
+    - radarr_wanted
+    - radarr_queue
+    - plex_movies
+    - plex_tv

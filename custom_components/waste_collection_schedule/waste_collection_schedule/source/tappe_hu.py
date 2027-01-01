@@ -253,11 +253,10 @@ def _labelled_links(block: Any) -> list[tuple[Any, str]]:
 
 @final
 class Source(BaseSource):
-    TITLE = "TAPPE Hulladékgazdálkodási Köztisztasági, Szolgáltató Kft."
+    TITLE = "TAPPE Hulladékgazd. Kft."
     DESCRIPTION = (
-        "Source for TAPPE Hulladékgazdálkodási Köztisztasági, Szolgáltató Kft. "
-        "(Békéscsaba) waste calendars: settlements in Békés and Hajdú-Bihar "
-        "county, Hungary."
+        "Source for TAPPE Hulladékgazd. Kft. (Békéscsaba) waste calendars: "
+        "settlements in Békés and Hajdú-Bihar county, Hungary."
     )
     URL = "https://tappe.hu"
     COUNTRY = "hu"
@@ -286,6 +285,8 @@ class Source(BaseSource):
             "municipality": "Gyomaendrőd",
             "district": "K5; K3, K4, K5",
         },
+        # Its 2027 calendar is titled 2026.
+        "Végegyháza": {"municipality": "Végegyháza"},
     }
 
     ERROR_TEST_CASES: ClassVar[dict] = {

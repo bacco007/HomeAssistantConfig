@@ -1,5 +1,5 @@
 ---
-alias: "[Sonos Favourites] Play Radio X Classic Rock"
+alias: '[Sonos Favourites] Play Radio X Classic Rock'
 description: Play Radio X Classic Rock on Sonos
 id: sonos_favourites_play_radio_x_classic_rock
 mode: single
@@ -11,6 +11,6 @@ triggers:
       - PUT
     local_only: true
 actions:
-  - action: script.sonos_play_favourite
+  - action: script.sonos_favourites_play_favourite
     data:
       favourite: Radio X Classic Rock

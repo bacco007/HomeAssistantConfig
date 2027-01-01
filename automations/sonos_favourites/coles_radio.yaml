@@ -1,0 +1,16 @@
+---
+alias: '[Sonos Favourites] Play Coles Radio'
+description: Play Coles Radio on Sonos
+id: sonos_favourites_play_coles_radio
+mode: single
+triggers:
+  - trigger: webhook
+    webhook_id: sonos_coles_radio
+    allowed_methods:
+      - POST
+      - PUT
+    local_only: true
+actions:
+  - action: script.sonos_favourites_play_favourite
+    data:
+      favourite: Coles Radio

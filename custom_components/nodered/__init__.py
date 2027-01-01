@@ -4,35 +4,35 @@ For more details about this component, please refer to
 https://github.com/zachowj/hass-node-red
 """
 
-import asyncio
-import logging
-
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_TYPE
 from homeassistant.core import HomeAssistant
+import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers.entity_registry import async_entries_for_device, async_get
+from homeassistant.helpers.typing import ConfigType
 
-from .const import CONF_VERSION, DOMAIN, DOMAIN_DATA, STARTUP_MESSAGE, WEBHOOKS
-from .discovery import PLATFORMS_LOADED, SUPPORTED_COMPONENTS
+from .const import CONF_VERSION, DOMAIN
+from .data import NodeRedConfigEntry, NodeRedData
+from .discovery import SUPPORTED_COMPONENTS
+from .services import async_setup_services
+from .subscriptions import async_close_all
 from .version import __version__
-from .websocket import register_websocket_handlers, unregister_all_webhooks
+from .websocket import register_websocket_handlers
 
-_LOGGER = logging.getLogger(__name__)
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_setup(hass: HomeAssistant, _config: ConfigType) -> bool:
+    """Register the services, which exist whether or not an entry is loaded."""
+    async_setup_services(hass)
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: NodeRedConfigEntry) -> bool:
     """Set up this integration using UI."""
-    domain_data = hass.data.setdefault(DOMAIN_DATA, {})
-
-    if not domain_data:
-        _LOGGER.info(STARTUP_MESSAGE)
-
-    # Initialize webhook tracking
-    domain_data.setdefault(WEBHOOKS, set())
+    entry.runtime_data = NodeRedData()
 
     await hass.config_entries.async_forward_entry_setups(entry, SUPPORTED_COMPONENTS)
-    domain_data[PLATFORMS_LOADED] = set(SUPPORTED_COMPONENTS)
 
     register_websocket_handlers(hass)
     hass.bus.async_fire(DOMAIN, {CONF_TYPE: "loaded", CONF_VERSION: __version__})
@@ -42,34 +42,27 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: NodeRedConfigEntry) -> bool:
     """Handle removal of an entry."""
-    # Unregister all webhooks before unloading platforms
-    unregister_all_webhooks(hass)
-
-    unloaded = all(
-        await asyncio.gather(
-            *[
-                hass.config_entries.async_forward_entry_unload(entry, platform)
-                for platform in hass.data[DOMAIN_DATA].get(PLATFORMS_LOADED, set())
-            ]
-        )
+    unloaded = await hass.config_entries.async_unload_platforms(
+        entry, SUPPORTED_COMPONENTS
     )
 
     if unloaded:
-        hass.data.pop(DOMAIN_DATA)
+        # After the platforms, so entities have detached and don't go unavailable
+        async_close_all(entry.runtime_data)
         hass.bus.async_fire(DOMAIN, {CONF_TYPE: "unloaded"})
 
     return unloaded
 
 
-async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+async def async_reload_entry(hass: HomeAssistant, entry: NodeRedConfigEntry) -> None:
     """Reload config entry."""
     await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_remove_config_entry_device(
-    hass: HomeAssistant, config_entry: ConfigEntry, device_entry: DeviceEntry
+    hass: HomeAssistant, config_entry: NodeRedConfigEntry, device_entry: DeviceEntry
 ) -> bool:
     """Remove a entry from the device registry."""
     entity_registry = async_get(hass)

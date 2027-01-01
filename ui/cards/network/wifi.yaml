@@ -10,8 +10,131 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.fast_furious_6_192_168_1_39_wi_fi_2_4_ghz_tx_retries
+      - sensor.fast_furious_6_192_168_1_39_wi_fi_5_ghz_tx_retries
+      - sensor.the_dream_police_100_105_201_134_network_wi_fi_2_4_ghz_tx_retries
+      - sensor.the_dream_police_100_105_201_134_network_wi_fi_5_ghz_tx_retries
+      - sensor.wifi_baxter_wi_fi_connected_clients
+      - sensor.wifi_iot_connected_clients
+      - sensor.wifi_test_connected_clients
+      - sensor.wifi_unifi_identity_connected_clients
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-wifi-counts]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const wifi=[["Baxter Wi-Fi", "sensor.wifi_baxter_wi_fi_connected_clients"], ["IoT", "sensor.wifi_iot_connected_clients"], ["Test", "sensor.wifi_test_connected_clients"], ["UniFi Identity", "sensor.wifi_unifi_identity_connected_clients"]];
+          const rows=wifi.map(([name,id])=>({name,id,n:count(raw(id)),enabled:get(id,'enabled')})),valid=rows.filter(r=>r.n!==null),total=valid.reduce((x,r)=>x+r.n,0);
+          let s=tile('Clients across reported Wi-Fi networks',valid.length?countFmt(total):'—',BLUE)+note(valid.length+' of '+wifi.length+' networks reported');
+          for(const r of rows){s+=row(r.name+(r.enabled===false?' · Disabled':r.enabled===true?' · Enabled':''),countFmt(r.n));if(r.n!==null&&total>0)s+=bar([[100*r.n/total,BLUE]]);}
+          return s;
+      - selector: '[data-reading]'
+        type: text
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const d=this.dataset, id=d.reading;
+          if(d.kind==='time')return localTime(raw(id));
+          if(d.kind==='mbit'){
+            const n=nn(raw(id)); if(n===null)return '—';
+            const u=attributesFor(id).unit_of_measurement;
+            const f={'bit/s':1e-6,'kbit/s':1e-3,'Mbit/s':1,'Gbit/s':1e3}[u];
+            return f===undefined?'—':fmt(n*f,Number(d.decimals||2))+' Mbit/s';
+          }
+          if(d.kind==='toggle'){return raw(id)==='on'?'On':raw(id)==='off'?'Off':'—';}
+          if(d.kind==='update'){return raw(id)==='on'?'Available':raw(id)==='off'?'Current':'—';}
+          if(d.kind==='influx'){
+            const n=nn(raw(id)); if(n===null)return '—';
+            return attributesFor(id).unit_of_measurement==='MiB'?fmt(n/1024,2)+' GiB':reading(id,1);
+          }
+          return reading(id,Number(d.decimals||0),d.kind);
     card_mod:
       style: |
         ha-card {
@@ -19,68 +142,17 @@ cards:
           box-shadow: none !important;
           min-width: 0;
         }
-    content: |-
-      {% from 'unifi.jinja' import get_unifi_devices,get_unifi_entity,unifi_number,value %}
-      {% set discover = get_unifi_devices | as_function %}
-      {% set find = get_unifi_entity | as_function %}
-      {% set num = unifi_number | as_function %}
-      {% set devices=discover() %}
-      {% set networks=devices|selectattr('kind','eq','wifi')|list %}
-      {% set aps=devices|selectattr('kind','in',['gateway','ap'])|list %}
-      {% set ns=namespace(total=0,known=0) %}
-      {% for d in networks %}
-        {% set n=num(find(d,'sensor','Connected clients')) %}
-        {% if n is not none %}{% set ns.total=ns.total+n %}{% set ns.known=ns.known+1 %}{% endif %}
-      {% endfor %}
-      <div class="p-2 flex flex-col gap-2">
-        <div class="rounded-lg p-2" style="background:rgba(96,165,250,.075)">
-          <div class="flex items-center justify-between gap-2"><span class="text-xs opacity-75">Clients by reported SSID</span><span class="text-xl font-semibold">{{ ns.total|int if ns.known else '—' }}</span></div>
-          {% if ns.known != networks|count %}<div class="text-xs opacity-65">{{ ns.known }} of {{ networks|count }} networks reporting</div>{% endif %}
-        </div>
-        {% if not networks %}<div class="text-xs opacity-75">No Wi-Fi networks discovered.</div>{% endif %}
-        {% for d in networks %}
-          {% set e=find(d,'sensor','Connected clients') %}
-          {% set n=num(e) %}
-          {% set switches=d.entities|select('match','^switch[.]')|list %}
-          {% set st=states(switches[0]) if switches|count==1 else 'unknown' %}
-          <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.065)">
-            <div class="flex items-center justify-between gap-2">
-              <div class="min-w-0"><div class="text-sm font-semibold">{{ d.label|e }}</div><div class="text-xs" style="color:{{ '#4ade80' if st=='on' else 'var(--secondary-text-color)' }}">{{ 'Enabled' if st=='on' else 'Disabled' if st=='off' else 'Status unknown' }}</div></div>
-              <span class="text-lg font-semibold">{{ value(e,0,'') }}</span>
-            </div>
-            {% if n is not none and ns.total > 0 %}
-              <div style="height:5px;border-radius:3px;margin-top:6px;background:rgba(128,128,128,.15);overflow:hidden"><div style="height:100%;width:{{ [[n/ns.total*100,0]|max,100]|min }}%;background:{{ '#60a5fa' if st=='on' else 'var(--secondary-text-color)' }}"></div></div>
-            {% endif %}
-          </div>
-        {% endfor %}
-        <div class="text-xs font-semibold opacity-75 mt-1">Access point radio health</div>
-        {% for d in aps %}
-          {% set r24=find(d,'sensor','Wi-Fi 2.4 GHz TX retries') %}
-          {% set r5=find(d,'sensor','Wi-Fi 5 GHz TX retries') %}
-          {% if r24 or r5 %}
-            <div class="rounded-lg p-2" style="background:rgba(128,128,128,.065)">
-              {% set local=find(d,'sensor','Device wireless clients') or (find(d,'sensor','Wireless clients') if d.kind=='ap' else none) %}
-              <div class="flex items-center justify-between gap-2">
-                <div class="text-sm font-semibold">{{ d.label|e }}</div>
-                {% if local %}<div class="text-xs opacity-75">{{ value(local,0,'') }} associated</div>{% endif %}
-              </div>
-              <div class="grid grid-cols-2 gap-2 mt-2">
-                {% for band,e in [('2.4 GHz',r24),('5 GHz',r5)] %}
-                  {% set n=num(e) %}
-                  {% set channel=find(d,'sensor','Wi-Fi '~band~' channel') %}
-                  {% set width=find(d,'sensor','Wi-Fi '~band~' channel width') %}
-                  <div class="rounded-md p-2" style="background:rgba(128,128,128,.07)">
-                    <div class="text-xs opacity-75">{{ band }}</div>
-                    <div class="text-lg font-semibold" style="color:{{ '#f87171' if n is not none and n>=30 else '#fbbf24' if n is not none and n>=20 else 'var(--primary-text-color)' }}">{{ value(e,1) }}</div>
-                    <div class="text-xs opacity-65">TX retries</div>
-                    {% if channel or width %}<div class="text-xs opacity-70 mt-1">{% if channel %}Ch {{ value(channel,0,'') }}{% endif %}{% if width %} · {{ value(width,0) }}{% endif %}</div>{% endif %}
-                  </div>
-                {% endfor %}
-              </div>
-            </div>
-          {% endif %}
-        {% endfor %}
-        <div class="text-xs opacity-65">TX retries are not packet loss. Amber ≥20%, red ≥30% are display thresholds.</div>
+    content: |
+      <div style="padding:8px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums">
+      <div data-wifi-counts>Waiting for data…</div>
+      <details><summary style="font-size:12px;padding:7px 0;cursor:pointer">Radio transmit retries</summary>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0">
+      <button type="button" data-entity="sensor.the_dream_police_100_105_201_134_network_wi_fi_2_4_ghz_tx_retries" aria-label="Gateway 2.4 GHz details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)"><ha-icon icon="mdi:wifi" style="--mdc-icon-size:15px;color:#fbbf24;flex-shrink:0"></ha-icon>Gateway 2.4 GHz</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.the_dream_police_100_105_201_134_network_wi_fi_2_4_ghz_tx_retries" data-decimals="1" data-kind="number" style="color:#fbbf24">—</span></div></button>
+      <button type="button" data-entity="sensor.the_dream_police_100_105_201_134_network_wi_fi_5_ghz_tx_retries" aria-label="Gateway 5 GHz details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)"><ha-icon icon="mdi:wifi" style="--mdc-icon-size:15px;color:#60a5fa;flex-shrink:0"></ha-icon>Gateway 5 GHz</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.the_dream_police_100_105_201_134_network_wi_fi_5_ghz_tx_retries" data-decimals="1" data-kind="number" style="color:#60a5fa">—</span></div></button>
+      <button type="button" data-entity="sensor.fast_furious_6_192_168_1_39_wi_fi_2_4_ghz_tx_retries" aria-label="FF6 2.4 GHz details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)"><ha-icon icon="mdi:wifi" style="--mdc-icon-size:15px;color:#fbbf24;flex-shrink:0"></ha-icon>FF6 2.4 GHz</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.fast_furious_6_192_168_1_39_wi_fi_2_4_ghz_tx_retries" data-decimals="1" data-kind="number" style="color:#fbbf24">—</span></div></button>
+      <button type="button" data-entity="sensor.fast_furious_6_192_168_1_39_wi_fi_5_ghz_tx_retries" aria-label="FF6 5 GHz details" style="text-align:left;color:inherit;border:0;background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;cursor:pointer"><div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--secondary-text-color)"><ha-icon icon="mdi:wifi" style="--mdc-icon-size:15px;color:#60a5fa;flex-shrink:0"></ha-icon>FF6 5 GHz</div><div style="font-size:19px;font-weight:650;overflow-wrap:anywhere;margin-top:3px"><span data-reading="sensor.fast_furious_6_192_168_1_39_wi_fi_5_ghz_tx_retries" data-decimals="1" data-kind="number" style="color:#60a5fa">—</span></div></button>
+      </div>
+      </details>
       </div>
   - type: entities
     show_header_toggle: false

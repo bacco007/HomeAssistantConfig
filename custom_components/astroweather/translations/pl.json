@@ -177,6 +177,9 @@
       "sun_next_setting_astro": {
         "name": "Następny zachód Słońca astronomiczny"
       },
+      "sun_next_sunset": {
+        "name": "Następny zachód Słońca na horyzoncie"
+      },
       "sun_next_rising": {
         "name": "Następny wschód Słońca"
       },
@@ -185,6 +188,9 @@
       },
       "sun_next_rising_astro": {
         "name": "Następny wschód Słońca astronomiczny"
+      },
+      "sun_next_sunrise": {
+        "name": "Następny wschód Słońca na horyzoncie"
       },
       "sun_constellation": {
         "name": "Gwiazdozbiór Słońca"

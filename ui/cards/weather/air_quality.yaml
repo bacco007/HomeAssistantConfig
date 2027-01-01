@@ -10,11 +10,968 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - binary_sensor.waqi_air_quality_alert
+      - sensor.time
+      - sensor.waqi_aqi
+      - sensor.waqi_dailyforecast_ozone
+      - sensor.waqi_dailyforecast_pm10
+      - sensor.waqi_dailyforecast_pm25
+      - sensor.waqi_no2
+      - sensor.waqi_tamworth_change_aqi
+      - sensor.waqi_tamworth_max_aqi
+      - sensor.waqi_tamworth_min_aqi
+      - sensor.waqi_tamworth_north_west_slopes
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-aqi-value]'
+        type: text
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+          const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+          const arr = v => Array.isArray(v) ? v : [];
+          const obj = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
+          const arrayAttr = (id,key) => {const v=attributesFor(id)[key]; if(Array.isArray(v))return v; if(typeof v==='string') {try{return arr(JSON.parse(v));}catch{}}return [];};
+          // Use HA's configured timezone rather than the viewing device timezone.
+          let tz = hass.config?.time_zone || 'Australia/Sydney';
+          try { new Intl.DateTimeFormat('en-AU',{timeZone:tz}).format(0); } catch { tz='Australia/Sydney'; }
+          const stamp = v => {
+            if(typeof v!=='string' || !/^\d{4}-\d{2}-\d{2}[T ].*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v)) return null;
+            const n=Date.parse(v); return Number.isFinite(n)?n:null;
+          };
+          const local = (ms, options) => ms===null ? '—' : new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(ms);
+          const iso = ms => {
+            const parts = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
+            const get = type => parts.find(p=>p.type===type)?.value;
+            return get('year')+'-'+get('month')+'-'+get('day');
+          };
+          const today = iso(Date.now());
+          // Calendar arithmetic uses UTC date-only values, not 24h local-day increments.
+          const dayPlus = offset => new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+          const dayLabel = (day, opts) => new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',...opts}).format(Date.parse(day+'T00:00:00Z'));
+          const fmtTime = ms => local(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const fmtStamp = ms => ms===null ? '—' : local(ms,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const dailyDate = v => {
+            const t=stamp(v); if(t!==null)return iso(t);
+            // Naive daily records are calendar dates from the provider.
+            if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$)/.test(v)) {
+              const d=v.slice(0,10), t=Date.parse(d+'T00:00:00Z');
+              return Number.isFinite(t) && new Date(t).toISOString().slice(0,10)===d ? d:null;
+            }
+            return null;
+          };
 
-  # Current conditions: keep the original station sensor for live AQI/history.
-  # Multiscrape supplies a fallback AQI and the individual pollutant indices.
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+          const bands=[[50,'Good','#4ade80'],[100,'Moderate','#fbbf24'],[150,'Unhealthy for sensitive groups','#fb923c'],[200,'Unhealthy','#f87171'],[300,'Very unhealthy','#c084fc'],[Infinity,'Hazardous','#fb7185']];
+          const band=v=>v===null?[null,'Unavailable','var(--secondary-text-color)']:bands.find(b=>v<=b[0]);
+          const uvColour=v=>v===null?'var(--secondary-text-color)':v<3?'#4ade80':v<6?'#fbbf24':v<8?'#fb923c':v<11?'#f87171':'#c084fc';
+          const metric=v=>f(v,Number.isInteger(v)?0:1);
+
+          const source='sensor.waqi_tamworth_north_west_slopes', fallback='sensor.waqi_aqi';
+          const native=nn(num(source)), aqi=native??nn(num(fallback));
+          const observed=stamp(attributesFor(fallback).observed_at);
+          const old=observed!==null && Date.now()-observed>21600000;
+
+          return metric(aqi);
+      - selector: '[data-aqi-label]'
+        type: text
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+          const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+          const arr = v => Array.isArray(v) ? v : [];
+          const obj = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
+          const arrayAttr = (id,key) => {const v=attributesFor(id)[key]; if(Array.isArray(v))return v; if(typeof v==='string') {try{return arr(JSON.parse(v));}catch{}}return [];};
+          // Use HA's configured timezone rather than the viewing device timezone.
+          let tz = hass.config?.time_zone || 'Australia/Sydney';
+          try { new Intl.DateTimeFormat('en-AU',{timeZone:tz}).format(0); } catch { tz='Australia/Sydney'; }
+          const stamp = v => {
+            if(typeof v!=='string' || !/^\d{4}-\d{2}-\d{2}[T ].*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v)) return null;
+            const n=Date.parse(v); return Number.isFinite(n)?n:null;
+          };
+          const local = (ms, options) => ms===null ? '—' : new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(ms);
+          const iso = ms => {
+            const parts = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
+            const get = type => parts.find(p=>p.type===type)?.value;
+            return get('year')+'-'+get('month')+'-'+get('day');
+          };
+          const today = iso(Date.now());
+          // Calendar arithmetic uses UTC date-only values, not 24h local-day increments.
+          const dayPlus = offset => new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+          const dayLabel = (day, opts) => new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',...opts}).format(Date.parse(day+'T00:00:00Z'));
+          const fmtTime = ms => local(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const fmtStamp = ms => ms===null ? '—' : local(ms,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const dailyDate = v => {
+            const t=stamp(v); if(t!==null)return iso(t);
+            // Naive daily records are calendar dates from the provider.
+            if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$)/.test(v)) {
+              const d=v.slice(0,10), t=Date.parse(d+'T00:00:00Z');
+              return Number.isFinite(t) && new Date(t).toISOString().slice(0,10)===d ? d:null;
+            }
+            return null;
+          };
+
+          const bands=[[50,'Good','#4ade80'],[100,'Moderate','#fbbf24'],[150,'Unhealthy for sensitive groups','#fb923c'],[200,'Unhealthy','#f87171'],[300,'Very unhealthy','#c084fc'],[Infinity,'Hazardous','#fb7185']];
+          const band=v=>v===null?[null,'Unavailable','var(--secondary-text-color)']:bands.find(b=>v<=b[0]);
+          const uvColour=v=>v===null?'var(--secondary-text-color)':v<3?'#4ade80':v<6?'#fbbf24':v<8?'#fb923c':v<11?'#f87171':'#c084fc';
+          const metric=v=>f(v,Number.isInteger(v)?0:1);
+
+          const source='sensor.waqi_tamworth_north_west_slopes', fallback='sensor.waqi_aqi';
+          const native=nn(num(source)), aqi=native??nn(num(fallback));
+          const observed=stamp(attributesFor(fallback).observed_at);
+          const old=observed!==null && Date.now()-observed>21600000;
+
+          return band(aqi)[1];
+      - selector: '[data-aqi-value]'
+        type: style
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+          const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+          const arr = v => Array.isArray(v) ? v : [];
+          const obj = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
+          const arrayAttr = (id,key) => {const v=attributesFor(id)[key]; if(Array.isArray(v))return v; if(typeof v==='string') {try{return arr(JSON.parse(v));}catch{}}return [];};
+          // Use HA's configured timezone rather than the viewing device timezone.
+          let tz = hass.config?.time_zone || 'Australia/Sydney';
+          try { new Intl.DateTimeFormat('en-AU',{timeZone:tz}).format(0); } catch { tz='Australia/Sydney'; }
+          const stamp = v => {
+            if(typeof v!=='string' || !/^\d{4}-\d{2}-\d{2}[T ].*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v)) return null;
+            const n=Date.parse(v); return Number.isFinite(n)?n:null;
+          };
+          const local = (ms, options) => ms===null ? '—' : new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(ms);
+          const iso = ms => {
+            const parts = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
+            const get = type => parts.find(p=>p.type===type)?.value;
+            return get('year')+'-'+get('month')+'-'+get('day');
+          };
+          const today = iso(Date.now());
+          // Calendar arithmetic uses UTC date-only values, not 24h local-day increments.
+          const dayPlus = offset => new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+          const dayLabel = (day, opts) => new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',...opts}).format(Date.parse(day+'T00:00:00Z'));
+          const fmtTime = ms => local(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const fmtStamp = ms => ms===null ? '—' : local(ms,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const dailyDate = v => {
+            const t=stamp(v); if(t!==null)return iso(t);
+            // Naive daily records are calendar dates from the provider.
+            if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$)/.test(v)) {
+              const d=v.slice(0,10), t=Date.parse(d+'T00:00:00Z');
+              return Number.isFinite(t) && new Date(t).toISOString().slice(0,10)===d ? d:null;
+            }
+            return null;
+          };
+
+          const bands=[[50,'Good','#4ade80'],[100,'Moderate','#fbbf24'],[150,'Unhealthy for sensitive groups','#fb923c'],[200,'Unhealthy','#f87171'],[300,'Very unhealthy','#c084fc'],[Infinity,'Hazardous','#fb7185']];
+          const band=v=>v===null?[null,'Unavailable','var(--secondary-text-color)']:bands.find(b=>v<=b[0]);
+          const uvColour=v=>v===null?'var(--secondary-text-color)':v<3?'#4ade80':v<6?'#fbbf24':v<8?'#fb923c':v<11?'#f87171':'#c084fc';
+          const metric=v=>f(v,Number.isInteger(v)?0:1);
+
+          const source='sensor.waqi_tamworth_north_west_slopes', fallback='sensor.waqi_aqi';
+          const native=nn(num(source)), aqi=native??nn(num(fallback));
+          const observed=stamp(attributesFor(fallback).observed_at);
+          const old=observed!==null && Date.now()-observed>21600000;
+
+          return 'color:'+band(aqi)[2];
+      - selector: '[data-aqi-label]'
+        type: style
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+          const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+          const arr = v => Array.isArray(v) ? v : [];
+          const obj = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
+          const arrayAttr = (id,key) => {const v=attributesFor(id)[key]; if(Array.isArray(v))return v; if(typeof v==='string') {try{return arr(JSON.parse(v));}catch{}}return [];};
+          // Use HA's configured timezone rather than the viewing device timezone.
+          let tz = hass.config?.time_zone || 'Australia/Sydney';
+          try { new Intl.DateTimeFormat('en-AU',{timeZone:tz}).format(0); } catch { tz='Australia/Sydney'; }
+          const stamp = v => {
+            if(typeof v!=='string' || !/^\d{4}-\d{2}-\d{2}[T ].*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v)) return null;
+            const n=Date.parse(v); return Number.isFinite(n)?n:null;
+          };
+          const local = (ms, options) => ms===null ? '—' : new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(ms);
+          const iso = ms => {
+            const parts = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
+            const get = type => parts.find(p=>p.type===type)?.value;
+            return get('year')+'-'+get('month')+'-'+get('day');
+          };
+          const today = iso(Date.now());
+          // Calendar arithmetic uses UTC date-only values, not 24h local-day increments.
+          const dayPlus = offset => new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+          const dayLabel = (day, opts) => new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',...opts}).format(Date.parse(day+'T00:00:00Z'));
+          const fmtTime = ms => local(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const fmtStamp = ms => ms===null ? '—' : local(ms,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const dailyDate = v => {
+            const t=stamp(v); if(t!==null)return iso(t);
+            // Naive daily records are calendar dates from the provider.
+            if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$)/.test(v)) {
+              const d=v.slice(0,10), t=Date.parse(d+'T00:00:00Z');
+              return Number.isFinite(t) && new Date(t).toISOString().slice(0,10)===d ? d:null;
+            }
+            return null;
+          };
+
+          const bands=[[50,'Good','#4ade80'],[100,'Moderate','#fbbf24'],[150,'Unhealthy for sensitive groups','#fb923c'],[200,'Unhealthy','#f87171'],[300,'Very unhealthy','#c084fc'],[Infinity,'Hazardous','#fb7185']];
+          const band=v=>v===null?[null,'Unavailable','var(--secondary-text-color)']:bands.find(b=>v<=b[0]);
+          const uvColour=v=>v===null?'var(--secondary-text-color)':v<3?'#4ade80':v<6?'#fbbf24':v<8?'#fb923c':v<11?'#f87171':'#c084fc';
+          const metric=v=>f(v,Number.isInteger(v)?0:1);
+
+          const source='sensor.waqi_tamworth_north_west_slopes', fallback='sensor.waqi_aqi';
+          const native=nn(num(source)), aqi=native??nn(num(fallback));
+          const observed=stamp(attributesFor(fallback).observed_at);
+          const old=observed!==null && Date.now()-observed>21600000;
+
+          return 'color:'+band(aqi)[2];
+      - selector: '[data-aqi-source]'
+        type: text
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+          const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+          const arr = v => Array.isArray(v) ? v : [];
+          const obj = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
+          const arrayAttr = (id,key) => {const v=attributesFor(id)[key]; if(Array.isArray(v))return v; if(typeof v==='string') {try{return arr(JSON.parse(v));}catch{}}return [];};
+          // Use HA's configured timezone rather than the viewing device timezone.
+          let tz = hass.config?.time_zone || 'Australia/Sydney';
+          try { new Intl.DateTimeFormat('en-AU',{timeZone:tz}).format(0); } catch { tz='Australia/Sydney'; }
+          const stamp = v => {
+            if(typeof v!=='string' || !/^\d{4}-\d{2}-\d{2}[T ].*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v)) return null;
+            const n=Date.parse(v); return Number.isFinite(n)?n:null;
+          };
+          const local = (ms, options) => ms===null ? '—' : new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(ms);
+          const iso = ms => {
+            const parts = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
+            const get = type => parts.find(p=>p.type===type)?.value;
+            return get('year')+'-'+get('month')+'-'+get('day');
+          };
+          const today = iso(Date.now());
+          // Calendar arithmetic uses UTC date-only values, not 24h local-day increments.
+          const dayPlus = offset => new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+          const dayLabel = (day, opts) => new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',...opts}).format(Date.parse(day+'T00:00:00Z'));
+          const fmtTime = ms => local(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const fmtStamp = ms => ms===null ? '—' : local(ms,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const dailyDate = v => {
+            const t=stamp(v); if(t!==null)return iso(t);
+            // Naive daily records are calendar dates from the provider.
+            if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$)/.test(v)) {
+              const d=v.slice(0,10), t=Date.parse(d+'T00:00:00Z');
+              return Number.isFinite(t) && new Date(t).toISOString().slice(0,10)===d ? d:null;
+            }
+            return null;
+          };
+
+          const bands=[[50,'Good','#4ade80'],[100,'Moderate','#fbbf24'],[150,'Unhealthy for sensitive groups','#fb923c'],[200,'Unhealthy','#f87171'],[300,'Very unhealthy','#c084fc'],[Infinity,'Hazardous','#fb7185']];
+          const band=v=>v===null?[null,'Unavailable','var(--secondary-text-color)']:bands.find(b=>v<=b[0]);
+          const uvColour=v=>v===null?'var(--secondary-text-color)':v<3?'#4ade80':v<6?'#fbbf24':v<8?'#fb923c':v<11?'#f87171':'#c084fc';
+          const metric=v=>f(v,Number.isInteger(v)?0:1);
+
+          const source='sensor.waqi_tamworth_north_west_slopes', fallback='sensor.waqi_aqi';
+          const native=nn(num(source)), aqi=native??nn(num(fallback));
+          const observed=stamp(attributesFor(fallback).observed_at);
+          const old=observed!==null && Date.now()-observed>21600000;
+
+          return native!==null?'Native WAQI station':aqi!==null?'Multiscrape fallback'+(old?' · older reading':''):'No AQI reading';
+      - selector: '[data-aqi-alert]'
+        type: text
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+          const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+          const arr = v => Array.isArray(v) ? v : [];
+          const obj = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
+          const arrayAttr = (id,key) => {const v=attributesFor(id)[key]; if(Array.isArray(v))return v; if(typeof v==='string') {try{return arr(JSON.parse(v));}catch{}}return [];};
+          // Use HA's configured timezone rather than the viewing device timezone.
+          let tz = hass.config?.time_zone || 'Australia/Sydney';
+          try { new Intl.DateTimeFormat('en-AU',{timeZone:tz}).format(0); } catch { tz='Australia/Sydney'; }
+          const stamp = v => {
+            if(typeof v!=='string' || !/^\d{4}-\d{2}-\d{2}[T ].*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v)) return null;
+            const n=Date.parse(v); return Number.isFinite(n)?n:null;
+          };
+          const local = (ms, options) => ms===null ? '—' : new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(ms);
+          const iso = ms => {
+            const parts = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
+            const get = type => parts.find(p=>p.type===type)?.value;
+            return get('year')+'-'+get('month')+'-'+get('day');
+          };
+          const today = iso(Date.now());
+          // Calendar arithmetic uses UTC date-only values, not 24h local-day increments.
+          const dayPlus = offset => new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+          const dayLabel = (day, opts) => new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',...opts}).format(Date.parse(day+'T00:00:00Z'));
+          const fmtTime = ms => local(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const fmtStamp = ms => ms===null ? '—' : local(ms,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const dailyDate = v => {
+            const t=stamp(v); if(t!==null)return iso(t);
+            // Naive daily records are calendar dates from the provider.
+            if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$)/.test(v)) {
+              const d=v.slice(0,10), t=Date.parse(d+'T00:00:00Z');
+              return Number.isFinite(t) && new Date(t).toISOString().slice(0,10)===d ? d:null;
+            }
+            return null;
+          };
+
+          const bands=[[50,'Good','#4ade80'],[100,'Moderate','#fbbf24'],[150,'Unhealthy for sensitive groups','#fb923c'],[200,'Unhealthy','#f87171'],[300,'Very unhealthy','#c084fc'],[Infinity,'Hazardous','#fb7185']];
+          const band=v=>v===null?[null,'Unavailable','var(--secondary-text-color)']:bands.find(b=>v<=b[0]);
+          const uvColour=v=>v===null?'var(--secondary-text-color)':v<3?'#4ade80':v<6?'#fbbf24':v<8?'#fb923c':v<11?'#f87171':'#c084fc';
+          const metric=v=>f(v,Number.isInteger(v)?0:1);
+
+          const source='sensor.waqi_tamworth_north_west_slopes', fallback='sensor.waqi_aqi';
+          const native=nn(num(source)), aqi=native??nn(num(fallback));
+          const observed=stamp(attributesFor(fallback).observed_at);
+          const old=observed!==null && Date.now()-observed>21600000;
+
+          const s=raw('binary_sensor.waqi_air_quality_alert');return s==='on'?'Alert active':s==='off'&&aqi!==null?'No alert reported':'Alert status unavailable';
+      - selector: '[data-aqi-alert]'
+        type: style
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+          const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+          const arr = v => Array.isArray(v) ? v : [];
+          const obj = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
+          const arrayAttr = (id,key) => {const v=attributesFor(id)[key]; if(Array.isArray(v))return v; if(typeof v==='string') {try{return arr(JSON.parse(v));}catch{}}return [];};
+          // Use HA's configured timezone rather than the viewing device timezone.
+          let tz = hass.config?.time_zone || 'Australia/Sydney';
+          try { new Intl.DateTimeFormat('en-AU',{timeZone:tz}).format(0); } catch { tz='Australia/Sydney'; }
+          const stamp = v => {
+            if(typeof v!=='string' || !/^\d{4}-\d{2}-\d{2}[T ].*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v)) return null;
+            const n=Date.parse(v); return Number.isFinite(n)?n:null;
+          };
+          const local = (ms, options) => ms===null ? '—' : new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(ms);
+          const iso = ms => {
+            const parts = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
+            const get = type => parts.find(p=>p.type===type)?.value;
+            return get('year')+'-'+get('month')+'-'+get('day');
+          };
+          const today = iso(Date.now());
+          // Calendar arithmetic uses UTC date-only values, not 24h local-day increments.
+          const dayPlus = offset => new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+          const dayLabel = (day, opts) => new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',...opts}).format(Date.parse(day+'T00:00:00Z'));
+          const fmtTime = ms => local(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const fmtStamp = ms => ms===null ? '—' : local(ms,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const dailyDate = v => {
+            const t=stamp(v); if(t!==null)return iso(t);
+            // Naive daily records are calendar dates from the provider.
+            if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$)/.test(v)) {
+              const d=v.slice(0,10), t=Date.parse(d+'T00:00:00Z');
+              return Number.isFinite(t) && new Date(t).toISOString().slice(0,10)===d ? d:null;
+            }
+            return null;
+          };
+
+          const bands=[[50,'Good','#4ade80'],[100,'Moderate','#fbbf24'],[150,'Unhealthy for sensitive groups','#fb923c'],[200,'Unhealthy','#f87171'],[300,'Very unhealthy','#c084fc'],[Infinity,'Hazardous','#fb7185']];
+          const band=v=>v===null?[null,'Unavailable','var(--secondary-text-color)']:bands.find(b=>v<=b[0]);
+          const uvColour=v=>v===null?'var(--secondary-text-color)':v<3?'#4ade80':v<6?'#fbbf24':v<8?'#fb923c':v<11?'#f87171':'#c084fc';
+          const metric=v=>f(v,Number.isInteger(v)?0:1);
+
+          const source='sensor.waqi_tamworth_north_west_slopes', fallback='sensor.waqi_aqi';
+          const native=nn(num(source)), aqi=native??nn(num(fallback));
+          const observed=stamp(attributesFor(fallback).observed_at);
+          const old=observed!==null && Date.now()-observed>21600000;
+
+          const s=raw('binary_sensor.waqi_air_quality_alert');return 'color:'+(s==='on'?'#f87171':s==='off'&&aqi!==null?'#4ade80':'var(--secondary-text-color)');
+      - selector: '[data-aqi-segment]'
+        type: style
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+          const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+          const arr = v => Array.isArray(v) ? v : [];
+          const obj = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
+          const arrayAttr = (id,key) => {const v=attributesFor(id)[key]; if(Array.isArray(v))return v; if(typeof v==='string') {try{return arr(JSON.parse(v));}catch{}}return [];};
+          // Use HA's configured timezone rather than the viewing device timezone.
+          let tz = hass.config?.time_zone || 'Australia/Sydney';
+          try { new Intl.DateTimeFormat('en-AU',{timeZone:tz}).format(0); } catch { tz='Australia/Sydney'; }
+          const stamp = v => {
+            if(typeof v!=='string' || !/^\d{4}-\d{2}-\d{2}[T ].*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v)) return null;
+            const n=Date.parse(v); return Number.isFinite(n)?n:null;
+          };
+          const local = (ms, options) => ms===null ? '—' : new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(ms);
+          const iso = ms => {
+            const parts = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
+            const get = type => parts.find(p=>p.type===type)?.value;
+            return get('year')+'-'+get('month')+'-'+get('day');
+          };
+          const today = iso(Date.now());
+          // Calendar arithmetic uses UTC date-only values, not 24h local-day increments.
+          const dayPlus = offset => new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+          const dayLabel = (day, opts) => new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',...opts}).format(Date.parse(day+'T00:00:00Z'));
+          const fmtTime = ms => local(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const fmtStamp = ms => ms===null ? '—' : local(ms,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const dailyDate = v => {
+            const t=stamp(v); if(t!==null)return iso(t);
+            // Naive daily records are calendar dates from the provider.
+            if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$)/.test(v)) {
+              const d=v.slice(0,10), t=Date.parse(d+'T00:00:00Z');
+              return Number.isFinite(t) && new Date(t).toISOString().slice(0,10)===d ? d:null;
+            }
+            return null;
+          };
+
+          const bands=[[50,'Good','#4ade80'],[100,'Moderate','#fbbf24'],[150,'Unhealthy for sensitive groups','#fb923c'],[200,'Unhealthy','#f87171'],[300,'Very unhealthy','#c084fc'],[Infinity,'Hazardous','#fb7185']];
+          const band=v=>v===null?[null,'Unavailable','var(--secondary-text-color)']:bands.find(b=>v<=b[0]);
+          const uvColour=v=>v===null?'var(--secondary-text-color)':v<3?'#4ade80':v<6?'#fbbf24':v<8?'#fb923c':v<11?'#f87171':'#c084fc';
+          const metric=v=>f(v,Number.isInteger(v)?0:1);
+
+          const source='sensor.waqi_tamworth_north_west_slopes', fallback='sensor.waqi_aqi';
+          const native=nn(num(source)), aqi=native??nn(num(fallback));
+          const observed=stamp(attributesFor(fallback).observed_at);
+          const old=observed!==null && Date.now()-observed>21600000;
+
+          const i=Number(this.dataset.aqiSegment.slice(1)),w=[10,10,10,10,20,40][i],c=['#009966','#ffde33','#ff9933','#cc0033','#660099','#7e0023'][i];
+          return 'width:'+w+'%;background:'+(aqi===null?'rgba(128,128,128,.25)':c);
+      - selector: '[data-aqi-marker]'
+        type: style
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+          const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+          const arr = v => Array.isArray(v) ? v : [];
+          const obj = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
+          const arrayAttr = (id,key) => {const v=attributesFor(id)[key]; if(Array.isArray(v))return v; if(typeof v==='string') {try{return arr(JSON.parse(v));}catch{}}return [];};
+          // Use HA's configured timezone rather than the viewing device timezone.
+          let tz = hass.config?.time_zone || 'Australia/Sydney';
+          try { new Intl.DateTimeFormat('en-AU',{timeZone:tz}).format(0); } catch { tz='Australia/Sydney'; }
+          const stamp = v => {
+            if(typeof v!=='string' || !/^\d{4}-\d{2}-\d{2}[T ].*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v)) return null;
+            const n=Date.parse(v); return Number.isFinite(n)?n:null;
+          };
+          const local = (ms, options) => ms===null ? '—' : new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(ms);
+          const iso = ms => {
+            const parts = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
+            const get = type => parts.find(p=>p.type===type)?.value;
+            return get('year')+'-'+get('month')+'-'+get('day');
+          };
+          const today = iso(Date.now());
+          // Calendar arithmetic uses UTC date-only values, not 24h local-day increments.
+          const dayPlus = offset => new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+          const dayLabel = (day, opts) => new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',...opts}).format(Date.parse(day+'T00:00:00Z'));
+          const fmtTime = ms => local(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const fmtStamp = ms => ms===null ? '—' : local(ms,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const dailyDate = v => {
+            const t=stamp(v); if(t!==null)return iso(t);
+            // Naive daily records are calendar dates from the provider.
+            if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$)/.test(v)) {
+              const d=v.slice(0,10), t=Date.parse(d+'T00:00:00Z');
+              return Number.isFinite(t) && new Date(t).toISOString().slice(0,10)===d ? d:null;
+            }
+            return null;
+          };
+
+          const bands=[[50,'Good','#4ade80'],[100,'Moderate','#fbbf24'],[150,'Unhealthy for sensitive groups','#fb923c'],[200,'Unhealthy','#f87171'],[300,'Very unhealthy','#c084fc'],[Infinity,'Hazardous','#fb7185']];
+          const band=v=>v===null?[null,'Unavailable','var(--secondary-text-color)']:bands.find(b=>v<=b[0]);
+          const uvColour=v=>v===null?'var(--secondary-text-color)':v<3?'#4ade80':v<6?'#fbbf24':v<8?'#fb923c':v<11?'#f87171':'#c084fc';
+          const metric=v=>f(v,Number.isInteger(v)?0:1);
+
+          const source='sensor.waqi_tamworth_north_west_slopes', fallback='sensor.waqi_aqi';
+          const native=nn(num(source)), aqi=native??nn(num(fallback));
+          const observed=stamp(attributesFor(fallback).observed_at);
+          const old=observed!==null && Date.now()-observed>21600000;
+
+          return aqi===null?'display:none':'position:absolute;top:-3px;left:'+Math.min(100,aqi/5)+'%;transform:translateX(-50%);width:3px;height:14px;border-radius:2px;background:var(--primary-text-color);box-shadow:0 0 0 1px var(--ha-card-background)';
+      - selector: '[data-aqi-history]'
+        type: html
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+          const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+          const arr = v => Array.isArray(v) ? v : [];
+          const obj = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
+          const arrayAttr = (id,key) => {const v=attributesFor(id)[key]; if(Array.isArray(v))return v; if(typeof v==='string') {try{return arr(JSON.parse(v));}catch{}}return [];};
+          // Use HA's configured timezone rather than the viewing device timezone.
+          let tz = hass.config?.time_zone || 'Australia/Sydney';
+          try { new Intl.DateTimeFormat('en-AU',{timeZone:tz}).format(0); } catch { tz='Australia/Sydney'; }
+          const stamp = v => {
+            if(typeof v!=='string' || !/^\d{4}-\d{2}-\d{2}[T ].*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v)) return null;
+            const n=Date.parse(v); return Number.isFinite(n)?n:null;
+          };
+          const local = (ms, options) => ms===null ? '—' : new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(ms);
+          const iso = ms => {
+            const parts = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
+            const get = type => parts.find(p=>p.type===type)?.value;
+            return get('year')+'-'+get('month')+'-'+get('day');
+          };
+          const today = iso(Date.now());
+          // Calendar arithmetic uses UTC date-only values, not 24h local-day increments.
+          const dayPlus = offset => new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+          const dayLabel = (day, opts) => new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',...opts}).format(Date.parse(day+'T00:00:00Z'));
+          const fmtTime = ms => local(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const fmtStamp = ms => ms===null ? '—' : local(ms,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const dailyDate = v => {
+            const t=stamp(v); if(t!==null)return iso(t);
+            // Naive daily records are calendar dates from the provider.
+            if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$)/.test(v)) {
+              const d=v.slice(0,10), t=Date.parse(d+'T00:00:00Z');
+              return Number.isFinite(t) && new Date(t).toISOString().slice(0,10)===d ? d:null;
+            }
+            return null;
+          };
+
+          const bands=[[50,'Good','#4ade80'],[100,'Moderate','#fbbf24'],[150,'Unhealthy for sensitive groups','#fb923c'],[200,'Unhealthy','#f87171'],[300,'Very unhealthy','#c084fc'],[Infinity,'Hazardous','#fb7185']];
+          const band=v=>v===null?[null,'Unavailable','var(--secondary-text-color)']:bands.find(b=>v<=b[0]);
+          const uvColour=v=>v===null?'var(--secondary-text-color)':v<3?'#4ade80':v<6?'#fbbf24':v<8?'#fb923c':v<11?'#f87171':'#c084fc';
+          const metric=v=>f(v,Number.isInteger(v)?0:1);
+
+          const source='sensor.waqi_tamworth_north_west_slopes', fallback='sensor.waqi_aqi';
+          const native=nn(num(source)), aqi=native??nn(num(fallback));
+          const observed=stamp(attributesFor(fallback).observed_at);
+          const old=observed!==null && Date.now()-observed>21600000;
+
+          const stats=[["24h min", "sensor.waqi_tamworth_min_aqi"], ["24h max", "sensor.waqi_tamworth_max_aqi"], ["24h change", "sensor.waqi_tamworth_change_aqi"]];
+          const rows=stats.map(([label,id],i)=>[label,id,i===2?num(id):nn(num(id)),i]);
+          if(rows.every(x=>x[2]===null))return '<div class="col-span-3 text-xs opacity-65">24h summary unavailable</div>';
+          return rows.map(([label,id,v,i])=>'<div class="rounded-md p-2" style="background:rgba(128,128,128,.075)"><div class="text-xs opacity-75">'+label+'</div><div class="text-lg font-semibold" style="color:'+(i===2&&v!==null?(v>0?'#f87171':v<0?'#4ade80':'var(--primary-text-color)'):'var(--primary-text-color)')+'">'+(i===2&&v>0?'+':'')+f(v,0)+'</div></div>').join('');
+      - selector: '[data-aqi-observed]'
+        type: text
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+          const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+          const arr = v => Array.isArray(v) ? v : [];
+          const obj = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
+          const arrayAttr = (id,key) => {const v=attributesFor(id)[key]; if(Array.isArray(v))return v; if(typeof v==='string') {try{return arr(JSON.parse(v));}catch{}}return [];};
+          // Use HA's configured timezone rather than the viewing device timezone.
+          let tz = hass.config?.time_zone || 'Australia/Sydney';
+          try { new Intl.DateTimeFormat('en-AU',{timeZone:tz}).format(0); } catch { tz='Australia/Sydney'; }
+          const stamp = v => {
+            if(typeof v!=='string' || !/^\d{4}-\d{2}-\d{2}[T ].*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v)) return null;
+            const n=Date.parse(v); return Number.isFinite(n)?n:null;
+          };
+          const local = (ms, options) => ms===null ? '—' : new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(ms);
+          const iso = ms => {
+            const parts = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
+            const get = type => parts.find(p=>p.type===type)?.value;
+            return get('year')+'-'+get('month')+'-'+get('day');
+          };
+          const today = iso(Date.now());
+          // Calendar arithmetic uses UTC date-only values, not 24h local-day increments.
+          const dayPlus = offset => new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+          const dayLabel = (day, opts) => new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',...opts}).format(Date.parse(day+'T00:00:00Z'));
+          const fmtTime = ms => local(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const fmtStamp = ms => ms===null ? '—' : local(ms,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const dailyDate = v => {
+            const t=stamp(v); if(t!==null)return iso(t);
+            // Naive daily records are calendar dates from the provider.
+            if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$)/.test(v)) {
+              const d=v.slice(0,10), t=Date.parse(d+'T00:00:00Z');
+              return Number.isFinite(t) && new Date(t).toISOString().slice(0,10)===d ? d:null;
+            }
+            return null;
+          };
+
+          const bands=[[50,'Good','#4ade80'],[100,'Moderate','#fbbf24'],[150,'Unhealthy for sensitive groups','#fb923c'],[200,'Unhealthy','#f87171'],[300,'Very unhealthy','#c084fc'],[Infinity,'Hazardous','#fb7185']];
+          const band=v=>v===null?[null,'Unavailable','var(--secondary-text-color)']:bands.find(b=>v<=b[0]);
+          const uvColour=v=>v===null?'var(--secondary-text-color)':v<3?'#4ade80':v<6?'#fbbf24':v<8?'#fb923c':v<11?'#f87171':'#c084fc';
+          const metric=v=>f(v,Number.isInteger(v)?0:1);
+
+          const source='sensor.waqi_tamworth_north_west_slopes', fallback='sensor.waqi_aqi';
+          const native=nn(num(source)), aqi=native??nn(num(fallback));
+          const observed=stamp(attributesFor(fallback).observed_at);
+          const old=observed!==null && Date.now()-observed>21600000;
+
+          return 'Multiscrape observation: '+(observed===null?'Unavailable':fmtStamp(observed)+(old?' · older data':''));
+      - selector: '[data-pollutant]'
+        type: text
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+          const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+          const arr = v => Array.isArray(v) ? v : [];
+          const obj = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
+          const arrayAttr = (id,key) => {const v=attributesFor(id)[key]; if(Array.isArray(v))return v; if(typeof v==='string') {try{return arr(JSON.parse(v));}catch{}}return [];};
+          // Use HA's configured timezone rather than the viewing device timezone.
+          let tz = hass.config?.time_zone || 'Australia/Sydney';
+          try { new Intl.DateTimeFormat('en-AU',{timeZone:tz}).format(0); } catch { tz='Australia/Sydney'; }
+          const stamp = v => {
+            if(typeof v!=='string' || !/^\d{4}-\d{2}-\d{2}[T ].*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v)) return null;
+            const n=Date.parse(v); return Number.isFinite(n)?n:null;
+          };
+          const local = (ms, options) => ms===null ? '—' : new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(ms);
+          const iso = ms => {
+            const parts = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
+            const get = type => parts.find(p=>p.type===type)?.value;
+            return get('year')+'-'+get('month')+'-'+get('day');
+          };
+          const today = iso(Date.now());
+          // Calendar arithmetic uses UTC date-only values, not 24h local-day increments.
+          const dayPlus = offset => new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+          const dayLabel = (day, opts) => new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',...opts}).format(Date.parse(day+'T00:00:00Z'));
+          const fmtTime = ms => local(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const fmtStamp = ms => ms===null ? '—' : local(ms,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const dailyDate = v => {
+            const t=stamp(v); if(t!==null)return iso(t);
+            // Naive daily records are calendar dates from the provider.
+            if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$)/.test(v)) {
+              const d=v.slice(0,10), t=Date.parse(d+'T00:00:00Z');
+              return Number.isFinite(t) && new Date(t).toISOString().slice(0,10)===d ? d:null;
+            }
+            return null;
+          };
+
+          const bands=[[50,'Good','#4ade80'],[100,'Moderate','#fbbf24'],[150,'Unhealthy for sensitive groups','#fb923c'],[200,'Unhealthy','#f87171'],[300,'Very unhealthy','#c084fc'],[Infinity,'Hazardous','#fb7185']];
+          const band=v=>v===null?[null,'Unavailable','var(--secondary-text-color)']:bands.find(b=>v<=b[0]);
+          const uvColour=v=>v===null?'var(--secondary-text-color)':v<3?'#4ade80':v<6?'#fbbf24':v<8?'#fb923c':v<11?'#f87171':'#c084fc';
+          const metric=v=>f(v,Number.isInteger(v)?0:1);
+
+          const source='sensor.waqi_tamworth_north_west_slopes', fallback='sensor.waqi_aqi';
+          const native=nn(num(source)), aqi=native??nn(num(fallback));
+          const observed=stamp(attributesFor(fallback).observed_at);
+          const old=observed!==null && Date.now()-observed>21600000;
+
+          const v=nn(num(this.dataset.pollutant));return v===null?'—':metric(v)+' AQI';
+      - selector: '[data-pollutant]'
+        type: style
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+          const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+          const arr = v => Array.isArray(v) ? v : [];
+          const obj = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
+          const arrayAttr = (id,key) => {const v=attributesFor(id)[key]; if(Array.isArray(v))return v; if(typeof v==='string') {try{return arr(JSON.parse(v));}catch{}}return [];};
+          // Use HA's configured timezone rather than the viewing device timezone.
+          let tz = hass.config?.time_zone || 'Australia/Sydney';
+          try { new Intl.DateTimeFormat('en-AU',{timeZone:tz}).format(0); } catch { tz='Australia/Sydney'; }
+          const stamp = v => {
+            if(typeof v!=='string' || !/^\d{4}-\d{2}-\d{2}[T ].*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v)) return null;
+            const n=Date.parse(v); return Number.isFinite(n)?n:null;
+          };
+          const local = (ms, options) => ms===null ? '—' : new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(ms);
+          const iso = ms => {
+            const parts = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
+            const get = type => parts.find(p=>p.type===type)?.value;
+            return get('year')+'-'+get('month')+'-'+get('day');
+          };
+          const today = iso(Date.now());
+          // Calendar arithmetic uses UTC date-only values, not 24h local-day increments.
+          const dayPlus = offset => new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+          const dayLabel = (day, opts) => new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',...opts}).format(Date.parse(day+'T00:00:00Z'));
+          const fmtTime = ms => local(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const fmtStamp = ms => ms===null ? '—' : local(ms,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const dailyDate = v => {
+            const t=stamp(v); if(t!==null)return iso(t);
+            // Naive daily records are calendar dates from the provider.
+            if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$)/.test(v)) {
+              const d=v.slice(0,10), t=Date.parse(d+'T00:00:00Z');
+              return Number.isFinite(t) && new Date(t).toISOString().slice(0,10)===d ? d:null;
+            }
+            return null;
+          };
+
+          const bands=[[50,'Good','#4ade80'],[100,'Moderate','#fbbf24'],[150,'Unhealthy for sensitive groups','#fb923c'],[200,'Unhealthy','#f87171'],[300,'Very unhealthy','#c084fc'],[Infinity,'Hazardous','#fb7185']];
+          const band=v=>v===null?[null,'Unavailable','var(--secondary-text-color)']:bands.find(b=>v<=b[0]);
+          const uvColour=v=>v===null?'var(--secondary-text-color)':v<3?'#4ade80':v<6?'#fbbf24':v<8?'#fb923c':v<11?'#f87171':'#c084fc';
+          const metric=v=>f(v,Number.isInteger(v)?0:1);
+
+          const source='sensor.waqi_tamworth_north_west_slopes', fallback='sensor.waqi_aqi';
+          const native=nn(num(source)), aqi=native??nn(num(fallback));
+          const observed=stamp(attributesFor(fallback).observed_at);
+          const old=observed!==null && Date.now()-observed>21600000;
+
+          return 'color:'+band(nn(num(this.dataset.pollutant)))[2];
+      - selector: '[data-dominant]'
+        type: text
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+          const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+          const arr = v => Array.isArray(v) ? v : [];
+          const obj = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
+          const arrayAttr = (id,key) => {const v=attributesFor(id)[key]; if(Array.isArray(v))return v; if(typeof v==='string') {try{return arr(JSON.parse(v));}catch{}}return [];};
+          // Use HA's configured timezone rather than the viewing device timezone.
+          let tz = hass.config?.time_zone || 'Australia/Sydney';
+          try { new Intl.DateTimeFormat('en-AU',{timeZone:tz}).format(0); } catch { tz='Australia/Sydney'; }
+          const stamp = v => {
+            if(typeof v!=='string' || !/^\d{4}-\d{2}-\d{2}[T ].*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v)) return null;
+            const n=Date.parse(v); return Number.isFinite(n)?n:null;
+          };
+          const local = (ms, options) => ms===null ? '—' : new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(ms);
+          const iso = ms => {
+            const parts = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
+            const get = type => parts.find(p=>p.type===type)?.value;
+            return get('year')+'-'+get('month')+'-'+get('day');
+          };
+          const today = iso(Date.now());
+          // Calendar arithmetic uses UTC date-only values, not 24h local-day increments.
+          const dayPlus = offset => new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+          const dayLabel = (day, opts) => new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',...opts}).format(Date.parse(day+'T00:00:00Z'));
+          const fmtTime = ms => local(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const fmtStamp = ms => ms===null ? '—' : local(ms,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const dailyDate = v => {
+            const t=stamp(v); if(t!==null)return iso(t);
+            // Naive daily records are calendar dates from the provider.
+            if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$)/.test(v)) {
+              const d=v.slice(0,10), t=Date.parse(d+'T00:00:00Z');
+              return Number.isFinite(t) && new Date(t).toISOString().slice(0,10)===d ? d:null;
+            }
+            return null;
+          };
+
+          const bands=[[50,'Good','#4ade80'],[100,'Moderate','#fbbf24'],[150,'Unhealthy for sensitive groups','#fb923c'],[200,'Unhealthy','#f87171'],[300,'Very unhealthy','#c084fc'],[Infinity,'Hazardous','#fb7185']];
+          const band=v=>v===null?[null,'Unavailable','var(--secondary-text-color)']:bands.find(b=>v<=b[0]);
+          const uvColour=v=>v===null?'var(--secondary-text-color)':v<3?'#4ade80':v<6?'#fbbf24':v<8?'#fb923c':v<11?'#f87171':'#c084fc';
+          const metric=v=>f(v,Number.isInteger(v)?0:1);
+
+          const source='sensor.waqi_tamworth_north_west_slopes', fallback='sensor.waqi_aqi';
+          const native=nn(num(source)), aqi=native??nn(num(fallback));
+          const observed=stamp(attributesFor(fallback).observed_at);
+          const old=observed!==null && Date.now()-observed>21600000;
+
+          return nn(num(this.dataset.pollutantId))!==null && String(attributesFor(fallback).dominant_pollutant??'').toLowerCase()===this.dataset.dominant?'Dominant':'';
+    content: |-
+      <div class="@container p-2 min-w-0 space-y-2">
+      <div class="rounded-lg p-3 space-y-2" style="background:rgba(128,128,128,.075)">
+      <div class="flex flex-wrap justify-between gap-2 items-start">
+      <button type="button" data-entity="sensor.waqi_tamworth_north_west_slopes" aria-label="Native WAQI station details" class="min-w-0 text-left focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <div class="text-xs opacity-75">Tamworth · North West Slopes</div>
+      <div class="text-3xl font-bold">
+      <span data-aqi-value>—</span> <span class="text-xs opacity-75">AQI</span></div>
+      <div data-aqi-label class="font-semibold text-sm">Unavailable</div>
+      <div data-aqi-source class="text-xs opacity-65"></div>
+      </button>
+      <button type="button" data-entity="binary_sensor.waqi_air_quality_alert" aria-label="Air quality alert details" class="rounded-md px-2 py-1 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <span data-aqi-alert class="text-xs">Alert unavailable</span>
+      </button></div>
+      <div style="position:relative;padding-bottom:17px">
+      <div style="display:flex;height:8px;border-radius:4px;overflow:hidden">
+      <div data-aqi-segment="i0" style="width:10%;background:rgba(128,128,128,.25)"></div>
+      <div data-aqi-segment="i1" style="width:10%;background:rgba(128,128,128,.25)"></div>
+      <div data-aqi-segment="i2" style="width:10%;background:rgba(128,128,128,.25)"></div>
+      <div data-aqi-segment="i3" style="width:10%;background:rgba(128,128,128,.25)"></div>
+      <div data-aqi-segment="i4" style="width:20%;background:rgba(128,128,128,.25)"></div>
+      <div data-aqi-segment="i5" style="width:40%;background:rgba(128,128,128,.25)"></div></div>
+      <div data-aqi-marker style="display:none"></div>
+      <div style="position:relative;top:4px;font-size:9px;opacity:.7">
+      <span style="position:absolute;left:0.0%;transform:translateX(0%)">0</span>
+      <span style="position:absolute;left:10.0%;transform:translateX(-50%)">50</span>
+      <span style="position:absolute;left:20.0%;transform:translateX(-50%)">100</span>
+      <span style="position:absolute;left:30.0%;transform:translateX(-50%)">150</span>
+      <span style="position:absolute;left:40.0%;transform:translateX(-50%)">200</span>
+      <span style="position:absolute;left:60.0%;transform:translateX(-50%)">300</span>
+      <span style="position:absolute;left:100.0%;transform:translateX(-100%)">500+</span></div></div>
+      <div data-aqi-history class="grid grid-cols-3 gap-1 text-center"></div></div>
+      <div class="font-semibold text-sm pt-1">Individual pollutant AQI</div>
+      <div data-aqi-observed class="text-xs opacity-65"></div>
+      <div class="grid grid-cols-2 gap-2">
+      <button type="button" data-entity="sensor.waqi_dailyforecast_pm25" aria-label="PM2.5 details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs opacity-75">PM2.5</div>
+      <div class="text-lg font-semibold" data-pollutant="sensor.waqi_dailyforecast_pm25">—</div>
+      <div class="text-xs opacity-70" data-dominant="pm25" data-pollutant-id="sensor.waqi_dailyforecast_pm25"></div>
+      </button>
+      <button type="button" data-entity="sensor.waqi_dailyforecast_pm10" aria-label="PM10 details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs opacity-75">PM10</div>
+      <div class="text-lg font-semibold" data-pollutant="sensor.waqi_dailyforecast_pm10">—</div>
+      <div class="text-xs opacity-70" data-dominant="pm10" data-pollutant-id="sensor.waqi_dailyforecast_pm10"></div>
+      </button>
+      <button type="button" data-entity="sensor.waqi_dailyforecast_ozone" aria-label="Ozone details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs opacity-75">Ozone</div>
+      <div class="text-lg font-semibold" data-pollutant="sensor.waqi_dailyforecast_ozone">—</div>
+      <div class="text-xs opacity-70" data-dominant="o3" data-pollutant-id="sensor.waqi_dailyforecast_ozone"></div>
+      </button>
+      <button type="button" data-entity="sensor.waqi_no2" aria-label="NO₂ details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs opacity-75">NO₂</div>
+      <div class="text-lg font-semibold" data-pollutant="sensor.waqi_no2">—</div>
+      <div class="text-xs opacity-70" data-dominant="no2" data-pollutant-id="sensor.waqi_no2"></div>
+      </button>
+      </div>
+      </div>
     card_mod:
       style: |
         ha-card {
@@ -24,162 +981,94 @@ cards:
           max-width: 100%;
           box-sizing: border-box;
         }
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.date
+      - sensor.waqi_dailyforecast_ozone
+      - sensor.waqi_dailyforecast_pm10
+      - sensor.waqi_dailyforecast_pm25
+      - sensor.waqi_dailyforecast_uvi
+    bindings:
+      - selector: '[data-aqi-forecast]'
+        type: html
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+          const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+          const arr = v => Array.isArray(v) ? v : [];
+          const obj = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
+          const arrayAttr = (id,key) => {const v=attributesFor(id)[key]; if(Array.isArray(v))return v; if(typeof v==='string') {try{return arr(JSON.parse(v));}catch{}}return [];};
+          // Use HA's configured timezone rather than the viewing device timezone.
+          let tz = hass.config?.time_zone || 'Australia/Sydney';
+          try { new Intl.DateTimeFormat('en-AU',{timeZone:tz}).format(0); } catch { tz='Australia/Sydney'; }
+          const stamp = v => {
+            if(typeof v!=='string' || !/^\d{4}-\d{2}-\d{2}[T ].*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v)) return null;
+            const n=Date.parse(v); return Number.isFinite(n)?n:null;
+          };
+          const local = (ms, options) => ms===null ? '—' : new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(ms);
+          const iso = ms => {
+            const parts = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
+            const get = type => parts.find(p=>p.type===type)?.value;
+            return get('year')+'-'+get('month')+'-'+get('day');
+          };
+          const today = iso(Date.now());
+          // Calendar arithmetic uses UTC date-only values, not 24h local-day increments.
+          const dayPlus = offset => new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+          const dayLabel = (day, opts) => new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',...opts}).format(Date.parse(day+'T00:00:00Z'));
+          const fmtTime = ms => local(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const fmtStamp = ms => ms===null ? '—' : local(ms,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const dailyDate = v => {
+            const t=stamp(v); if(t!==null)return iso(t);
+            // Naive daily records are calendar dates from the provider.
+            if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$)/.test(v)) {
+              const d=v.slice(0,10), t=Date.parse(d+'T00:00:00Z');
+              return Number.isFinite(t) && new Date(t).toISOString().slice(0,10)===d ? d:null;
+            }
+            return null;
+          };
+
+          const bands=[[50,'Good','#4ade80'],[100,'Moderate','#fbbf24'],[150,'Unhealthy for sensitive groups','#fb923c'],[200,'Unhealthy','#f87171'],[300,'Very unhealthy','#c084fc'],[Infinity,'Hazardous','#fb7185']];
+          const band=v=>v===null?[null,'Unavailable','var(--secondary-text-color)']:bands.find(b=>v<=b[0]);
+          const uvColour=v=>v===null?'var(--secondary-text-color)':v<3?'#4ade80':v<6?'#fbbf24':v<8?'#fb923c':v<11?'#f87171':'#c084fc';
+          const metric=v=>f(v,Number.isInteger(v)?0:1);
+
+          const measures=[['PM2.5','sensor.waqi_dailyforecast_pm25','avg'],['PM10','sensor.waqi_dailyforecast_pm10','avg'],['Ozone','sensor.waqi_dailyforecast_ozone','avg'],['UV max','sensor.waqi_dailyforecast_uvi','max']];
+          let relative=false;
+          const dates=Array.from({length:6},(_,i)=>dayPlus(i));
+          const headers=dates.map((d,i)=>'<th scope="col" class="text-center py-1" style="background:'+(i===0?'rgba(96,165,250,.15)':'transparent')+'">'+esc(i===0?'Today':dayLabel(d,{weekday:'short'}))+'<div style="font-size:10px" class="opacity-65">'+d.slice(8)+'/'+d.slice(5,7)+'</div></th>').join('');
+          const rows=measures.map(([label,id,stat])=>{
+            const a=attributesFor(id), rawForecast=a.forecast;
+            let dated=Array.isArray(rawForecast), data=dated?rawForecast:[];
+            if(typeof rawForecast==='string'){try{const d=JSON.parse(rawForecast);if(Array.isArray(d)){dated=true;data=d;}}catch{}}
+            const values=dates.map((d,i)=>{
+              if(!available(id) && !dated)return null;
+              if(dated)return nn(data.find(x=>x?.day===d)?.[stat]);
+              const n=nn(a[i+'d']);if(n!==null)relative=true;return n;
+            });
+            return '<tr><th scope="row" class="text-left font-medium whitespace-nowrap">'+label+'</th>'+values.map((v,i)=>'<td class="text-center py-2 font-semibold" style="border-radius:5px;background:'+(i===0?'rgba(96,165,250,.1)':'rgba(128,128,128,.06)')+';color:'+(stat==='max'?uvColour(v):band(v)[2])+'">'+f(v,0)+'</td>').join('')+'</tr>';
+          }).join('');
+          return '<table class="w-full text-xs" style="table-layout:fixed;border-collapse:separate;border-spacing:2px"><colgroup><col style="width:54px"><col span="6"></colgroup><thead><tr><th scope="col"></th>'+headers+'</tr></thead><tbody>'+rows+'</tbody></table>'+(relative?'<div class="text-xs opacity-65 mt-1">Some rows use relative attributes from the last scrape, not independently dated forecasts.</div>':'');
     content: |-
-      {% set source = 'sensor.waqi_tamworth_north_west_slopes' %}
-      {% set waqi = 'sensor.waqi_aqi' %}
-      {% set native = states(source) | float(none) %}
-      {% set fallback = states(waqi) | float(none) %}
-      {% set native_valid = native is not none and native >= 0 %}
-      {% set aqi = native if native_valid else fallback if fallback is not none and fallback >= 0 else none %}
-      {% set bands = [
-        (50, 'Good', '#009966', '#4ade80', 10),
-        (100, 'Moderate', '#ffde33', '#fbbf24', 10),
-        (150, 'Unhealthy for sensitive groups', '#ff9933', '#fb923c', 10),
-        (200, 'Unhealthy', '#cc0033', '#f87171', 10),
-        (300, 'Very unhealthy', '#660099', '#c084fc', 20),
-        (500, 'Hazardous', '#7e0023', '#fb7185', 40)
-      ] %}
-      {% set level = namespace(label='Unavailable', colour='var(--secondary-text-color)', matched=false) %}
-      {% if aqi is not none %}
-        {% set level.label = 'Hazardous' %}
-        {% set level.colour = '#fb7185' %}
-        {% for upper,label,dark,light,width in bands %}
-          {% if aqi <= upper and not level.matched %}
-            {% set level.label = label %}
-            {% set level.colour = light %}
-            {% set level.matched = true %}
-          {% endif %}
-        {% endfor %}
-      {% endif %}
-      {% set alert = states('binary_sensor.waqi_air_quality_alert') %}
-      {% set low = states('sensor.waqi_tamworth_min_aqi') | float(none) %}
-      {% set high = states('sensor.waqi_tamworth_max_aqi') | float(none) %}
-      {% set change = states('sensor.waqi_tamworth_change_aqi') | float(none) %}
-      {% set observed = as_timestamp(state_attr(waqi,'observed_at'), none) %}
-      {% set old = observed is not none and as_timestamp(now()) - observed > 6 * 3600 %}
-      {% set dominant = state_attr(waqi, 'dominant_pollutant') | default('',true) | lower %}
-      {% macro metric(v, signed=false) -%}
-        {%- if v is none -%}—
-        {%- elif signed -%}{{ '%+.0f' | format(v) }}
-        {%- elif v == v | int -%}{{ v | int }}
-        {%- else -%}{{ '%.1f' | format(v) }}
-        {%- endif -%}
-      {%- endmacro %}
-      {% macro aqi_colour(v) -%}
-        {%- if v is none or v < 0 -%}var(--secondary-text-color)
-        {%- elif v <= 50 -%}#4ade80
-        {%- elif v <= 100 -%}#fbbf24
-        {%- elif v <= 150 -%}#fb923c
-        {%- elif v <= 200 -%}#f87171
-        {%- elif v <= 300 -%}#c084fc
-        {%- else -%}#fb7185
-        {%- endif -%}
-      {%- endmacro %}
-
-      <div class="p-2">
-        <div class="rounded-lg p-3" style="background:rgba(128,128,128,.075)">
-          <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-              <div class="text-xs opacity-75">Tamworth · North West Slopes</div>
-              <div class="flex items-baseline gap-2 mt-1">
-                <div class="text-3xl font-bold"
-                  style="color:{{ level.colour }};font-variant-numeric:tabular-nums">
-                  {{ metric(aqi) }}
-                </div>
-                <div class="text-xs opacity-75">AQI</div>
-              </div>
-              <div class="text-sm font-semibold mt-1" style="color:{{ level.colour }}">
-                {{ level.label }}
-              </div>
-              {% if not native_valid and aqi is not none %}
-                <div class="text-xs opacity-65 mt-1">Multiscrape fallback{% if old %} · older reading{% endif %}</div>
-              {% endif %}
-            </div>
-
-            <div class="rounded-md px-2 py-1 text-xs text-right"
-              style="background:rgba(128,128,128,.1);color:{{ '#f87171' if alert == 'on' else '#4ade80' if alert == 'off' and aqi is not none else 'var(--secondary-text-color)' }}">
-              {{ 'Alert active' if alert == 'on'
-                 else 'No alert reported' if alert == 'off' and aqi is not none
-                 else 'Alert status unavailable' }}
-            </div>
-          </div>
-
-          <div style="position:relative;margin-top:16px;padding-bottom:15px">
-            <div style="display:flex;height:7px;border-radius:4px;overflow:hidden">
-              {% for upper,label,dark,light,width in bands %}
-                <div style="width:{{ width }}%;background:{{ dark if aqi is not none else 'rgba(128,128,128,.25)' }}"></div>
-              {% endfor %}
-            </div>
-            {% if aqi is not none %}
-              <div style="
-                position:absolute;top:-3px;
-                left:{{ [0.0,[aqi / 5,100.0] | min] | max }}%;
-                width:3px;height:13px;border-radius:2px;
-                background:var(--primary-text-color);
-                box-shadow:0 0 0 1px var(--ha-card-background);
-                transform:translateX(-50%)"></div>
-            {% endif %}
-            <div style="position:relative;font-size:9px;opacity:.7;line-height:1;top:5px">
-              {% for v in [0,50,100,150,200,300,500] %}
-                <span style="position:absolute;left:{{ v / 5 }}%;transform:translateX({{ '0' if v == 0 else '-100%' if v == 500 else '-50%' }})">
-                  {{ '500+' if v == 500 else v }}
-                </span>
-              {% endfor %}
-            </div>
-          </div>
-
-          <div class="grid grid-cols-3 gap-1 mt-2 text-center">
-            {% for label,value,signed in [
-              ('24h min',low,false),('24h max',high,false),('24h change',change,true)
-            ] %}
-              <div class="rounded-md p-2" style="background:rgba(128,128,128,.075)">
-                <div class="text-xs opacity-75">{{ label }}</div>
-                <div class="text-lg font-semibold" style="font-variant-numeric:tabular-nums;color:{{ '#f87171' if signed and value is not none and value > 0 else '#4ade80' if signed and value is not none and value < 0 else 'var(--primary-text-color)' }}">
-                  {{ metric(value,signed) }}
-                </div>
-              </div>
-            {% endfor %}
-          </div>
-        </div>
-
-        <div class="flex items-center justify-between gap-1 mt-3 mb-1">
-          <div class="text-xs font-semibold opacity-75">Pollutant AQI</div>
-          {% if observed is not none %}
-            <div class="text-xs" style="color:{{ '#fbbf24' if old else 'var(--secondary-text-color)' }}">
-              {{ observed | timestamp_custom('%d %b %H:%M', true) }}{% if old %} · older data{% endif %}
-            </div>
-          {% endif %}
-        </div>
-
-        <div class="grid grid-cols-2 gap-2">
-          {% for label,key,entity in [
-            ('PM2.5','pm25','sensor.waqi_dailyforecast_pm25'),
-            ('PM10','pm10','sensor.waqi_dailyforecast_pm10'),
-            ('Ozone','o3','sensor.waqi_dailyforecast_ozone'),
-            ('NO₂','no2','sensor.waqi_no2')
-          ] %}
-            {% set raw = states(entity) | float(none) %}
-            {% set value = raw if raw is not none and raw >= 0 else none %}
-            <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.075)">
-              <div class="flex items-center justify-between gap-1">
-                <div class="text-xs opacity-75">{{ label }}</div>
-                {% if dominant == key and value is not none %}
-                  <div class="text-xs opacity-70">Dominant</div>
-                {% endif %}
-              </div>
-              <div class="text-lg font-semibold leading-tight mt-1" style="font-variant-numeric:tabular-nums;color:{{ aqi_colour(value) }}">
-                {{ metric(value) }}
-                <span class="text-xs font-normal opacity-75" style="color:var(--secondary-text-color)">AQI</span>
-              </div>
-            </div>
-          {% endfor %}
-        </div>
+      <div class="@container p-2 min-w-0 space-y-2">
+      <div class="font-semibold text-sm pt-1">Daily outlook · average AQI / peak UV</div>
+      <div data-aqi-forecast></div>
+      <div class="text-xs opacity-65 mt-2">Source: WAQI. Forecast not supplied is shown as —. Dated records are preferred.</div>
       </div>
-
-  # Six-day outlook. Use dated forecast rows when available; legacy daily
-  # attributes remain a fallback if Multiscrape serializes forecast as text.
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
     card_mod:
       style: |
         ha-card {
@@ -189,97 +1078,6 @@ cards:
           max-width: 100%;
           box-sizing: border-box;
         }
-    content: |-
-      {% set today = now().date() %}
-      {% set measures = [
-        ('PM2.5','sensor.waqi_dailyforecast_pm25','avg'),
-        ('PM10','sensor.waqi_dailyforecast_pm10','avg'),
-        ('Ozone','sensor.waqi_dailyforecast_ozone','avg'),
-        ('UV max','sensor.waqi_dailyforecast_uvi','max')
-      ] %}
-      {% macro cell_colour(v, uv) -%}
-        {%- if v is none or v < 0 -%}var(--secondary-text-color)
-        {%- elif uv -%}
-          {%- if v < 3 -%}#4ade80
-          {%- elif v < 6 -%}#fbbf24
-          {%- elif v < 8 -%}#fb923c
-          {%- elif v < 11 -%}#f87171
-          {%- else -%}#c084fc
-          {%- endif -%}
-        {%- elif v <= 50 -%}#4ade80
-        {%- elif v <= 100 -%}#fbbf24
-        {%- elif v <= 150 -%}#fb923c
-        {%- elif v <= 200 -%}#f87171
-        {%- elif v <= 300 -%}#c084fc
-        {%- else -%}#fb7185
-        {%- endif -%}
-      {%- endmacro %}
-      {% set ns = namespace(rows=[],relative=false) %}
-      {% for label,entity,stat in measures %}
-        {% set raw = state_attr(entity,'forecast') %}
-        {% set rows = raw | from_json(none) if raw is string else raw %}
-        {% set dated = rows is sequence and rows is not string and rows is not mapping %}
-        {% set series = namespace(values=[]) %}
-        {% for n in range(6) %}
-          {% set date = (today + timedelta(days=n)).isoformat() %}
-          {% if dated %}
-            {% set value = rows | selectattr('day','defined') | selectattr('day','eq',date)
-                | map(attribute=stat) | first | default(none) | float(none) %}
-          {% else %}
-            {% set value = state_attr(entity,n ~ 'd') | float(none) %}
-            {% if value is not none %}
-              {% set ns.relative = true %}
-            {% endif %}
-          {% endif %}
-          {% set series.values = series.values + [value if value is not none and value >= 0 else none] %}
-        {% endfor %}
-        {% set ns.rows = ns.rows + [{'label':label,'uv':stat == 'max','values':series.values}] %}
-      {% endfor %}
-
-      <div class="p-2">
-        <div class="flex justify-between items-center gap-2 px-1 mb-2">
-          <div class="text-sm font-semibold">Daily forecast</div>
-          <div class="text-xs opacity-60">Average AQI · Peak UV</div>
-        </div>
-
-        <table style="width:100%;table-layout:fixed;border-collapse:separate;border-spacing:2px;font-size:11px;font-variant-numeric:tabular-nums">
-          <colgroup>
-            <col style="width:60px">
-            {% for n in range(6) %}<col>{% endfor %}
-          </colgroup>
-          <thead>
-            <tr>
-              <th scope="col"></th>
-              {% for n in range(6) %}
-                {% set d = today + timedelta(days=n) %}
-                <th scope="col" style="text-align:center;padding:4px 0;font-weight:600;border-radius:6px;background:{{ 'rgba(96,165,250,.15)' if n == 0 else 'transparent' }}">
-                  <div>{{ 'Today' if n == 0 else d.strftime('%a') }}</div>
-                  <div style="font-size:9px;font-weight:400;opacity:.65">{{ d.strftime('%d/%m') }}</div>
-                </th>
-              {% endfor %}
-            </tr>
-          </thead>
-          <tbody>
-            {% for row in ns.rows %}
-              <tr>
-                <th scope="row" style="font-size:11px;font-weight:500;text-align:left;padding:5px 2px;white-space:nowrap">{{ row.label }}</th>
-                {% for value in row['values'] %}
-                  <td style="text-align:center;font-weight:600;font-size:14px;padding:8px 0;border-radius:6px;background:{{ 'rgba(96,165,250,.10)' if loop.first else 'rgba(128,128,128,.06)' }};color:{{ cell_colour(value,row.uv) }}">
-                    {{ ('%.0f' | format(value)) if value is not none else '—' }}
-                  </td>
-                {% endfor %}
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-        {% if ns.relative %}
-          <div class="text-xs opacity-60 px-1 mt-1">Some rows use relative forecast attributes from the last scrape.</div>
-        {% endif %}
-        <div class="text-xs opacity-60 px-1 mt-1">Source: WAQI · — = forecast not supplied</div>
-      </div>
-
-  # Keep the original station history, rather than replacing it with the new,
-  # less frequently polled Multiscrape entity.
   - type: custom:statistics-graph-chart-card
     card_header: Air quality · 72 hours
     hours_to_show: 72
@@ -294,7 +1092,7 @@ cards:
       - entity: sensor.waqi_tamworth_north_west_slopes
         name: Hourly maximum AQI
         aggregate_func: max
-        color: "#60a5fa"
+        color: '#60a5fa'
         decimals: 0
         show_state: false
         show_trend_icon: false

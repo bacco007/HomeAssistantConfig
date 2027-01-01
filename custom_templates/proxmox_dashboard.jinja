@@ -1,0 +1,114 @@
+{# Dashboard-local Proxmox discovery. Existing proxmox.jinja is not modified. #}
+{# Current integration registry determines membership. Host names can be reused.
+   Do not exclude unavailable nodes: temporary outages must remain visible. #}
+{% macro panel_entity(device, domain, suffix, returns) -%}
+  {% set ns = namespace(id=none, score=-1) %}
+  {% for candidate in device.entities | sort if candidate.startswith(domain ~ '.') %}
+    {% set object_id = candidate.split('.',1)[1] %}
+    {% set exact = object_id.endswith('_' ~ suffix) %}
+    {% if exact or object_id | regex_search('_' ~ suffix ~ '_[0-9]+$') %}
+      {% set score = (2 if has_value(candidate) else 0) + (1 if exact else 0) %}
+      {% if score > ns.score %}
+        {% set ns.id = candidate %}
+        {% set ns.score = score %}
+      {% endif %}
+    {% endif %}
+  {% endfor %}
+  {% do returns(ns.id) %}
+{%- endmacro %}
+
+{% macro panel_state(device, domain, suffix, returns) -%}
+  {% set find = panel_entity | as_function %}
+  {% set id = find(device,domain,suffix) %}
+  {% do returns(states(id) if id else 'unknown') %}
+{%- endmacro %}
+
+{% macro panel_number(device, suffix, returns) -%}
+  {% set read = panel_state | as_function %}
+  {% set n = read(device,'sensor',suffix) | float(none) %}
+  {% do returns(n if n is not none and n == n and -1e308 < n < 1e308 else none) %}
+{%- endmacro %}
+
+{% macro panel_devices(returns) -%}
+  {% set entities = (integration_entities('proxmoxve_custom') | list + integration_entities('proxmoxve') | list) | unique | list %}
+  {% set ns = namespace(ids=[], raw=[], nodes=[], devices=[]) %}
+  {% set read = panel_state | as_function %}
+  {% for entity in entities %}
+    {% set id = device_id(entity) %}
+    {% if id and id not in ns.ids %}
+      {% set ns.ids = ns.ids + [id] %}
+    {% endif %}
+  {% endfor %}
+  {% for id in ns.ids %}
+    {% set name = device_attr(id,'name') or id %}
+    {% set category = name.split(' ')[0] | lower %}
+    {% set ns.raw = ns.raw + [{
+      'id':id, 'name':name, 'label':device_attr(id,'name_by_user') or name,
+      'category':category, 'entities':device_entities(id)|select('in',entities)|list
+    }] %}
+    {% if category == 'node' %}
+      {% set ns.nodes = ns.nodes + [name[5:]|lower] %}
+    {% endif %}
+  {% endfor %}
+  {% for d in ns.raw %}
+    {% set reported = read(d,'sensor','node') | lower %}
+    {% set host = d.name[5:]|lower if d.category == 'node' else
+        reported if reported not in ['unknown','unavailable','none',''] else 'unknown' %}
+    {# Storage, disk and ZFS device names contain their node even when offline.
+       Do not infer a guest's host from its name or hide an unresolved guest. #}
+    {% if host == 'unknown' and d.category in ['storage','disk','zfs'] and ' ' in d.name %}
+      {% set candidate = d.name.split(' ',1)[1].split('/')[0].split(':')[0].split(' ')[0]|lower %}
+      {% if candidate in ns.nodes %}
+        {% set host = candidate %}
+      {% endif %}
+    {% endif %}
+    {% set ns.devices = ns.devices + [dict(d,host=host)] %}
+  {% endfor %}
+  {% do returns(ns.devices | sort(attribute='name')) %}
+{%- endmacro %}
+
+{% macro panel_guest_status(device, returns) -%}
+  {% set read = panel_state | as_function %}
+  {% set binary = read(device,'binary_sensor','status') %}
+  {% set enum = read(device,'sensor','status') | lower %}
+  {% if binary == 'on' and enum == 'stopped' or binary == 'off' and enum == 'running' %}
+    {% do returns('inconsistent') %}
+  {% elif enum in ['running','stopped'] %}
+    {% do returns(enum) %}
+  {% elif binary == 'on' %}
+    {% do returns('running') %}
+  {% elif binary == 'off' %}
+    {% do returns('stopped') %}
+  {% else %}
+    {% do returns('unknown') %}
+  {% endif %}
+{%- endmacro %}
+
+{% macro panel_bar(label,value,neutral=false) -%}
+  {% set valid = value is not none and 0 <= value <= 100 %}
+  {% set colour = 'var(--secondary-text-color)' if not valid else
+    '#60a5fa' if neutral else '#f87171' if value >= 90 else '#fbbf24' if value >=75 else '#60a5fa' %}
+  <div style="min-width:0;margin:4px 0">
+    <div style="display:flex;justify-content:space-between;gap:4px;align-items:baseline;font-size:11px">
+      <span style="opacity:.75">{{ label|e }}</span>
+      <strong style="color:{{ colour }}">{{ ('%.1f'|format(value)) ~ '%' if valid else '—' }}</strong>
+    </div>
+    <div style="height:6px;background:rgba(128,128,128,.16);border-radius:5px;overflow:hidden;margin-top:5px">
+      <div style="height:100%;background:{{ colour }};width:{{ value if valid else 0 }}%"></div>
+    </div>
+  </div>
+{%- endmacro %}
+
+{% macro panel_row(label,value,colour='var(--primary-text-color)') -%}
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:6px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px">
+    <span style="color:var(--secondary-text-color);overflow-wrap:anywhere">{{ label|e }}</span>
+    <strong style="text-align:right;color:{{ colour }};overflow-wrap:anywhere">{{ value|e if value is not none else '—' }}</strong>
+  </div>
+{%- endmacro %}
+
+{% macro panel_tile(label,value,colour='var(--primary-text-color)') -%}
+  <div style="background:rgba(128,128,128,.075);border-radius:8px;padding:8px;min-width:0">
+    <div style="font-size:11px;opacity:.75">{{ label|e }}</div>
+    <div style="font-size:18px;font-weight:650;color:{{ colour }};overflow-wrap:anywhere">{{ value|e if value is not none else '—' }}</div>
+  </div>
+{%- endmacro %}

@@ -1219,6 +1219,12 @@
       "id": "impactapps_com_au"
     },
     {
+      "title": "Randwick City Council",
+      "module": "randwick_nsw_gov_au",
+      "default_params": {},
+      "id": "randwick_nsw_gov_au"
+    },
+    {
       "title": "RecycleSmart",
       "module": "recyclesmart_com",
       "default_params": {},
@@ -10458,6 +10464,12 @@
       "id": "mulhouse_alsace_fr"
     },
     {
+      "title": "Val de Garonne Agglom\u00e9ration",
+      "module": "valdegaronne_fr",
+      "default_params": {},
+      "id": "valdegaronne_fr"
+    },
+    {
       "title": "Val \u00e8s Dunes",
       "module": "valesdunes_fr",
       "default_params": {},
@@ -18817,11 +18829,11 @@
     },
     {
       "title": "Kreiswerke Schmalkalden-Meiningen GmbH",
-      "module": "hausmuell_info",
+      "module": "awido_de",
       "default_params": {
-        "subdomain": "schmalkalden-meiningen"
+        "customer": "kwsm"
       },
-      "id": "hausmuell_info"
+      "id": "awido_de"
     },
     {
       "title": "Kreiswirtschaftsbetriebe Goslar",
@@ -20057,6 +20069,14 @@
         "state": "Hessen"
       },
       "id": "lobbe_app"
+    },
+    {
+      "title": "Liederbach (MyMuell App)",
+      "module": "jumomind_de",
+      "default_params": {
+        "service_id": "mymuell"
+      },
+      "id": "jumomind_de"
     },
     {
       "title": "Lieg",
@@ -23105,18 +23125,18 @@
       "id": "abfallnavi_de"
     },
     {
-      "title": "Stadt Ansbach",
-      "module": "stadt_ansbach_de",
-      "default_params": {},
-      "id": "stadt_ansbach_de"
-    },
-    {
-      "title": "Stadt Ansbach",
+      "title": "Stadt Ansbach (ICS, recommended)",
       "module": "ics",
       "default_params": {
         "regex": "^(.+?) - .+$"
       },
       "id": "ics_p_42_net_de"
+    },
+    {
+      "title": "Stadt Ansbach (PDF)",
+      "module": "stadt_ansbach_de",
+      "default_params": {},
+      "id": "stadt_ansbach_de"
     },
     {
       "title": "Stadt Arnsberg",
@@ -25540,28 +25560,28 @@
   ],
   "Hungary": [
     {
-      "title": "AKSD Debrecen",
+      "title": "A.K.S.D. V\u00e1rosgazd. Kft. (Debrecen)",
       "module": "aksd_hu",
       "default_params": {},
       "id": "aksd_hu"
     },
     {
-      "title": "AVAR AJKA V\u00e1rosgazd\u00e1lkod\u00e1si \u00e9s Hullad\u00e9kgazd\u00e1lkod\u00e1si K\u00f6zszolg\u00e1ltat\u00f3 Nonprofit Kft.",
+      "title": "AVAR AJKA Nonprofit Kft.",
       "module": "avarajkakft_hu",
       "default_params": {},
       "id": "avarajkakft_hu"
     },
     {
-      "title": "Balatonalm\u00e1di Kommun\u00e1lis \u00e9s Szolg\u00e1ltat\u00f3 Nonprofit Kft. (BALKOM)",
-      "module": "balkom_hu",
-      "default_params": {},
-      "id": "balkom_hu"
-    },
-    {
-      "title": "Balatonf\u00fcredi Hullad\u00e9kgazd\u00e1lkod\u00e1si Nonprofit Kft.",
+      "title": "Balatonf\u00fcredi Hullad\u00e9kgazd. Nonprofit Kft.",
       "module": "bfhullkft_hu",
       "default_params": {},
       "id": "bfhullkft_hu"
+    },
+    {
+      "title": "BALKOM Balatonalm\u00e1di Nonprofit Kft.",
+      "module": "balkom_hu",
+      "default_params": {},
+      "id": "balkom_hu"
     },
     {
       "title": "Collect Viridis Kft.",
@@ -25582,12 +25602,10 @@
       "id": "dtkh_hu"
     },
     {
-      "title": "Dunaf\u00f6ldv\u00e1r",
-      "module": "dunanett_hu",
-      "default_params": {
-        "municipality": "Dunaf\u00f6ldv\u00e1r"
-      },
-      "id": "dunanett_hu"
+      "title": "Dunakeszi K\u00f6z\u00fczemi Nonprofit Kft.",
+      "module": "dkkozuzemi_hu",
+      "default_params": {},
+      "id": "dkkozuzemi_hu"
     },
     {
       "title": "Dunanett Nonprofit Kft.",
@@ -25596,28 +25614,28 @@
       "id": "dunanett_hu"
     },
     {
-      "title": "D\u00e9l-Kom D\u00e9l-Dun\u00e1nt\u00fali Kommun\u00e1lis Szolg\u00e1ltat\u00f3 Nonprofit Kft.",
+      "title": "D\u00e9l-Kom D\u00e9l-Dun\u00e1nt\u00fali Nonprofit Kft.",
       "module": "delkom_hu",
       "default_params": {},
       "id": "delkom_hu"
     },
     {
-      "title": "FKF Buda\u00f6rs",
-      "module": "fkf_bo_hu",
-      "default_params": {},
-      "id": "fkf_bo_hu"
-    },
-    {
-      "title": "GEO-Csob\u00e1nc Kft. (formerly NHSZ Tapolca)",
+      "title": "GEO-Csob\u00e1nc Kft. (Tapolca)",
       "module": "geo_tapolca_hu",
       "default_params": {},
       "id": "geo_tapolca_hu"
     },
     {
-      "title": "Gy\u0151ri Hullad\u00e9kgazd\u00e1lkod\u00e1si Nonprofit Kft.",
+      "title": "Gy\u0151ri Hullad\u00e9kgazd. Nonprofit Kft.",
       "module": "gyhg_hu",
       "default_params": {},
       "id": "gyhg_hu"
+    },
+    {
+      "title": "G\u00f6di Hullad\u00e9kgazd. Nonprofit Kft.",
+      "module": "godihulladek_hu",
+      "default_params": {},
+      "id": "godihulladek_hu"
     },
     {
       "title": "Inno-Szolnok Nonprofit Kft.",
@@ -25626,19 +25644,19 @@
       "id": "inno_szolnok_hu"
     },
     {
-      "title": "Kaposv\u00e1ri Hullad\u00e9kgazd\u00e1lkod\u00e1si Nonprofit Kft.",
+      "title": "Kaposv\u00e1ri Hullad\u00e9kgazd. Nonprofit Kft.",
       "module": "khg_hu",
       "default_params": {},
       "id": "khg_hu"
     },
     {
-      "title": "Kisalf\u00f6ldi Hullad\u00e9kgazd\u00e1lkod\u00e1si Nonprofit Kft.",
+      "title": "Kisalf\u00f6ldi Hullad\u00e9kgazd. Nonprofit Kft.",
       "module": "kisalfoldikhk_hu",
       "default_params": {},
       "id": "kisalfoldikhk_hu"
     },
     {
-      "title": "K\u00d6ZSZOLG P\u00e1pai K\u00f6ztisztas\u00e1gi \u00e9s Szolg\u00e1ltat\u00f3 Nonprofit Kft.",
+      "title": "K\u00d6ZSZOLG P\u00e1pai Nonprofit Kft.",
       "module": "kozszolg_hu",
       "default_params": {},
       "id": "kozszolg_hu"
@@ -25650,16 +25668,28 @@
       "id": "lentihuke_hu"
     },
     {
-      "title": "MiReHu Miskolci Region\u00e1lis Hullad\u00e9kgazd\u00e1lkod\u00e1si Nonprofit Kft.",
+      "title": "MiReHu Miskolci Nonprofit Kft.",
       "module": "mirehu_hu",
       "default_params": {},
       "id": "mirehu_hu"
     },
     {
-      "title": "MOHU Budapest",
+      "title": "MOHU BUDAPEST Zrt. (Budapest)",
       "module": "mohu_bp_hu",
       "default_params": {},
       "id": "mohu_bp_hu"
+    },
+    {
+      "title": "MOHU BUDAPEST Zrt. (Buda\u00f6rs)",
+      "module": "fkf_bo_hu",
+      "default_params": {},
+      "id": "fkf_bo_hu"
+    },
+    {
+      "title": "MOHU BUDAPEST Zrt. (Szentendre, Pom\u00e1z, F\u00f3t, P\u00e9cel, ...)",
+      "module": "mohu_agglomeracio_hu",
+      "default_params": {},
+      "id": "mohu_agglomeracio_hu"
     },
     {
       "title": "MOHU Miskolc Kft.",
@@ -25668,15 +25698,13 @@
       "id": "mohumiskolc_hu"
     },
     {
-      "title": "Nagyvenyim",
-      "module": "dunanett_hu",
-      "default_params": {
-        "municipality": "Nagyvenyim"
-      },
-      "id": "dunanett_hu"
+      "title": "MTKSZ Marcali \u00e9s T\u00e9rs\u00e9ge Nonprofit Kft.",
+      "module": "mtksz_hu",
+      "default_params": {},
+      "id": "mtksz_hu"
     },
     {
-      "title": "NHSZ Szolnok K\u00f6zszolg\u00e1ltat\u00f3 Nonprofit Kft.",
+      "title": "NHSZ Szolnok Nonprofit Kft.",
       "module": "nhszszolnok_hu",
       "default_params": {},
       "id": "nhszszolnok_hu"
@@ -25700,73 +25728,49 @@
       "id": "pelsokom_hu"
     },
     {
-      "title": "Perk\u00e1ta",
-      "module": "dunanett_hu",
-      "default_params": {
-        "municipality": "Perk\u00e1ta"
-      },
-      "id": "dunanett_hu"
-    },
-    {
-      "title": "Pusztaszabolcs",
-      "module": "dunanett_hu",
-      "default_params": {
-        "municipality": "Pusztaszabolcs"
-      },
-      "id": "dunanett_hu"
-    },
-    {
-      "title": "R\u00e1calm\u00e1s",
-      "module": "dunanett_hu",
-      "default_params": {
-        "municipality": "R\u00e1calm\u00e1s"
-      },
-      "id": "dunanett_hu"
-    },
-    {
       "title": "Si\u00f3kom Nonprofit Kft.",
       "module": "siokom_hu",
       "default_params": {},
       "id": "siokom_hu"
     },
     {
-      "title": "STKH Sopron \u00e9s T\u00e9rs\u00e9ge",
+      "title": "STKH Sopron \u00e9s T\u00e9rs\u00e9ge Nonprofit Kft.",
       "module": "stkh_hu",
       "default_params": {},
       "id": "stkh_hu"
     },
     {
-      "title": "Szegedi Hullad\u00e9kgazd\u00e1lkod\u00e1si Nonprofit Kft.",
+      "title": "Szegedi Hullad\u00e9kgazd. Nonprofit Kft.",
       "module": "szegedihulladek_hu",
       "default_params": {},
       "id": "szegedihulladek_hu"
     },
     {
-      "title": "Szelekt\u00edv Hullad\u00e9khasznos\u00edt\u00f3 \u00e9s K\u00f6rnyezetv\u00e9delmi Nonprofit Kft.",
+      "title": "Szelekt\u00edv Hullad\u00e9khasznos\u00edt\u00f3 Nonprofit Kft.",
       "module": "szelektivkft_hu",
       "default_params": {},
       "id": "szelektivkft_hu"
     },
     {
-      "title": "SZOVA Szombathelyi Vagyonhasznos\u00edt\u00f3 \u00e9s V\u00e1rosgazd\u00e1lkod\u00e1si Nonprofit Zrt.",
+      "title": "SZOVA Szombathelyi Nonprofit Zrt.",
       "module": "szova_hu",
       "default_params": {},
       "id": "szova_hu"
     },
     {
-      "title": "TAPPE Hullad\u00e9kgazd\u00e1lkod\u00e1si K\u00f6ztisztas\u00e1gi, Szolg\u00e1ltat\u00f3 Kft.",
+      "title": "TAPPE Hullad\u00e9kgazd. Kft.",
       "module": "tappe_hu",
       "default_params": {},
       "id": "tappe_hu"
     },
     {
-      "title": "VERTIKAL Group",
+      "title": "VERTIKAL Group Nyrt. (G\u00f6d\u00f6ll\u0151, V\u00e1c, Veresegyh\u00e1z)",
       "module": "ugyfelszolgalat_vertikalgroup_hu",
       "default_params": {},
       "id": "ugyfelszolgalat_vertikalgroup_hu"
     },
     {
-      "title": "VERTIKAL Group Nyrt. and Alisca Terra Region\u00e1lis Hullad\u00e9kgazd\u00e1lkod\u00e1si Nonprofit Kft.",
+      "title": "VERTIKAL Group Nyrt. \u00e9s Alisca Terra Nonprofit Kft.",
       "module": "vertikalgroup_hu",
       "default_params": {},
       "id": "vertikalgroup_hu"
@@ -25778,22 +25782,28 @@
       "id": "viridis_pannonia_hu"
     },
     {
-      "title": "V\u00e1rpalotai K\u00f6zszolg\u00e1ltat\u00f3 Nonprofit Kft.",
+      "title": "V\u00e1rpalotai K\u00f6zszolg. Nonprofit Kft.",
       "module": "vknk_hu",
       "default_params": {},
       "id": "vknk_hu"
     },
     {
-      "title": "Zalai K\u00f6zszolg\u00e1ltat\u00f3 Nonprofit Kft. (ZKN)",
-      "module": "zkn_hu",
-      "default_params": {},
-      "id": "zkn_hu"
-    },
-    {
-      "title": "ZALAISPA Region\u00e1lis Hullad\u00e9kgazd\u00e1lkod\u00e1si \u00e9s K\u00f6rnyezetv\u00e9delmi Nonprofit Zrt.",
+      "title": "ZALAISPA Region\u00e1lis Nonprofit Zrt.",
       "module": "zalaispa_hu",
       "default_params": {},
       "id": "zalaispa_hu"
+    },
+    {
+      "title": "Zempl\u00e9ni Z.H.K. Nonprofit Kft.",
+      "module": "zhk_hu",
+      "default_params": {},
+      "id": "zhk_hu"
+    },
+    {
+      "title": "ZKN Zalai K\u00f6zszolg. Nonprofit Kft.",
+      "module": "zkn_hu",
+      "default_params": {},
+      "id": "zkn_hu"
     },
     {
       "title": "ZV Z\u00f6ld V\u00f6lgy Nonprofit Kft.",
@@ -25808,7 +25818,7 @@
       "id": "eakhulladek_hu"
     },
     {
-      "title": "\u00c9TH (\u00c9rd, Di\u00f3sd, R\u00e1ckereszt\u00far, S\u00f3sk\u00fat, T\u00e1rnok)",
+      "title": "\u00c9TH \u00c9rd \u00e9s T\u00e9rs\u00e9ge Nonprofit Kft.",
       "module": "eth_erd_hu",
       "default_params": {},
       "id": "eth_erd_hu"
@@ -43476,6 +43486,14 @@
       "id": "bochnia_gmina_pl"
     },
     {
+      "title": "Cieszyn",
+      "module": "ekostela_pl",
+      "default_params": {
+        "municipality": "Cieszyn"
+      },
+      "id": "ekostela_pl"
+    },
+    {
       "title": "Cikowice",
       "module": "bochnia_gmina_pl",
       "default_params": {
@@ -43536,6 +43554,12 @@
       "module": "ecoszczecin_pl",
       "default_params": {},
       "id": "ecoszczecin_pl"
+    },
+    {
+      "title": "Eko Stela",
+      "module": "ekostela_pl",
+      "default_params": {},
+      "id": "ekostela_pl"
     },
     {
       "title": "EKO-REGION (Gmina Szczerc\u00f3w)",
@@ -43832,6 +43856,14 @@
         "owner": "Gmina Kluczbork"
       },
       "id": "sims_pl"
+    },
+    {
+      "title": "Gmina Kobierzyce",
+      "module": "kiedyodpady_pl",
+      "default_params": {
+        "municipality": "kobierzyce"
+      },
+      "id": "kiedyodpady_pl"
     },
     {
       "title": "Gmina Kolbudy",
@@ -44542,10 +44574,26 @@
       "id": "ecoharmonogram_pl"
     },
     {
+      "title": "Ha\u017clach",
+      "module": "ekostela_pl",
+      "default_params": {
+        "municipality": "Ha\u017clach"
+      },
+      "id": "ekostela_pl"
+    },
+    {
       "title": "Hemar (ichisystem.eu)",
       "module": "ichisystem_eu",
       "default_params": {},
       "id": "ichisystem_eu"
+    },
+    {
+      "title": "Istebna",
+      "module": "ekostela_pl",
+      "default_params": {
+        "municipality": "Istebna"
+      },
+      "id": "ekostela_pl"
     },
     {
       "title": "I\u0142\u017ca",
@@ -44926,6 +44974,14 @@
       "id": "sims_pl"
     },
     {
+      "title": "Skocz\u00f3w",
+      "module": "ekostela_pl",
+      "default_params": {
+        "municipality": "Skocz\u00f3w"
+      },
+      "id": "ekostela_pl"
+    },
+    {
       "title": "SmiecioPlan",
       "module": "smiecioplan_pl",
       "default_params": {},
@@ -45080,6 +45136,14 @@
       "module": "wieliczka_kiedyodpady_pl",
       "default_params": {},
       "id": "wieliczka_kiedyodpady_pl"
+    },
+    {
+      "title": "Wis\u0142a",
+      "module": "ekostela_pl",
+      "default_params": {
+        "municipality": "Wis\u0142a"
+      },
+      "id": "ekostela_pl"
     },
     {
       "title": "Wola Nieszkowska",
@@ -46710,6 +46774,12 @@
       "module": "uddevallaenergi_se",
       "default_params": {},
       "id": "uddevallaenergi_se"
+    },
+    {
+      "title": "Ulricehamns Energi (UEAB)",
+      "module": "ueab_se",
+      "default_params": {},
+      "id": "ueab_se"
     },
     {
       "title": "Ume\u00e5",

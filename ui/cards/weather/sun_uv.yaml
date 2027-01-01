@@ -10,8 +10,364 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - binary_sensor.protection_window
+      - sensor.current_uv_index
+      - sensor.current_uv_level
+      - sensor.home_current_season
+      - sensor.home_daylight_trend
+      - sensor.home_meteorological_current_season
+      - sensor.home_meteorological_next_season_change
+      - sensor.home_next_season_change
+      - sensor.max_uv_index
+      - sensor.north_tamworth_sensors_moon_phase
+      - sensor.st_00056115_illuminance
+      - sensor.st_00056115_irradiance
+      - sensor.st_00056115_uv_index
+      - sensor.tbsmarthome_sun_dawn
+      - sensor.tbsmarthome_sun_daylight
+      - sensor.tbsmarthome_sun_dusk
+      - sensor.tbsmarthome_sun_elevation
+      - sensor.tbsmarthome_sun_rising
+      - sensor.tbsmarthome_sun_setting
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-reading]'
+        type: text
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+
+          const d=this.dataset, id=d.reading, n=num(id);
+          if (!available(id)) return '—';
+          if (d.kind==='state') return raw(id).replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
+          if(n===null || (d.nonnegative==='true' && n<0)) return '—';
+          const value=n*Number(d.factor||1);
+          if(!Number.isFinite(value))return '—';
+          const u=d.unit ?? attributesFor(id).unit_of_measurement ?? '';
+          return (d.signed==='true' && value>0?'+':'')+value.toFixed(Number(d.decimals||'1'))+(u?' '+u:'');
+      - selector: '[data-clock]'
+        type: text
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+          // Use HA's configured timezone rather than the viewing device timezone.
+          let tz = hass.config?.time_zone || 'Australia/Sydney';
+          try { new Intl.DateTimeFormat('en-AU',{timeZone:tz}).format(0); } catch { tz='Australia/Sydney'; }
+          const stamp = v => {
+            if(typeof v!=='string' || !/^\d{4}-\d{2}-\d{2}[T ].*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v)) return null;
+            const n=Date.parse(v); return Number.isFinite(n)?n:null;
+          };
+          const local = (ms, options) => ms===null ? '—' : new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(ms);
+          const iso = ms => {
+            const parts = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
+            const get = type => parts.find(p=>p.type===type)?.value;
+            return get('year')+'-'+get('month')+'-'+get('day');
+          };
+          const today = iso(Date.now());
+          // Calendar arithmetic uses UTC date-only values, not 24h local-day increments.
+          const dayPlus = offset => new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+          const dayLabel = (day, opts) => new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',...opts}).format(Date.parse(day+'T00:00:00Z'));
+          const fmtTime = ms => local(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const fmtStamp = ms => ms===null ? '—' : local(ms,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const dailyDate = v => {
+            const t=stamp(v); if(t!==null)return iso(t);
+            // Naive daily records are calendar dates from the provider.
+            if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$)/.test(v)) {
+              const d=v.slice(0,10), t=Date.parse(d+'T00:00:00Z');
+              return Number.isFinite(t) && new Date(t).toISOString().slice(0,10)===d ? d:null;
+            }
+            return null;
+          };
+
+          const d=this.dataset, t=available(d.clock)?stamp(raw(d.clock)):null;
+          if(t===null)return '—';
+          if(d.format==='date')return local(t,{day:'2-digit',month:'short',year:'numeric'});
+          if(d.format==='time')return fmtTime(t);
+          return fmtStamp(t);
+      - selector: '[data-uv-value]'
+        type: text
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+
+          const uv=nn(num('sensor.st_00056115_uv_index'));
+          const colour=uv===null?'var(--secondary-text-color)':uv<3?'#4ade80':uv<6?'#fbbf24':uv<8?'#fb923c':uv<11?'#f87171':'#c084fc';
+          const label=uv===null?'Unavailable':uv<3?'Low':uv<6?'Moderate':uv<8?'High':uv<11?'Very high':'Extreme';
+
+          return f(uv,1);
+      - selector: '[data-uv-label]'
+        type: text
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+
+          const uv=nn(num('sensor.st_00056115_uv_index'));
+          const colour=uv===null?'var(--secondary-text-color)':uv<3?'#4ade80':uv<6?'#fbbf24':uv<8?'#fb923c':uv<11?'#f87171':'#c084fc';
+          const label=uv===null?'Unavailable':uv<3?'Low':uv<6?'Moderate':uv<8?'High':uv<11?'Very high':'Extreme';
+
+          return label;
+      - selector: '[data-uv-value]'
+        type: style
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+
+          const uv=nn(num('sensor.st_00056115_uv_index'));
+          const colour=uv===null?'var(--secondary-text-color)':uv<3?'#4ade80':uv<6?'#fbbf24':uv<8?'#fb923c':uv<11?'#f87171':'#c084fc';
+          const label=uv===null?'Unavailable':uv<3?'Low':uv<6?'Moderate':uv<8?'High':uv<11?'Very high':'Extreme';
+
+          return 'color:'+colour;
+      - selector: '[data-uv-label]'
+        type: style
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+
+          const uv=nn(num('sensor.st_00056115_uv_index'));
+          const colour=uv===null?'var(--secondary-text-color)':uv<3?'#4ade80':uv<6?'#fbbf24':uv<8?'#fb923c':uv<11?'#f87171':'#c084fc';
+          const label=uv===null?'Unavailable':uv<3?'Low':uv<6?'Moderate':uv<8?'High':uv<11?'Very high':'Extreme';
+
+          return 'color:'+colour;
+      - selector: '[data-uv-bar]'
+        type: style
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+
+          const uv=nn(num('sensor.st_00056115_uv_index'));
+          const colour=uv===null?'var(--secondary-text-color)':uv<3?'#4ade80':uv<6?'#fbbf24':uv<8?'#fb923c':uv<11?'#f87171':'#c084fc';
+          const label=uv===null?'Unavailable':uv<3?'Low':uv<6?'Moderate':uv<8?'High':uv<11?'Very high':'Extreme';
+
+          return 'width:'+(uv===null?0:Math.min(100,uv/12*100))+'%;background:'+colour;
+      - selector: '[data-window]'
+        type: text
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+
+          return raw('binary_sensor.protection_window')==='on'?'Protection window reported':raw('binary_sensor.protection_window')==='off'?'Outside protection window':'Window unavailable';
+    content: |-
+      <div class="@container p-2 min-w-0 space-y-2">
+      <div class="grid grid-cols-2 gap-2">
+      <button type="button" data-entity="sensor.st_00056115_uv_index" aria-label="Local measured UV details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs opacity-75">Local measured UV</div>
+      <div class="text-3xl font-semibold" data-uv-value>—</div>
+      <div data-uv-label class="text-xs font-semibold">Unavailable</div>
+      <div class="h-2 rounded-full overflow-hidden mt-2" style="background:rgba(128,128,128,.15)">
+      <div data-uv-bar class="h-full" style="width:0%"></div></div>
+      </button>
+      <button type="button" data-entity="sensor.current_uv_index" aria-label="OpenUV estimated index details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs opacity-75">OpenUV estimated</div>
+      <div class="text-2xl">
+      <span class="font-semibold tabular-nums" style="color:#fbbf24;overflow-wrap:anywhere" data-reading="sensor.current_uv_index" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span></div>
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.current_uv_level" data-decimals="1" data-factor="1" data-kind="state" data-nonnegative="false" data-signed="false">—</span>
+      </button>
+      </div>
+      <button type="button" data-entity="sensor.max_uv_index" aria-label="OpenUV maximum details" class="w-full flex flex-wrap justify-between items-baseline gap-2 text-left py-1.5 focus-visible:outline cursor-pointer" style="border:0;background:none;border-top:1px solid rgba(128,128,128,.12);color:inherit">
+      <span class="text-sm opacity-75">OpenUV maximum</span>
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.max_uv_index" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span>
+      </button>
+      <button type="button" data-entity="binary_sensor.protection_window" aria-label="OpenUV protection window details" class="w-full text-left p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <span data-window class="text-xs">Window unavailable</span>
+      </button>
+      <div class="grid grid-cols-2 @md:grid-cols-4 gap-2">
+      <button type="button" data-entity="sensor.tbsmarthome_sun_rising" aria-label="Sunrise details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs opacity-75">
+      <ha-icon icon="mdi:weather-sunset-up" style="--mdc-icon-size:17px;color:#fbbf24;flex-shrink:0"></ha-icon> Sunrise</div>
+      <div class="text-lg">
+      <span data-clock="sensor.tbsmarthome_sun_rising" data-format="time" class="font-semibold">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.tbsmarthome_sun_setting" aria-label="Sunset details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs opacity-75">
+      <ha-icon icon="mdi:weather-sunset-down" style="--mdc-icon-size:17px;color:#fbbf24;flex-shrink:0"></ha-icon> Sunset</div>
+      <div class="text-lg">
+      <span data-clock="sensor.tbsmarthome_sun_setting" data-format="time" class="font-semibold">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.tbsmarthome_sun_dawn" aria-label="Civil dawn details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs opacity-75">
+      <ha-icon icon="mdi:weather-sunset-up" style="--mdc-icon-size:17px;color:#fbbf24;flex-shrink:0"></ha-icon> Civil dawn</div>
+      <div class="text-lg">
+      <span data-clock="sensor.tbsmarthome_sun_dawn" data-format="time" class="font-semibold">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.tbsmarthome_sun_dusk" aria-label="Civil dusk details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs opacity-75">
+      <ha-icon icon="mdi:weather-sunset-down" style="--mdc-icon-size:17px;color:#fbbf24;flex-shrink:0"></ha-icon> Civil dusk</div>
+      <div class="text-lg">
+      <span data-clock="sensor.tbsmarthome_sun_dusk" data-format="time" class="font-semibold">—</span></div>
+      </button>
+      </div>
+      <div class="grid grid-cols-2 @lg:grid-cols-3 gap-2">
+      <button type="button" data-entity="sensor.tbsmarthome_sun_daylight" aria-label="Daylight details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs flex items-center gap-1 opacity-75">
+      <ha-icon icon="mdi:clock-outline" style="--mdc-icon-size:17px;color:#fbbf24;flex-shrink:0"></ha-icon>Daylight</div>
+      <div class="text-lg mt-1 leading-tight">
+      <span class="font-semibold tabular-nums" style="color:#fbbf24;overflow-wrap:anywhere" data-reading="sensor.tbsmarthome_sun_daylight" data-decimals="2" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.tbsmarthome_sun_elevation" aria-label="Solar elevation details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs flex items-center gap-1 opacity-75">
+      <ha-icon icon="mdi:angle-acute" style="--mdc-icon-size:17px;color:#fbbf24;flex-shrink:0"></ha-icon>Solar elevation</div>
+      <div class="text-lg mt-1 leading-tight">
+      <span class="font-semibold tabular-nums" style="color:#fbbf24;overflow-wrap:anywhere" data-reading="sensor.tbsmarthome_sun_elevation" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.st_00056115_irradiance" aria-label="Solar radiation details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs flex items-center gap-1 opacity-75">
+      <ha-icon icon="mdi:solar-power" style="--mdc-icon-size:17px;color:#fbbf24;flex-shrink:0"></ha-icon>Solar radiation</div>
+      <div class="text-lg mt-1 leading-tight">
+      <span class="font-semibold tabular-nums" style="color:#fbbf24;overflow-wrap:anywhere" data-reading="sensor.st_00056115_irradiance" data-decimals="0" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.st_00056115_illuminance" aria-label="Illuminance details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs flex items-center gap-1 opacity-75">
+      <ha-icon icon="mdi:brightness-6" style="--mdc-icon-size:17px;color:#fbbf24;flex-shrink:0"></ha-icon>Illuminance</div>
+      <div class="text-lg mt-1 leading-tight">
+      <span class="font-semibold tabular-nums" style="color:#fbbf24;overflow-wrap:anywhere" data-reading="sensor.st_00056115_illuminance" data-decimals="0" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.north_tamworth_sensors_moon_phase" aria-label="Moon phase details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs flex items-center gap-1 opacity-75">
+      <ha-icon icon="mdi:moon-waning-gibbous" style="--mdc-icon-size:17px;color:#a78bfa;flex-shrink:0"></ha-icon>Moon phase</div>
+      <div class="text-lg mt-1 leading-tight">
+      <span class="font-semibold tabular-nums" style="color:#a78bfa;overflow-wrap:anywhere" data-reading="sensor.north_tamworth_sensors_moon_phase" data-decimals="1" data-factor="1" data-kind="state" data-nonnegative="false" data-signed="false">—</span></div>
+      </button>
+      </div>
+      <div class="font-semibold text-sm pt-1">Seasons</div>
+      <button type="button" data-entity="sensor.home_current_season" aria-label="Astronomical details" class="w-full flex flex-wrap justify-between items-baseline gap-2 text-left py-1.5 focus-visible:outline cursor-pointer" style="border:0;background:none;border-top:1px solid rgba(128,128,128,.12);color:inherit">
+      <span class="text-sm opacity-75">Astronomical</span>
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.home_current_season" data-decimals="1" data-factor="1" data-kind="state" data-nonnegative="false" data-signed="false">—</span>
+      </button>
+      <button type="button" data-entity="sensor.home_meteorological_current_season" aria-label="Meteorological details" class="w-full flex flex-wrap justify-between items-baseline gap-2 text-left py-1.5 focus-visible:outline cursor-pointer" style="border:0;background:none;border-top:1px solid rgba(128,128,128,.12);color:inherit">
+      <span class="text-sm opacity-75">Meteorological</span>
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.home_meteorological_current_season" data-decimals="1" data-factor="1" data-kind="state" data-nonnegative="false" data-signed="false">—</span>
+      </button>
+      <button type="button" data-entity="sensor.home_daylight_trend" aria-label="Daylight trend details" class="w-full flex flex-wrap justify-between items-baseline gap-2 text-left py-1.5 focus-visible:outline cursor-pointer" style="border:0;background:none;border-top:1px solid rgba(128,128,128,.12);color:inherit">
+      <span class="text-sm opacity-75">Daylight trend</span>
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.home_daylight_trend" data-decimals="1" data-factor="1" data-kind="state" data-nonnegative="false" data-signed="false">—</span>
+      </button>
+      <button type="button" data-entity="sensor.home_next_season_change" aria-label="Next astronomical season details" class="w-full flex flex-wrap justify-between gap-2 text-xs text-left py-1.5 focus-visible:outline cursor-pointer" style="border:0;background:none;border-top:1px solid rgba(128,128,128,.12);color:inherit">
+      <span class="text-xs opacity-75">Next astronomical season</span>
+      <span data-clock="sensor.home_next_season_change" data-format="date" class="font-semibold">—</span>
+      </button>
+      <button type="button" data-entity="sensor.home_meteorological_next_season_change" aria-label="Next meteorological season details" class="w-full flex flex-wrap justify-between gap-2 text-xs text-left py-1.5 focus-visible:outline cursor-pointer" style="border:0;background:none;border-top:1px solid rgba(128,128,128,.12);color:inherit">
+      <span class="text-xs opacity-75">Next meteorological season</span>
+      <span data-clock="sensor.home_meteorological_next_season_change" data-format="date" class="font-semibold">—</span>
+      </button>
+      </div>
     card_mod:
       style: |-
         ha-card {
@@ -19,56 +375,3 @@ cards:
           border: none !important;
           min-width: 0;
         }
-    content: |-
-      {% macro val(e, places=1, factor=1, unit=none) -%}
-        {% set n=states(e)|float(none) %}
-        {% set u=state_attr(e,'unit_of_measurement') if unit is none else unit %}
-        {% if n is not none %}{{ ('%.'~places~'f')|format(n*factor) }}{% if u %}<span class="text-xs font-normal opacity-75"> {{ u|e }}</span>{% endif %}
-        {% elif has_value(e) %}{{ states(e)|replace('_',' ')|e }}
-        {% else %}—{% endif %}
-      {%- endmacro %}
-      {% macro tile(label,e,icon,color='#60a5fa',places=1,factor=1,unit=none) -%}
-        <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.075)">
-          <div class="text-xs flex items-center gap-1" style="color:var(--secondary-text-color)"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:17px;color:{{ color }};flex-shrink:0"></ha-icon>{{ label }}</div>
-          <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ color }};overflow-wrap:anywhere">{{ val(e,places,factor,unit) }}</div>
-        </div>
-      {%- endmacro %}
-      {% macro row(label,e,places=1,factor=1,unit=none) -%}
-        <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ val(e,places,factor,unit) }}</span></div>
-      {%- endmacro %}
-      {% macro clock(e,fmt='%H:%M') -%}
-        {% set d=as_datetime(states(e),none) if has_value(e) else none %}{{ as_local(d).strftime(fmt) if d is not none else '—' }}
-      {%- endmacro %}
-      {% macro dt(v,fmt='%H:%M') -%}
-        {% set d=as_datetime(v,none) %}{% if d is not none %}{{ (as_local(d) if d.tzinfo is not none else d).strftime(fmt) }}{% endif %}
-      {%- endmacro %}
-      {% macro num(v,p=0,suffix='') -%}
-        {% set n=v|float(none) %}{{ (('%.'~p~'f')|format(n))~suffix if n is not none else '—' }}
-      {%- endmacro %}
-      {% macro heading(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
-      {% macro weather_icon(c) -%}
-        {{ {'sunny':'mdi:weather-sunny','clear-night':'mdi:weather-night','partlycloudy':'mdi:weather-partly-cloudy','cloudy':'mdi:weather-cloudy','rainy':'mdi:weather-rainy','pouring':'mdi:weather-pouring','lightning-rainy':'mdi:weather-lightning-rainy','lightning':'mdi:weather-lightning','fog':'mdi:weather-fog','windy':'mdi:weather-windy','hail':'mdi:weather-hail','snowy':'mdi:weather-snowy'}.get(c,'mdi:weather-cloudy') }}
-      {%- endmacro %}
-      <div class="p-2">
-      {% set uv=states('sensor.st_00056115_uv_index')|float(none) %}
-      {% set color='#a78bfa' if uv is not none and uv>=11 else '#f87171' if uv is not none and uv>=8 else '#fbbf24' if uv is not none and uv>=3 else '#4ade80' if uv is not none else 'var(--secondary-text-color)' %}
-      <div class="rounded-lg p-2" style="background:rgba(251,191,36,.08)">
-       <div class="flex justify-between items-center"><div><div class="text-xs opacity-75">Local measured UV</div><div class="text-2xl font-semibold" style="color:{{ color }}">{{ num(uv,1) }}</div></div><div class="text-right"><div class="text-xs opacity-75">OpenUV estimated index</div><div class="font-semibold">{{ val('sensor.current_uv_index') }}</div><div class="text-xs">{{ val('sensor.current_uv_level') }}</div></div></div>
-       <div style="height:5px;border-radius:3px;background:rgba(128,128,128,.15);overflow:hidden" class="mt-2"><div style="height:100%;background:{{ color }};width:{{ [100*uv/12,100]|min if uv is not none and uv>=0 else 0 }}%"></div></div>
-       <div class="flex justify-between text-xs mt-2"><span>OpenUV max {{ val('sensor.max_uv_index') }}</span><span>{{ 'Protection window' if is_state('binary_sensor.protection_window','on') else 'Outside protection window' if is_state('binary_sensor.protection_window','off') else 'Window unavailable' }}</span></div>
-      </div>
-      <div class="grid grid-cols-2 gap-2 mt-2">
-      {% for label,e,icon in [['Sunrise','sensor.tbsmarthome_sun_rising','mdi:weather-sunset-up'],['Sunset','sensor.tbsmarthome_sun_setting','mdi:weather-sunset-down'],['Civil dawn','sensor.tbsmarthome_sun_dawn','mdi:weather-sunset-up'],['Civil dusk','sensor.tbsmarthome_sun_dusk','mdi:weather-sunset-down']] %}
-      <div class="rounded-lg p-2" style="background:rgba(128,128,128,.075)"><div class="text-xs opacity-75"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:17px;color:#fbbf24"></ha-icon> {{ label }}</div><div class="font-semibold text-lg">{{ clock(e) }}</div></div>{% endfor %}
-      </div>
-      <div class="grid grid-cols-2 gap-2 mt-2">
-      {{ tile("Daylight","sensor.tbsmarthome_sun_daylight","mdi:clock-outline","#fbbf24",2,1,none) }}
-      {{ tile("Solar elevation","sensor.tbsmarthome_sun_elevation","mdi:angle-acute","#fbbf24",1,1,none) }}
-      {{ tile("Solar radiation","sensor.st_00056115_irradiance","mdi:solar-power","#fbbf24",0,1,none) }}
-      {{ tile("Moon phase","sensor.north_tamworth_sensors_moon_phase","mdi:moon-waning-gibbous","#a78bfa",1,1,none) }}
-      </div>{{ heading("Seasons") }}{{ row("Astronomical","sensor.home_current_season",1,1,none) }}
-      {{ row("Meteorological","sensor.home_meteorological_current_season",1,1,none) }}
-      {{ row("Daylight trend","sensor.home_daylight_trend",1,1,none) }}
-      <div class="flex justify-between gap-2 text-xs py-2"><span class="opacity-75">Next astronomical season</span>{{ clock('sensor.home_next_season_change','%d %b %Y') }}</div>
-      <div class="flex justify-between gap-2 text-xs"><span class="opacity-75">Next meteorological season</span>{{ clock('sensor.home_meteorological_next_season_change','%d %b %Y') }}</div>
-      </div>

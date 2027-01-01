@@ -86,7 +86,7 @@
         data: {}
 - id: sonos_favourites_play_from_webhook
   alias: '[Sonos Favourites] Play Favourite From Webhook'
-  description: ''
+  description: Accept a local JSON or form request for an allowed Sonos room.
   triggers:
   - webhook_id: sonos_play_favourite
     allowed_methods:
@@ -96,14 +96,18 @@
     trigger: webhook
   actions:
   - variables:
-      favourite: '{{ trigger.json.favourite | default(trigger.data.favourite, true)
-        }}'
-      player: '{{ trigger.json.player | default(trigger.data.player, true) | default(''media_player.office_sonos'',
-        true) }}'
+      request: "{%- set event = trigger | default({}) -%} {%- set j = event.json |
+        default(none) -%} {%- set d = event.data | default(none) -%} {%- set p = j
+        if j is mapping else d if d is mapping else {} -%} {{ {'favourite': p.get('favourite'),\n
+        \   'player': p.get('player') or 'media_player.office_sonos'} }}"
+  - condition: template
+    value_template: "{{ request.favourite is string and request.favourite | trim |
+      length > 0\n   and request.player in ['media_player.office_sonos',\n                          'media_player.bedroom_symfonisk']
+      }}"
   - action: script.sonos_favourites_play_favourite
     data:
-      favourite: '{{ favourite }}'
-      player: '{{ player }}'
+      favourite: '{{ request.favourite }}'
+      player: '{{ request.player }}'
   mode: queued
 - id: hacs_force_check_updates
   alias: '[HACS] Force Check Updates'

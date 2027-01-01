@@ -1,0 +1,102 @@
+cleanup:
+  fields:
+    targets:
+      selector:
+        select:
+          multiple: true
+          translation_key: cleanup_targets
+          options:
+            - backups
+            - files
+            - orphans
+            - statistics
+            - purge
+            - unused_statistics
+            - events
+            - unused_attributes
+            - repack
+            - docker
+    dry_run:
+      default: false
+      selector:
+        boolean:
+analyze_database:
+run_nightly:
+send_test_notification:
+set_retention:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          multiple: true
+    tier:
+      required: true
+      default: default
+      selector:
+        select:
+          translation_key: retention_tier
+          options:
+            - default
+            - "7"
+            - "3"
+            - "1"
+            - drop
+    purge_now:
+      default: true
+      selector:
+        boolean:
+create_backup:
+  fields:
+    name:
+      example: Before the renovation
+      selector:
+        text:
+    exclude_addons:
+      example: '["MariaDB", "core_*"]'
+      selector:
+        text:
+          multiple: true
+    exclude_folders:
+      selector:
+        select:
+          multiple: true
+          translation_key: backup_folders
+          options:
+            - share
+            - media
+            - local_addons
+    include_database:
+      default: true
+      selector:
+        boolean:
+    locations:
+      example: '["hassio.local", "Nextcloud"]'
+      selector:
+        text:
+          multiple: true
+    series:
+      example: daily
+      selector:
+        text:
+    keep:
+      example: 7
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
+    include_addons:
+      example: '["Mosquitto broker"]'
+      selector:
+        text:
+          multiple: true
+    include_folders:
+      selector:
+        select:
+          multiple: true
+          translation_key: backup_folders
+          options:
+            - share
+            - media
+            - local_addons

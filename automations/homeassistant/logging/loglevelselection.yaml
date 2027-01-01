@@ -1,22 +1,34 @@
 ---
 id: ha_log_level_selection
 alias: "[HA] Log Level Selection"
-variables:
-  level: "{{ states('input_select.log_level') }}"
-trigger:
-  - platform: homeassistant
+description: "Apply a valid selected log level without adding critical log entries."
+mode: restart
+
+triggers:
+  - trigger: homeassistant
     event: start
 
-  - platform: state
+  - trigger: state
     entity_id: input_select.log_level
-    to: ~
-action:
-  - service: logger.set_default_level
+    to: null
+
+actions:
+  - variables:
+      selected: "{{ states('input_select.log_level') | lower }}"
+      level: >-
+        {{ {'warn': 'warning', 'fatal': 'critical'}.get(selected, selected) }}
+
+  - condition: template
+    value_template: >-
+      {{ level in ['critical', 'error', 'warning', 'info', 'debug', 'notset'] }}
+
+  - action: logger.set_default_level
     data:
       level: "{{ level }}"
 
-  - service: system_log.write
+  - action: system_log.write
+    continue_on_error: true
     data:
       logger: "{{ this.entity_id }}"
-      level: critical
-      message: "***** HASS LOG LEVEL SET TO : {{ level }} *****"
+      level: info
+      message: "Home Assistant log level set to {{ level }}."

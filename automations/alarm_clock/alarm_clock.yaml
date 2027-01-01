@@ -1,73 +1,381 @@
 ---
+id: alarm_clock
 alias: "[Alarm Clock] Alarm Clock"
-description: ""
-trigger:
-  - platform: template
+description: Start the scheduled or explicitly requested wake-up alarm, and stop only the playback associated with its timer.
+mode: queued
+max: 12
+max_exceeded: silent
+
+triggers:
+  - trigger: template
     value_template: >-
-      {{ is_state('binary_sensor.alarm_today', 'on') and
-          states('sensor.time') == state_attr('binary_sensor.alarm_today', 'alarm_time') }}
-    id: alarm_triggered
-  - platform: event
+      {{ is_state('input_boolean.ha_startup_pending', 'off')
+         and is_state('binary_sensor.alarm_today', 'on')
+         and now().strftime('%H:%M') == state_attr('binary_sensor.alarm_today', 'alarm_time')
+         and states('input_text.alarm_last_scheduled_day') != now().strftime('%Y-%m-%d') }}
+    id: scheduled
+
+  - trigger: state
+    entity_id: input_boolean.alarm_debug_testing
+    from: "off"
+    to: "on"
+    id: debug
+
+  - trigger: event
     event_type: timer.finished
     event_data:
       entity_id: timer.alarm_length
-    id: alarm_timer_finished
-condition: []
-action:
+    id: finished
+
+  - trigger: event
+    event_type: timer.cancelled
+    event_data:
+      entity_id: timer.alarm_length
+    id: cancelled
+
+  - trigger: homeassistant
+    event: start
+    id: startup
+
+  # Watch only the two allowed Sonos speakers, and only relevant changes.
+  - trigger: state
+    entity_id:
+      - media_player.bedroom_symfonisk
+      - media_player.office_sonos
+    attribute: media_content_id
+    id: speaker_changed
+
+  - trigger: state
+    entity_id:
+      - media_player.bedroom_symfonisk
+      - media_player.office_sonos
+    attribute: media_channel
+    id: speaker_changed
+
+  - trigger: state
+    entity_id:
+      - media_player.bedroom_symfonisk
+      - media_player.office_sonos
+    attribute: group_members
+    id: speaker_changed
+
+  - trigger: state
+    entity_id:
+      - media_player.bedroom_symfonisk
+      - media_player.office_sonos
+    to: null
+    id: speaker_changed
+
+  # If the original light is manually turned off, release its timed shutoff.
+  - trigger: state
+    entity_id:
+      - light.bedroom_lamp
+      - light.office_lamp
+    to: "off"
+    id: light_off
+
+conditions:
+  # Filter routine media updates before they join the queue.
+  - condition: template
+    value_template: >-
+      {% set event = trigger | default({}) %}
+      {% set reason = event.id | default('manual') %}
+      {% if reason in ['speaker_changed', 'light_off'] %}
+        {% set run = states('input_text.alarm_playback_session') | from_json(default={}) %}
+        {{ run is mapping
+           and states('timer.alarm_length') in ['active', 'paused']
+           and ((reason == 'speaker_changed' and run.get('signature')
+                 and run.get('player') == trigger.entity_id)
+                or (reason == 'light_off' and run.get('light') == trigger.entity_id)) }}
+      {% else %}
+        {{ reason in ['scheduled', 'debug', 'finished', 'cancelled', 'startup'] }}
+      {% endif %}
+
+actions:
   - variables:
-      sonos_device: "{{state_attr('sensor.alarm_defaults', 'default_sonos')}}"
-      light_switchedon: "{{state_attr('sensor.alarm_defaults', 'default_light')}}"
-      music_selected: "{{state_attr('sensor.alarm_defaults', 'default_music')}}"
+      reason: "{{ (trigger | default({})).id | default('manual') }}"
+      session: >-
+        {% set raw = states('input_text.alarm_playback_session') | from_json(default={}) %}
+        {{ raw if raw is mapping else {} }}
+
   - choose:
       - conditions:
-          - condition: or
-            conditions:
-              - condition: state
-                entity_id: input_boolean.alarm_debug_testing
-                state: "on"
-              - condition: trigger
-                id:
-                  - alarm_triggered
+          - condition: template
+            value_template: "{{ reason in ['scheduled', 'debug'] }}"
         sequence:
+          # Debug is a momentary request, including if a timer is already running.
           - if:
-              - condition: state
-                entity_id: input_boolean.alarm_debug_testing
-                state: "on"
+              - condition: template
+                value_template: "{{ reason == 'debug' }}"
             then:
-              - service: input_boolean.turn_off
-                data: {}
+              - action: input_boolean.turn_off
                 target:
                   entity_id: input_boolean.alarm_debug_testing
-          - service: light.turn_on
-            data:
-              transition: 30
+
+          - condition: template
+            value_template: >-
+              {{ is_state('input_boolean.ha_startup_pending', 'off')
+                 and states('timer.alarm_length') not in ['active', 'paused'] }}
+
+          - if:
+              - condition: template
+                value_template: "{{ reason == 'scheduled' }}"
+            then:
+              # Recheck the schedule in case it changed while queued.
+              - condition: template
+                value_template: >-
+                  {{ is_state('binary_sensor.alarm_today', 'on')
+                     and now().strftime('%H:%M') == state_attr('binary_sensor.alarm_today', 'alarm_time')
+                     and states('input_text.alarm_last_scheduled_day') != now().strftime('%Y-%m-%d') }}
+              - action: input_text.set_value
+                continue_on_error: true
+                target:
+                  entity_id: input_text.alarm_last_scheduled_day
+                data:
+                  value: "{{ now().strftime('%Y-%m-%d') }}"
+
+          - variables:
+              player: "{{ state_attr('sensor.alarm_defaults', 'default_sonos') }}"
+              lamp: "{{ state_attr('sensor.alarm_defaults', 'default_light') }}"
+              favourite: >-
+                {% from 'alarm_clock.jinja' import alarm_favourite %}
+                {% set resolve = alarm_favourite | as_function %}
+                {{ {'title': resolve(
+                      state_attr('sensor.sonos_favorites', 'items') if has_value('sensor.sonos_favorites') else {},
+                      states('input_select.alarm_music'),
+                      state_attr('sensor.alarm_defaults', 'default_music'))} }}
+              allowed_players:
+                - media_player.bedroom_symfonisk
+                - media_player.office_sonos
+              allowed_lights:
+                - light.bedroom_lamp
+                - light.office_lamp
+
+          - variables:
+              light_to_stop: >-
+                {{ lamp if lamp in allowed_lights and is_state(lamp, 'off') else '' }}
+              was_playing: >-
+                {{ player in allowed_players and is_state(player, 'playing') }}
+              previous_signature: >-
+                {% from 'alarm_clock.jinja' import playback_signature %}
+                {% set signature = playback_signature | as_function %}
+                {{ signature(player, states[player]) if player in allowed_players else none }}
+
+          # Start the timer even if music fails, so the light can still be cleaned up.
+          - action: input_text.set_value
+            continue_on_error: true
             target:
-              entity_id: "{{light_switchedon}}"
-          - service: media_player.select_source
-            data:
-              entity_id: "{{sonos_device}}"
-              source: "{{music_selected}}"
-          - service: media_player.volume_set
-            data:
-              volume_level: 0.15
-            target:
-              entity_id: "{{sonos_device}}"
-          - service: timer.start
-            data:
-              duration: "01:00:00"
+              entity_id: input_text.alarm_playback_session
+            data: >-
+              {{ {'value': {'player': player if player in allowed_players else '',
+                             'light': '', 'signature': ''} | to_json} }}
+
+          - action: timer.start
+            continue_on_error: true
             target:
               entity_id: timer.alarm_length
-      - conditions:
-          - condition: trigger
-            id: alarm_timer_finished
-        sequence:
-          - service: media_player.media_stop
-            data: {}
-            target:
-              entity_id: "{{sonos_device}}"
-          - service: light.turn_off
             data:
-              transition: 30
+              duration: "01:00:00"
+
+          - if:
+              - condition: template
+                value_template: "{{ lamp in allowed_lights and has_value(lamp) }}"
+            then:
+              - action: light.turn_on
+                continue_on_error: true
+                target:
+                  entity_id: "{{ lamp }}"
+                data:
+                  transition: 30
+
+          # Do not claim a light that was already on or never reported turning on.
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ light_to_stop in allowed_lights and is_state('timer.alarm_length', 'active') }}
+            then:
+              - wait_template: "{{ is_state(light_to_stop, 'on') }}"
+                timeout:
+                  seconds: 3
+                continue_on_timeout: true
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {{ wait.completed and is_state('timer.alarm_length', 'active')
+                         and is_state(light_to_stop, 'on') }}
+                then:
+                  - action: input_text.set_value
+                    continue_on_error: true
+                    target:
+                      entity_id: input_text.alarm_playback_session
+                    data: >-
+                      {{ {'value': {'player': player if player in allowed_players else '',
+                                     'light': light_to_stop, 'signature': ''} | to_json} }}
+
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ player in allowed_players and has_value(player)
+                     and favourite.title is string }}
+            then:
+              # The shared script sets volume before starting playback.
+              # A script failure ends this branch without assigning playback ownership.
+              - action: script.sonos_favourites_play_favourite
+                data: >-
+                  {{ {'favourite': favourite.title, 'player': player, 'volume': 0.15} }}
+
+              - if:
+                  - condition: template
+                    value_template: >-
+                      {% set members = state_attr(player, 'group_members') %}
+                      {{ members is sequence and members is not string
+                         and members is not mapping and members | list == [player] }}
+                then:
+                  # Let the speaker report its actual new stream; a station's title may differ
+                  # from the favourite's title (e.g. Radio X vs Radio X - London).
+                  - wait_template: >-
+                      {% from 'alarm_clock.jinja' import playback_signature %}
+                      {% set signature = playback_signature | as_function %}
+                      {% set current = signature(player, states[player]) %}
+                      {{ current is not none and (not was_playing or current != previous_signature) }}
+                    timeout:
+                      seconds: 20
+                    continue_on_timeout: true
+
+                  - if:
+                      - condition: template
+                        value_template: "{{ wait.completed }}"
+                    then:
+                      - variables:
+                          observed_signature: >-
+                            {% from 'alarm_clock.jinja' import playback_signature %}
+                            {% set signature = playback_signature | as_function %}
+                            {{ signature(player, states[player]) }}
+                      - delay:
+                          seconds: 3
+                      - variables:
+                          confirmed_signature: >-
+                            {% from 'alarm_clock.jinja' import playback_signature %}
+                            {% set signature = playback_signature | as_function %}
+                            {{ signature(player, states[player]) }}
+                          latest_session: >-
+                            {{ states('input_text.alarm_playback_session') | from_json(default={}) }}
+
+                      - if:
+                          - condition: template
+                            value_template: >-
+                              {{ is_state('timer.alarm_length', 'active')
+                                 and latest_session is mapping
+                                 and latest_session.get('player') == player
+                                 and confirmed_signature is string
+                                 and confirmed_signature == observed_signature
+                                 and (not was_playing or confirmed_signature != previous_signature) }}
+                        then:
+                          - action: input_text.set_value
+                            target:
+                              entity_id: input_text.alarm_playback_session
+                            data: >-
+                              {{ {'value': {'player': player, 'light': latest_session.get('light', ''),
+                                             'signature': confirmed_signature} | to_json} }}
+            else:
+              - action: persistent_notification.create
+                data:
+                  notification_id: alarm_music_unavailable
+                  title: Wake-up alarm audio unavailable
+                  message: >-
+                    The alarm could not start audio because the configured speaker was
+                    unavailable, or no exact valid Sonos favourite was found.
+                    The light and timer were attempted independently.
+
+      - conditions:
+          - condition: template
+            value_template: "{{ reason == 'speaker_changed' }}"
+        sequence:
+          - condition: template
+            value_template: >-
+              {{ session.get('signature') and session.get('player') == trigger.entity_id }}
+          - condition: template
+            value_template: >-
+              {% from 'alarm_clock.jinja' import playback_signature %}
+              {% set signature = playback_signature | as_function %}
+              {{ signature(trigger.entity_id, trigger.to_state) != session.get('signature') }}
+          - action: input_text.set_value
             target:
-              entity_id: "{{light_switchedon}}"
-mode: single
+              entity_id: input_text.alarm_playback_session
+            data: >-
+              {{ {'value': {'player': session.get('player', ''), 'light': session.get('light', ''),
+                             'signature': ''} | to_json} }}
+
+      - conditions:
+          - condition: template
+            value_template: "{{ reason == 'light_off' }}"
+        sequence:
+          - condition: template
+            value_template: "{{ session.get('light') == trigger.entity_id }}"
+          - action: input_text.set_value
+            target:
+              entity_id: input_text.alarm_playback_session
+            data: >-
+              {{ {'value': {'player': session.get('player', ''), 'light': '',
+                             'signature': session.get('signature', '')} | to_json} }}
+
+      - conditions:
+          - condition: template
+            value_template: "{{ reason == 'finished' }}"
+        sequence:
+          # Ignore an old finished event if a timer has already been restarted.
+          - condition: state
+            entity_id: timer.alarm_length
+            state: "idle"
+
+          # Claim completion once. No timeout cleanup after a failed or stale session.
+          - action: input_text.set_value
+            continue_on_error: true
+            target:
+              entity_id: input_text.alarm_playback_session
+            data:
+              value: "{}"
+
+          - if:
+              - condition: template
+                value_template: >-
+                  {% from 'alarm_clock.jinja' import playback_signature %}
+                  {% set signature = playback_signature | as_function %}
+                  {% set player = session.get('player') %}
+                  {{ player in ['media_player.bedroom_symfonisk', 'media_player.office_sonos']
+                     and session.get('signature')
+                     and signature(player, states[player]) == session.get('signature') }}
+            then:
+              - action: media_player.media_stop
+                continue_on_error: true
+                target:
+                  entity_id: "{{ session.player }}"
+
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ session.get('light') in ['light.bedroom_lamp', 'light.office_lamp']
+                     and is_state(session.get('light'), 'on') }}
+            then:
+              - action: light.turn_off
+                target:
+                  entity_id: "{{ session.light }}"
+                data:
+                  transition: 30
+
+      - conditions:
+          - condition: template
+            value_template: "{{ reason in ['startup', 'cancelled'] }}"
+        sequence:
+          # A manually cancelled timer or HA restart relinquishes ownership.
+          # There is deliberately no late playback stop after HA was offline.
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ reason == 'startup' or is_state('timer.alarm_length', 'idle') }}
+            then:
+              - action: input_text.set_value
+                target:
+                  entity_id: input_text.alarm_playback_session
+                data:
+                  value: "{}"

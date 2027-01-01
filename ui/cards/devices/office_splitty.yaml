@@ -20,7 +20,8 @@ cards:
     features:
       - type: climate-hvac-modes
       - type: target-temperature
-  - type: custom:tailwindcss-template-card
+  - type: custom:tailwind-template-card
+    parse_jinja: true
     ignore_line_breaks: true
     card_mod:
       style: |-

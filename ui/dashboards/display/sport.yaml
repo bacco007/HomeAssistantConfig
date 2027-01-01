@@ -15,6 +15,7 @@ cards:
     recent_results_days: 30
     sport_rotation: true
     sport_rotate_seconds: 5
+    league_next_games: !include /config/ui/dashboards/display/common/league_next_games.yaml
   # Only events already supplied by the planner are displayed.
   # Add/remove calendar IDs here; [] means all except the exclusions below.
     calendar_include:

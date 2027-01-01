@@ -3,21 +3,26 @@
 import logging
 from typing import Any
 
+import voluptuous as vol
+
 from homeassistant.components.number import RestoreNumber
 from homeassistant.components.number.const import (
     DEFAULT_MAX_VALUE,
     DEFAULT_MIN_VALUE,
     DEFAULT_STEP,
+    NumberDeviceClass,
     NumberMode,
 )
-from homeassistant.components.websocket_api.connection import ActiveConnection
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_ICON, CONF_UNIT_OF_MEASUREMENT
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.const import CONF_UNIT_OF_MEASUREMENT
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CONF_CONFIG, CONF_NUMBER, NUMBER_ICON
-from .entity import NodeRedInputEntity, async_setup_discovery
+from .const import CONF_NUMBER
+from .data import NodeRedConfigEntry
+from .entity import NodeRedInputEntity, Setting, async_setup_discovery, number_setting
+
+# Nothing polls, and actions only queue a message to Node-RED
+PARALLEL_UPDATES = 0
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -29,7 +34,7 @@ CONF_MODE = "mode"
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    config_entry: ConfigEntry,
+    config_entry: NodeRedConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up the number platform."""
@@ -37,64 +42,53 @@ async def async_setup_entry(
     async_setup_discovery(hass, config_entry, NodeRedNumber, async_add_entities)
 
 
-class NodeRedNumber(NodeRedInputEntity, RestoreNumber):
+# RestoreNumber types its restore data more narrowly than the wrapper that adds the
+# value version, which reads back the same through as_dict()
+class NodeRedNumber(NodeRedInputEntity, RestoreNumber):  # type: ignore[misc]
     """Node-RED number class."""
 
-    _attr_native_min_value = DEFAULT_MIN_VALUE
-    _attr_native_max_value = DEFAULT_MAX_VALUE
-    _attr_native_step = DEFAULT_STEP
     _attr_native_value = None
-    _attr_mode = NumberMode.AUTO
     component = CONF_NUMBER
+    device_classes = NumberDeviceClass
     update_attrs = (
         *NodeRedInputEntity.update_attrs,
         "_attr_native_value",
     )
+    settings = (
+        *NodeRedInputEntity.settings,
+        number_setting(CONF_MIN_VALUE, "_attr_native_min_value", DEFAULT_MIN_VALUE),
+        number_setting(CONF_MAX_VALUE, "_attr_native_max_value", DEFAULT_MAX_VALUE),
+        number_setting(CONF_STEP_VALUE, "_attr_native_step", DEFAULT_STEP),
+        Setting(CONF_MODE, "_attr_mode", NumberMode.AUTO),
+        # Replaces the common entry: a number converts from its native unit
+        Setting(CONF_UNIT_OF_MEASUREMENT, "_attr_native_unit_of_measurement"),
+    )
 
-    def __init__(
-        self,
-        hass: HomeAssistant,
-        config: dict[str, Any],
-        connection: ActiveConnection,
-    ) -> None:
-        """Initialize the number."""
-        super().__init__(hass, config, connection)
-
-        self._attr_icon = self._config.get(CONF_ICON, NUMBER_ICON)
-
-        self._attr_native_min_value = self._config.get(
-            CONF_MIN_VALUE, DEFAULT_MIN_VALUE
-        )
-        self._attr_native_max_value = self._config.get(
-            CONF_MAX_VALUE, DEFAULT_MAX_VALUE
-        )
-        self._attr_native_step = self._config.get(CONF_STEP_VALUE, DEFAULT_STEP)
-        self._attr_mode = self._config.get(CONF_MODE, NumberMode.AUTO)
+    def _check_settings(self, values: dict[str, Any]) -> None:
+        """Check the limits against each other."""
+        self._check_range(values, CONF_MIN_VALUE, CONF_MAX_VALUE)
 
     async def async_set_native_value(self, value: float) -> None:
         """Set new value."""
         self.apply_value_from_ha(value)
 
+    def value_from_node_red(self, state: Any) -> float:
+        """Parse a string state, since HA's unit conversion needs a number."""
+        if isinstance(state, (int, float)):
+            return state
+        return float(vol.Coerce(float)(state))
+
     def accept_value(self, value: float) -> float:
         """Return the value moved inside the limits."""
         return max(self._attr_native_min_value, min(value, self._attr_native_max_value))
 
-    def _clamp_value(self) -> bool:
-        """Move the value inside the limits, and return whether it changed."""
+    def _fit_value(self) -> bool:
+        """Move the value inside new limits."""
         if (value := self._attr_native_value) is None:
             return False
-        clamped = self.accept_value(value)
-        if clamped == value:
+        if (clamped := self.accept_value(value)) == value:
             return False
         self._attr_native_value = clamped
-        return True
-
-    @callback
-    def _clamp_value_and_notify(self) -> bool:
-        """Clamp the value after a limit change, and tell Node-RED if it moved."""
-        if not self._clamp_value():
-            return False
-        self.send_value_change(self._attr_native_value)
         return True
 
     async def async_get_restored_value(self) -> float | None:
@@ -110,47 +104,3 @@ class NodeRedNumber(NodeRedInputEntity, RestoreNumber):
     def default_value(self) -> float:
         """Use the minimum, like input_number."""
         return self.native_min_value
-
-    def update_config(self, msg: dict[str, Any]) -> None:
-        """Update entity config."""
-        super().update_config(msg)
-        config = msg.get(CONF_CONFIG, {})
-
-        if (min_value := config.get(CONF_MIN_VALUE)) is not None:
-            self._attr_native_min_value = min_value
-        if (max_value := config.get(CONF_MAX_VALUE)) is not None:
-            self._attr_native_max_value = max_value
-        if (step_value := config.get(CONF_STEP_VALUE)) is not None:
-            self._attr_native_step = step_value
-        if (mode := config.get(CONF_MODE)) is not None:
-            self._attr_mode = mode
-        if (unit := config.get(CONF_UNIT_OF_MEASUREMENT)) is not None:
-            self._attr_native_unit_of_measurement = unit
-        self._clamp_value_and_notify()
-
-    @callback
-    def handle_discovery_update(
-        self, msg: dict[str, Any], connection: ActiveConnection
-    ) -> None:
-        """Apply re-discovery, then clamp the value to the new limits."""
-        super().handle_discovery_update(msg, connection)
-        # Clamp after the base class switches to the new connection
-        if self._clamp_value_and_notify():
-            self.async_write_ha_state()
-
-    def update_discovery_config(self, msg: dict[str, Any]) -> None:
-        """Update the entity config."""
-        super().update_discovery_config(msg)
-
-        self._attr_icon = self._config.get(CONF_ICON, NUMBER_ICON)
-        self._attr_native_min_value = self._config.get(
-            CONF_MIN_VALUE, DEFAULT_MIN_VALUE
-        )
-        self._attr_native_max_value = self._config.get(
-            CONF_MAX_VALUE, DEFAULT_MAX_VALUE
-        )
-        self._attr_native_step = self._config.get(CONF_STEP_VALUE, DEFAULT_STEP)
-        self._attr_mode = self._config.get(CONF_MODE, NumberMode.AUTO)
-        self._attr_native_unit_of_measurement = self._config.get(
-            CONF_UNIT_OF_MEASUREMENT
-        )

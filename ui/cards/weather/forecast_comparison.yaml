@@ -10,8 +10,283 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.date
+      - sensor.weather_forecasts
+    bindings:
+      - selector: '[data-comparison-title]'
+        type: text
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+          const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+          const arr = v => Array.isArray(v) ? v : [];
+          const obj = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
+          const arrayAttr = (id,key) => {const v=attributesFor(id)[key]; if(Array.isArray(v))return v; if(typeof v==='string') {try{return arr(JSON.parse(v));}catch{}}return [];};
+          // Use HA's configured timezone rather than the viewing device timezone.
+          let tz = hass.config?.time_zone || 'Australia/Sydney';
+          try { new Intl.DateTimeFormat('en-AU',{timeZone:tz}).format(0); } catch { tz='Australia/Sydney'; }
+          const stamp = v => {
+            if(typeof v!=='string' || !/^\d{4}-\d{2}-\d{2}[T ].*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v)) return null;
+            const n=Date.parse(v); return Number.isFinite(n)?n:null;
+          };
+          const local = (ms, options) => ms===null ? '—' : new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(ms);
+          const iso = ms => {
+            const parts = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
+            const get = type => parts.find(p=>p.type===type)?.value;
+            return get('year')+'-'+get('month')+'-'+get('day');
+          };
+          const today = iso(Date.now());
+          // Calendar arithmetic uses UTC date-only values, not 24h local-day increments.
+          const dayPlus = offset => new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+          const dayLabel = (day, opts) => new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',...opts}).format(Date.parse(day+'T00:00:00Z'));
+          const fmtTime = ms => local(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const fmtStamp = ms => ms===null ? '—' : local(ms,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const dailyDate = v => {
+            const t=stamp(v); if(t!==null)return iso(t);
+            // Naive daily records are calendar dates from the provider.
+            if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$)/.test(v)) {
+              const d=v.slice(0,10), t=Date.parse(d+'T00:00:00Z');
+              return Number.isFinite(t) && new Date(t).toISOString().slice(0,10)===d ? d:null;
+            }
+            return null;
+          };
+          const weatherIcons = {sunny:'mdi:weather-sunny','clear-night':'mdi:weather-night',partlycloudy:'mdi:weather-partly-cloudy',cloudy:'mdi:weather-cloudy',rainy:'mdi:weather-rainy',pouring:'mdi:weather-pouring','lightning-rainy':'mdi:weather-lightning-rainy',lightning:'mdi:weather-lightning',fog:'mdi:weather-fog',windy:'mdi:weather-windy','windy-variant':'mdi:weather-windy-variant',hail:'mdi:weather-hail',snowy:'mdi:weather-snowy','snowy-rainy':'mdi:weather-snowy-rainy',exceptional:'mdi:alert-circle-outline'};
+          const icon=c=>typeof c==='string' && Object.hasOwn(weatherIcons,c)?weatherIcons[c]:'mdi:help-circle-outline';
+          const condition = c => typeof c==='string' && !['','unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(c.toLowerCase()) ? (c==='partlycloudy'?'Partly cloudy':c.replace(/[-_]/g,' ').replace(/^./,v=>v.toUpperCase())) : 'Condition unavailable';
+
+          const sky=r=>'<ha-icon icon="'+icon(r.condition)+'" title="'+esc(condition(r.condition))+'" style="--mdc-icon-size:22px;color:#60a5fa"></ha-icon>';
+          const tr=cells=>'<tr style="border-top:1px solid rgba(128,128,128,.12)">'+cells.map((v,i)=>'<td class="py-2 '+(i?'text-right':'text-left')+'">'+v+'</td>').join('')+'</tr>';
+          const table=(heads,rows)=>'<div class="overflow-x-auto"><table class="w-full text-xs" style="font-variant-numeric:tabular-nums"><thead><tr>'+heads.map((h,i)=>'<th scope="col" class="py-1 opacity-75 '+(i?'text-right':'text-left')+'">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
+          const empty=msg=>'<div class="text-sm opacity-70 py-2">'+msg+'</div>';
+          const low=r=>'<span style="color:#60a5fa">'+f(r.templow,0,'°')+'</span>';
+          const high=r=>'<span style="color:#f87171">'+f(r.temperature,0,'°')+'</span>';
+          const prob=r=>'<span style="color:#60a5fa">'+f(pct(r.precipitation_probability),0,'%')+'</span>';
+
+          const forecastId='sensor.weather_forecasts';
+          const forecast=key=>arrayAttr(forecastId,key).filter(x=>x && typeof x==='object');
+          const receipt=key=>stamp(obj(attributesFor(forecastId).provider_updated)[key]);
+          const freshness=key=>receipt(key)===null?'Receipt time unavailable':'Last successful receipt: '+fmtStamp(receipt(key));
+          const daily=key=>{
+            const m=new Map();
+            for(const r of forecast(key)){
+              const d=dailyDate(r.datetime);
+              if(d && d>=today && !m.has(d))m.set(d,r);
+            }
+            return m;
+          };
+
+          const providers=[["BoM", "east_tamworth_daily"], ["WeatherFlow", "weatherflow_forecast_brisbane_st_daily"], ["Pirate Weather", "pirateweather_daily"], ["Met.no", "forecast_home_daily"], ["OpenWeatherMap", "openweathermap_daily"], ["WillyWeather", "north_tamworth_daily"]];
+          const getRows=d=>providers.map(([name,key])=>[name,daily(key).get(d)]);
+
+          const d=dayPlus(Number(this.dataset.comparisonTitle));
+          const rows=getRows(d), highs=rows.map(x=>numeric(x[1]?.temperature)).filter(x=>x!==null);
+          return dayLabel(d,{weekday:'short',day:'numeric',month:'short'})+' · '+rows.filter(x=>x[1]).length+'/6 providers'+(highs.length>1?' · '+f(Math.max(...highs)-Math.min(...highs),1,'°C')+' spread':'');
+      - selector: '[data-comparison-day]'
+        type: html
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+          const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+          const arr = v => Array.isArray(v) ? v : [];
+          const obj = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
+          const arrayAttr = (id,key) => {const v=attributesFor(id)[key]; if(Array.isArray(v))return v; if(typeof v==='string') {try{return arr(JSON.parse(v));}catch{}}return [];};
+          // Use HA's configured timezone rather than the viewing device timezone.
+          let tz = hass.config?.time_zone || 'Australia/Sydney';
+          try { new Intl.DateTimeFormat('en-AU',{timeZone:tz}).format(0); } catch { tz='Australia/Sydney'; }
+          const stamp = v => {
+            if(typeof v!=='string' || !/^\d{4}-\d{2}-\d{2}[T ].*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v)) return null;
+            const n=Date.parse(v); return Number.isFinite(n)?n:null;
+          };
+          const local = (ms, options) => ms===null ? '—' : new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(ms);
+          const iso = ms => {
+            const parts = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
+            const get = type => parts.find(p=>p.type===type)?.value;
+            return get('year')+'-'+get('month')+'-'+get('day');
+          };
+          const today = iso(Date.now());
+          // Calendar arithmetic uses UTC date-only values, not 24h local-day increments.
+          const dayPlus = offset => new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+          const dayLabel = (day, opts) => new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',...opts}).format(Date.parse(day+'T00:00:00Z'));
+          const fmtTime = ms => local(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const fmtStamp = ms => ms===null ? '—' : local(ms,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const dailyDate = v => {
+            const t=stamp(v); if(t!==null)return iso(t);
+            // Naive daily records are calendar dates from the provider.
+            if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$)/.test(v)) {
+              const d=v.slice(0,10), t=Date.parse(d+'T00:00:00Z');
+              return Number.isFinite(t) && new Date(t).toISOString().slice(0,10)===d ? d:null;
+            }
+            return null;
+          };
+          const weatherIcons = {sunny:'mdi:weather-sunny','clear-night':'mdi:weather-night',partlycloudy:'mdi:weather-partly-cloudy',cloudy:'mdi:weather-cloudy',rainy:'mdi:weather-rainy',pouring:'mdi:weather-pouring','lightning-rainy':'mdi:weather-lightning-rainy',lightning:'mdi:weather-lightning',fog:'mdi:weather-fog',windy:'mdi:weather-windy','windy-variant':'mdi:weather-windy-variant',hail:'mdi:weather-hail',snowy:'mdi:weather-snowy','snowy-rainy':'mdi:weather-snowy-rainy',exceptional:'mdi:alert-circle-outline'};
+          const icon=c=>typeof c==='string' && Object.hasOwn(weatherIcons,c)?weatherIcons[c]:'mdi:help-circle-outline';
+          const condition = c => typeof c==='string' && !['','unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(c.toLowerCase()) ? (c==='partlycloudy'?'Partly cloudy':c.replace(/[-_]/g,' ').replace(/^./,v=>v.toUpperCase())) : 'Condition unavailable';
+
+          const sky=r=>'<ha-icon icon="'+icon(r.condition)+'" title="'+esc(condition(r.condition))+'" style="--mdc-icon-size:22px;color:#60a5fa"></ha-icon>';
+          const tr=cells=>'<tr style="border-top:1px solid rgba(128,128,128,.12)">'+cells.map((v,i)=>'<td class="py-2 '+(i?'text-right':'text-left')+'">'+v+'</td>').join('')+'</tr>';
+          const table=(heads,rows)=>'<div class="overflow-x-auto"><table class="w-full text-xs" style="font-variant-numeric:tabular-nums"><thead><tr>'+heads.map((h,i)=>'<th scope="col" class="py-1 opacity-75 '+(i?'text-right':'text-left')+'">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
+          const empty=msg=>'<div class="text-sm opacity-70 py-2">'+msg+'</div>';
+          const low=r=>'<span style="color:#60a5fa">'+f(r.templow,0,'°')+'</span>';
+          const high=r=>'<span style="color:#f87171">'+f(r.temperature,0,'°')+'</span>';
+          const prob=r=>'<span style="color:#60a5fa">'+f(pct(r.precipitation_probability),0,'%')+'</span>';
+
+          const forecastId='sensor.weather_forecasts';
+          const forecast=key=>arrayAttr(forecastId,key).filter(x=>x && typeof x==='object');
+          const receipt=key=>stamp(obj(attributesFor(forecastId).provider_updated)[key]);
+          const freshness=key=>receipt(key)===null?'Receipt time unavailable':'Last successful receipt: '+fmtStamp(receipt(key));
+          const daily=key=>{
+            const m=new Map();
+            for(const r of forecast(key)){
+              const d=dailyDate(r.datetime);
+              if(d && d>=today && !m.has(d))m.set(d,r);
+            }
+            return m;
+          };
+
+          const providers=[["BoM", "east_tamworth_daily"], ["WeatherFlow", "weatherflow_forecast_brisbane_st_daily"], ["Pirate Weather", "pirateweather_daily"], ["Met.no", "forecast_home_daily"], ["OpenWeatherMap", "openweathermap_daily"], ["WillyWeather", "north_tamworth_daily"]];
+          const getRows=d=>providers.map(([name,key])=>[name,daily(key).get(d)]);
+
+          const rows=getRows(dayPlus(Number(this.dataset.comparisonDay)));
+          return table(['Provider','Low','High','Rain','mm'],rows.map(([name,r])=>tr([esc(name),r?f(r.templow,1,'°'):'—',r?f(r.temperature,1,'°'):'—',r?prob(r):'—',r?f(nn(r.precipitation),1):'—'])));
+      - selector: '[data-provider-receipts]'
+        type: html
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+          const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+          const arr = v => Array.isArray(v) ? v : [];
+          const obj = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
+          const arrayAttr = (id,key) => {const v=attributesFor(id)[key]; if(Array.isArray(v))return v; if(typeof v==='string') {try{return arr(JSON.parse(v));}catch{}}return [];};
+          // Use HA's configured timezone rather than the viewing device timezone.
+          let tz = hass.config?.time_zone || 'Australia/Sydney';
+          try { new Intl.DateTimeFormat('en-AU',{timeZone:tz}).format(0); } catch { tz='Australia/Sydney'; }
+          const stamp = v => {
+            if(typeof v!=='string' || !/^\d{4}-\d{2}-\d{2}[T ].*(?:Z|[+-]\d{2}:?\d{2})$/i.test(v)) return null;
+            const n=Date.parse(v); return Number.isFinite(n)?n:null;
+          };
+          const local = (ms, options) => ms===null ? '—' : new Intl.DateTimeFormat('en-AU',{timeZone:tz,...options}).format(ms);
+          const iso = ms => {
+            const parts = new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(ms);
+            const get = type => parts.find(p=>p.type===type)?.value;
+            return get('year')+'-'+get('month')+'-'+get('day');
+          };
+          const today = iso(Date.now());
+          // Calendar arithmetic uses UTC date-only values, not 24h local-day increments.
+          const dayPlus = offset => new Date(Date.parse(today+'T00:00:00Z')+offset*86400000).toISOString().slice(0,10);
+          const dayLabel = (day, opts) => new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',...opts}).format(Date.parse(day+'T00:00:00Z'));
+          const fmtTime = ms => local(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const fmtStamp = ms => ms===null ? '—' : local(ms,{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const dailyDate = v => {
+            const t=stamp(v); if(t!==null)return iso(t);
+            // Naive daily records are calendar dates from the provider.
+            if(typeof v==='string' && /^\d{4}-\d{2}-\d{2}(?:$|[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$)/.test(v)) {
+              const d=v.slice(0,10), t=Date.parse(d+'T00:00:00Z');
+              return Number.isFinite(t) && new Date(t).toISOString().slice(0,10)===d ? d:null;
+            }
+            return null;
+          };
+          const weatherIcons = {sunny:'mdi:weather-sunny','clear-night':'mdi:weather-night',partlycloudy:'mdi:weather-partly-cloudy',cloudy:'mdi:weather-cloudy',rainy:'mdi:weather-rainy',pouring:'mdi:weather-pouring','lightning-rainy':'mdi:weather-lightning-rainy',lightning:'mdi:weather-lightning',fog:'mdi:weather-fog',windy:'mdi:weather-windy','windy-variant':'mdi:weather-windy-variant',hail:'mdi:weather-hail',snowy:'mdi:weather-snowy','snowy-rainy':'mdi:weather-snowy-rainy',exceptional:'mdi:alert-circle-outline'};
+          const icon=c=>typeof c==='string' && Object.hasOwn(weatherIcons,c)?weatherIcons[c]:'mdi:help-circle-outline';
+          const condition = c => typeof c==='string' && !['','unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(c.toLowerCase()) ? (c==='partlycloudy'?'Partly cloudy':c.replace(/[-_]/g,' ').replace(/^./,v=>v.toUpperCase())) : 'Condition unavailable';
+
+          const sky=r=>'<ha-icon icon="'+icon(r.condition)+'" title="'+esc(condition(r.condition))+'" style="--mdc-icon-size:22px;color:#60a5fa"></ha-icon>';
+          const tr=cells=>'<tr style="border-top:1px solid rgba(128,128,128,.12)">'+cells.map((v,i)=>'<td class="py-2 '+(i?'text-right':'text-left')+'">'+v+'</td>').join('')+'</tr>';
+          const table=(heads,rows)=>'<div class="overflow-x-auto"><table class="w-full text-xs" style="font-variant-numeric:tabular-nums"><thead><tr>'+heads.map((h,i)=>'<th scope="col" class="py-1 opacity-75 '+(i?'text-right':'text-left')+'">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>';
+          const empty=msg=>'<div class="text-sm opacity-70 py-2">'+msg+'</div>';
+          const low=r=>'<span style="color:#60a5fa">'+f(r.templow,0,'°')+'</span>';
+          const high=r=>'<span style="color:#f87171">'+f(r.temperature,0,'°')+'</span>';
+          const prob=r=>'<span style="color:#60a5fa">'+f(pct(r.precipitation_probability),0,'%')+'</span>';
+
+          const forecastId='sensor.weather_forecasts';
+          const forecast=key=>arrayAttr(forecastId,key).filter(x=>x && typeof x==='object');
+          const receipt=key=>stamp(obj(attributesFor(forecastId).provider_updated)[key]);
+          const freshness=key=>receipt(key)===null?'Receipt time unavailable':'Last successful receipt: '+fmtStamp(receipt(key));
+          const daily=key=>{
+            const m=new Map();
+            for(const r of forecast(key)){
+              const d=dailyDate(r.datetime);
+              if(d && d>=today && !m.has(d))m.set(d,r);
+            }
+            return m;
+          };
+
+          const providers=[["BoM", "east_tamworth_daily"], ["WeatherFlow", "weatherflow_forecast_brisbane_st_daily"], ["Pirate Weather", "pirateweather_daily"], ["Met.no", "forecast_home_daily"], ["OpenWeatherMap", "openweathermap_daily"], ["WillyWeather", "north_tamworth_daily"]];
+          const getRows=d=>providers.map(([name,key])=>[name,daily(key).get(d)]);
+
+          return providers.map(([name,key])=>'<div class="flex flex-wrap justify-between gap-1 py-1 text-xs"><strong>'+esc(name)+'</strong><span class="opacity-75">'+esc(freshness(key))+'</span></div>').join('');
+    content: |-
+      <div class="@container p-2 min-w-0 space-y-2">
+      <details open class="rounded-lg p-2" style="background:rgba(128,128,128,.06)">
+      <summary class="cursor-pointer text-sm font-medium">
+      <span data-comparison-title="1">Day +1</span></summary>
+      <div data-comparison-day="1"></div>
+      </details>
+      <details  class="rounded-lg p-2" style="background:rgba(128,128,128,.06)">
+      <summary class="cursor-pointer text-sm font-medium">
+      <span data-comparison-title="2">Day +2</span></summary>
+      <div data-comparison-day="2"></div>
+      </details>
+      <details  class="rounded-lg p-2" style="background:rgba(128,128,128,.06)">
+      <summary class="cursor-pointer text-sm font-medium">
+      <span data-comparison-title="3">Day +3</span></summary>
+      <div data-comparison-day="3"></div>
+      </details>
+      <details  class="rounded-lg p-2" style="background:rgba(128,128,128,.06)">
+      <summary class="cursor-pointer text-sm font-medium">
+      <span data-comparison-title="4">Day +4</span></summary>
+      <div data-comparison-day="4"></div>
+      </details>
+      <details  class="rounded-lg p-2" style="background:rgba(128,128,128,.06)">
+      <summary class="cursor-pointer text-sm font-medium">Provider receipt times</summary>
+      <div data-provider-receipts></div>
+      </details>
+      <div class="text-xs opacity-65 mt-2">Aligned by local date; provider forecast periods can differ. Only one WeatherFlow feed. Missing entries are not counted as zero.</div>
+      </div>
     card_mod:
       style: |-
         ha-card {
@@ -19,64 +294,3 @@ cards:
           border: none !important;
           min-width: 0;
         }
-    content: |-
-      {% macro val(e, places=1, factor=1, unit=none) -%}
-        {% set n=states(e)|float(none) %}
-        {% set u=state_attr(e,'unit_of_measurement') if unit is none else unit %}
-        {% if n is not none %}{{ ('%.'~places~'f')|format(n*factor) }}{% if u %}<span class="text-xs font-normal opacity-75"> {{ u|e }}</span>{% endif %}
-        {% elif has_value(e) %}{{ states(e)|replace('_',' ')|e }}
-        {% else %}—{% endif %}
-      {%- endmacro %}
-      {% macro tile(label,e,icon,color='#60a5fa',places=1,factor=1,unit=none) -%}
-        <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.075)">
-          <div class="text-xs flex items-center gap-1" style="color:var(--secondary-text-color)"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:17px;color:{{ color }};flex-shrink:0"></ha-icon>{{ label }}</div>
-          <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ color }};overflow-wrap:anywhere">{{ val(e,places,factor,unit) }}</div>
-        </div>
-      {%- endmacro %}
-      {% macro row(label,e,places=1,factor=1,unit=none) -%}
-        <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ val(e,places,factor,unit) }}</span></div>
-      {%- endmacro %}
-      {% macro clock(e,fmt='%H:%M') -%}
-        {% set d=as_datetime(states(e),none) if has_value(e) else none %}{{ as_local(d).strftime(fmt) if d is not none else '—' }}
-      {%- endmacro %}
-      {% macro dt(v,fmt='%H:%M') -%}
-        {% set d=as_datetime(v,none) %}{% if d is not none %}{{ (as_local(d) if d.tzinfo is not none else d).strftime(fmt) }}{% endif %}
-      {%- endmacro %}
-      {% macro num(v,p=0,suffix='') -%}
-        {% set n=v|float(none) %}{{ (('%.'~p~'f')|format(n))~suffix if n is not none else '—' }}
-      {%- endmacro %}
-      {% macro heading(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
-      {% macro weather_icon(c) -%}
-        {{ {'sunny':'mdi:weather-sunny','clear-night':'mdi:weather-night','partlycloudy':'mdi:weather-partly-cloudy','cloudy':'mdi:weather-cloudy','rainy':'mdi:weather-rainy','pouring':'mdi:weather-pouring','lightning-rainy':'mdi:weather-lightning-rainy','lightning':'mdi:weather-lightning','fog':'mdi:weather-fog','windy':'mdi:weather-windy','hail':'mdi:weather-hail','snowy':'mdi:weather-snowy'}.get(c,'mdi:weather-cloudy') }}
-      {%- endmacro %}
-      <div class="p-2">
-      {% set providers=[['BOM','east_tamworth_daily'],['WeatherFlow','weatherflow_forecast_brisbane_st_daily'],['Pirate Weather','pirateweather_daily'],['Met.no','forecast_home_daily'],['OpenWeatherMap','openweathermap_daily']] %}
-      {% for offset in range(1,5) %}
-        {% set day=(now()+timedelta(days=offset)).strftime('%Y-%m-%d') %}
-        {% set ns=namespace(highs=[],rows=[]) %}
-        {% for name,attribute in providers %}
-          {% set records=state_attr('sensor.weather_forecasts',attribute) %}
-          {% if records is iterable and records is not string and records is not mapping %}
-            {% set found=namespace(r=none) %}
-            {% for r in records[:12] if r is mapping %}
-              {% if found.r is none and dt(r.get('datetime'),'%Y-%m-%d')|trim==day %}{% set found.r=r %}{% endif %}
-            {% endfor %}
-            {% if found.r is not none %}
-              {% set ns.rows=ns.rows+[[name,found.r]] %}
-              {% if found.r.get('temperature')|float(none) is not none %}{% set ns.highs=ns.highs+[found.r.get('temperature')|float] %}{% endif %}
-            {% endif %}
-          {% endif %}
-        {% endfor %}
-        <details {{ 'open' if offset==1 else '' }} class="rounded-lg p-2 mb-2" style="background:rgba(128,128,128,.065)">
-          <summary class="text-sm font-semibold" style="cursor:pointer">{{ (now()+timedelta(days=offset)).strftime('%a %d %b') }}{% if ns.highs|count > 1 %}<span class="text-xs opacity-75 font-normal" style="float:right">{{ (ns.highs|min)|round(1) }}–{{ (ns.highs|max)|round(1) }}°C</span>{% endif %}</summary>
-          <table class="w-full text-xs mt-2" style="font-variant-numeric:tabular-nums">
-            <thead class="opacity-60"><tr><th class="text-left">Provider</th><th class="text-right">Low</th><th class="text-right">High</th><th class="text-right">Rain</th><th class="text-right">mm</th></tr></thead><tbody>
-            {% for name,r in ns.rows %}
-            <tr style="border-top:1px solid rgba(128,128,128,.1)"><td class="py-2">{{ name }}</td><td class="text-right" style="color:#60a5fa">{{ num(r.get('templow'),1,'°') }}</td><td class="text-right" style="color:#f87171">{{ num(r.get('temperature'),1,'°') }}</td><td class="text-right">{{ num(r.get('precipitation_probability'),0,'%') }}</td><td class="text-right">{{ num(r.get('precipitation'),1) }}</td></tr>
-            {% else %}<tr><td colspan="5" class="py-2 opacity-75">No matching records</td></tr>{% endfor %}
-            </tbody></table>
-            {% if ns.highs|count>1 %}<div class="text-xs opacity-65 mt-1">High-temperature spread {{ (ns.highs|max-ns.highs|min)|round(1) }}°C · {{ ns.highs|count }} providers</div>{% endif %}
-        </details>
-      {% endfor %}
-      <div class="text-xs opacity-65">Aligned by local date, not array position. Provider forecast periods can differ; missing values are not assumed to be zero. The two WeatherFlow feeds are counted once.</div>
-      </div>

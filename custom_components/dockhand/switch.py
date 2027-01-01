@@ -9,7 +9,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import DockhandConfigEntry
-from .const import CONF_API_URL, CONF_ENABLE_SCHEDULES
+from .const import CONF_ENABLE_SCHEDULES
 from .coordinator import DockhandFastCoordinator, DockhandSlowCoordinator
 from .entity import (
     DockhandContainerEntity,
@@ -58,7 +58,7 @@ async def async_setup_entry(
     fast: DockhandFastCoordinator = entry.runtime_data.fast_coordinator
     slow: DockhandSlowCoordinator = entry.runtime_data.slow_coordinator
     client = entry.runtime_data.client
-    base_url: str = entry.data.get(CONF_API_URL, "")
+    base_url = entry.runtime_data.link_url
 
     known_ids = entry.runtime_data.known_entity_ids
     pending_readd_ids = entry.runtime_data.pending_readd_entity_ids

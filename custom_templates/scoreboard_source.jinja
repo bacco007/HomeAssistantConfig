@@ -1,0 +1,19 @@
+{# Read nested scoreboard data without errors during REST startup or outages. #}
+{% macro scoreboard_path(entity, attribute, path, returns) -%}
+  {% set ns = namespace(value=state_attr(entity, attribute) if has_value(entity) else none) %}
+  {% for part in path %}
+    {% if ns.value is mapping %}
+      {% set ns.value = ns.value.get(part) %}
+    {% elif ns.value is sequence and ns.value is not string and part is integer and 0 <= part < ns.value | count %}
+      {% set ns.value = ns.value[part] %}
+    {% else %}
+      {% set ns.value = none %}
+    {% endif %}
+  {% endfor %}
+  {% do returns(ns.value) %}
+{%- endmacro %}
+
+{% macro scoreboard_entries(value, returns) -%}
+  {% set entries = value.get('entries') if value is mapping else none %}
+  {% do returns(entries if entries is sequence and entries is not string and entries is not mapping else []) %}
+{%- endmacro %}

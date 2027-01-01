@@ -1,341 +1,100 @@
 ---
 id: ha_autogroup_monitored_entities
 alias: "[HA] Autogroup - Monitored Entities"
-description: "Update Monitored Entities Groups automatically"
+description: >-
+  Synchronise legacy monitor groups from the single entity-health snapshot.
+  No independent state or registry scan.
 mode: single
 max_exceeded: silent
 
 triggers:
-  - trigger: homeassistant
-    event: start
-    id: startup
-
+  - trigger: state
+    entity_id: sensor.unavailable_entities
+    attribute: last_scan
+    id: snapshot
   - trigger: event
     event_type: call_service
     event_data:
       domain: group
       service: reload
     id: reload
-
   - trigger: time_pattern
-    minutes: "/1"
-    id: scheduled
+    minutes: "/15"
+    seconds: "25"
+    id: reconcile
 
 actions:
-  # ------------------------------------------------------------
-  # Allow groups to initialise or reload
-  # ------------------------------------------------------------
+  - if:
+      - condition: trigger
+        id: reload
+    then:
+      - delay: "00:00:05"
 
-  - choose:
-      - conditions:
-          - condition: trigger
-            id: startup
-        sequence:
-          - delay:
-              seconds: 30
+  - condition: state
+    entity_id: input_boolean.ha_startup_pending
+    state: "off"
+    for:
+      minutes: 2
 
-      - conditions:
-          - condition: trigger
-            id: reload
-        sequence:
-          - delay:
-              seconds: 2
-
-  # ------------------------------------------------------------
-  # Configuration
-  # ------------------------------------------------------------
+  # Do not overwrite legacy groups using stale/restored sensor attributes.
+  - condition: template
+    value_template: >-
+      {%- set scan = as_timestamp(state_attr('sensor.unavailable_entities','last_scan'), 0) -%}
+      {{ scan > 0 and 0 <= as_timestamp(now()) - scan <= 240 }}
 
   - variables:
-      ignore_seconds: 60
-      ignore_label: ignored
-
-      ignored_domains:
-        - button
-        - conversation
-        - device_tracker
-        - event
-        - group
-        - image
-        - input_button
-        - input_text
-        - remote
-        - tts
-        - scene
-        - stt
-        - media_player
-        - select
-
-      ignored_patterns:
-        - rssfeed_
-        - button.
-        - select.
-        - _color
-        - wunder
-        - gosungrow
-        - z2m
-        - zigbee2mqtt
-        - local_stop_zone
-        - in_radius_zone
-        - sensor.weather_
-        - upcoming_sport
-
-      ignored_integrations:
-        - browser_mod
-        - gdacs
-        - github
-        - glances
-        - hassio
-        - openuv
-        - utility_meter
-        - waqi
-        - tautulli
-        - here_travel_time
-        - tomorrowio
-        - pirateweather
-        - proxmoxve
-        - blitzortung
-        - ble_monitor
-        - waternsw
-        - ical
-        - bureau_of_meteorology
-        - weatherflow
-        - eufy_security
-        - mobile_app
-        - gtfs2
-        - google_fit
-        - sensibo
-        - astroweather
-        - satellitetracker
-        - openweathermap
-        - withings
-        - hdhomerun
-        - flightradar24
-        - bermuda
-
-  # ------------------------------------------------------------
-  # Identify unavailable entity candidates
-  #
-  # Filter by state first, then domain and age.
-  # ------------------------------------------------------------
-
-  - variables:
-      unavailable_candidates: >
-        {% set cutoff =
-          now() - timedelta(seconds=ignore_seconds) %}
-
-        {{ states
-          | selectattr('state', 'in', [
-              'unknown',
-              'unavailable'
-            ])
-          | rejectattr('domain', 'in', ignored_domains)
-          | selectattr('last_changed', 'lt', cutoff)
-          | map(attribute='entity_id')
-          | list }}
-
-      available_updates: >
-        {{ states.update
-          | selectattr('state', 'eq', 'on')
-          | map(attribute='entity_id')
-          | list
-          | sort }}
-
-  # ------------------------------------------------------------
-  # Collect disabled entities
-  #
-  # Support both entity ID lists and lists of dictionaries.
-  # ------------------------------------------------------------
-
-  - variables:
-      disabled_entities: >
-        {% set source = state_attr(
-          'sensor.disabled_entities', 'entities'
-        ) | default([], true) %}
-
-        {% set ns = namespace(items=[]) %}
-
-        {% if source is mapping %}
-          {% set source = [source] %}
-        {% elif source is string %}
-          {% set source = source
-            | regex_findall(
-                '[a-z0-9_]+\\.[a-z0-9_]+'
-              ) %}
-        {% endif %}
-
-        {% for item in source %}
-
-          {% if item is mapping
-            and item.entity_id is defined %}
-
-            {% set ns.items =
-              ns.items + [item.entity_id] %}
-
-          {% elif item is string %}
-
-            {% set ns.items = ns.items + [item] %}
-
-          {% endif %}
-
-        {% endfor %}
-
-        {{ ns.items | unique | list }}
-
-  # ------------------------------------------------------------
-  # Collect ignored entities
-  #
-  # Includes:
-  #   - Explicitly ignored group members
-  #   - Labelled entities
-  #   - Entities belonging to labelled devices
-  #   - Disabled entities
-  #   - Entities belonging to ignored integrations
-  # ------------------------------------------------------------
-
-  - variables:
-      ignored_entities: >
-        {% set ns = namespace(items=[]) %}
-
-        {% set ns.items = ns.items + [
-          'group.monitor_unavailable_entities',
-          'group.ignored_unavailable_entities'
-        ] %}
-
-        {% set ns.items = ns.items + (
-          state_attr(
-            'group.ignored_unavailable_entities',
-            'entity_id'
-          ) | default([], true) | list
-        ) %}
-
-        {% set ns.items =
-          ns.items + disabled_entities %}
-
-        {% set ns.items =
-          ns.items + label_entities(ignore_label) %}
-
-        {% for device in label_devices(ignore_label) %}
-
-          {% set ns.items =
-            ns.items + device_entities(device) %}
-
-        {% endfor %}
-
-        {% if unavailable_candidates | count > 0 %}
-
-          {% for integration in ignored_integrations %}
-
-            {% set ns.items = ns.items
-              + integration_entities(integration) %}
-
-          {% endfor %}
-
-        {% endif %}
-
-        {{ ns.items | unique | list }}
-
-  # ------------------------------------------------------------
-  # Apply remaining exclusions
-  # ------------------------------------------------------------
-
-  - variables:
-      unavailable_entities: >
-        {% set ns = namespace(items=[]) %}
-        {% set excluded = set(ignored_entities) %}
-
-        {% for entity in unavailable_candidates
-          if entity not in excluded %}
-
-          {% set match = namespace(ignored=false) %}
-
-          {% for pattern in ignored_patterns %}
-
-            {% if pattern in entity %}
-              {% set match.ignored = true %}
-            {% endif %}
-
-          {% endfor %}
-
-          {% if not match.ignored %}
-            {% set ns.items = ns.items + [entity] %}
-          {% endif %}
-
-        {% endfor %}
-
-        {{ ns.items | sort }}
-
-  # ------------------------------------------------------------
-  # Group definitions
-  # ------------------------------------------------------------
-
-  - variables:
+      monitored: "{{ state_attr('sensor.unavailable_entities', 'entity_id') }}"
+      updates: "{{ state_attr('sensor.unavailable_entities', 'available_updates') }}"
+      monitor_ok: "{{ state_attr('sensor.unavailable_entities', 'monitor_ok') is sameas true }}"
       groups:
         - object_id: monitor_unavailable_entities
           name: "[Group] Monitor - Unavailable Entities"
           icon: mdi:check-circle
-          entities: "{{ unavailable_entities }}"
-
+          valid: >-
+            {{ monitor_ok and monitored is iterable
+               and monitored is not mapping and monitored is not string }}
+          entities: "{{ monitored if monitor_ok else [] }}"
         - object_id: monitor_available_updates
           name: "[Group] Monitor - Available Updates"
-          entities: "{{ available_updates }}"
-
-  # ------------------------------------------------------------
-  # Update groups only when required
-  # ------------------------------------------------------------
+          valid: "{{ updates is iterable and updates is not string and updates is not mapping }}"
+          entities: "{{ updates }}"
 
   - repeat:
       for_each: "{{ groups }}"
-
       sequence:
-        - variables:
-            group_entity: >
-              {{ 'group.' ~ repeat.item.object_id }}
-
-            existing_entities: >
-              {{ state_attr(
-                'group.' ~ repeat.item.object_id,
-                'entity_id'
-              ) | default([], true) | list | sort }}
-
-            desired_entities: >
-              {{ repeat.item.entities | list | sort }}
-
         - if:
             - condition: template
-              value_template: >
-                {{ states(group_entity) == 'unknown'
-                  or state_attr(
-                    group_entity, 'entity_id'
-                  ) is none
-                  or existing_entities != desired_entities
-                  or state_attr(
-                    group_entity, 'friendly_name'
-                  ) != repeat.item.name
-                  or (
-                    repeat.item.icon is defined
-                    and state_attr(group_entity, 'icon')
-                      != repeat.item.icon
-                  )
-                }}
-
+              value_template: "{{ repeat.item.valid }}"
           then:
-            - choose:
-                - conditions:
-                    - condition: template
-                      value_template: >
-                        {{ repeat.item.icon is defined }}
-
-                  sequence:
+            - variables:
+                group_entity: "{{ 'group.' ~ repeat.item.object_id }}"
+                desired_entities: "{{ repeat.item.entities | select('string') | unique | sort | list }}"
+            - if:
+                - condition: template
+                  value_template: >-
+                    {%- set existing = state_attr(group_entity,'entity_id') -%}
+                    {{ existing is none
+                       or existing | list | sort != desired_entities
+                       or state_attr(group_entity,'friendly_name') != repeat.item.name
+                       or (repeat.item.icon is defined
+                           and state_attr(group_entity,'icon') != repeat.item.icon) }}
+              then:
+                - choose:
+                    - conditions:
+                        - condition: template
+                          value_template: "{{ repeat.item.icon is defined }}"
+                      sequence:
+                        - action: group.set
+                          continue_on_error: true
+                          data:
+                            object_id: "{{ repeat.item.object_id }}"
+                            name: "{{ repeat.item.name }}"
+                            icon: "{{ repeat.item.icon }}"
+                            entities: "{{ desired_entities }}"
+                  default:
                     - action: group.set
+                      continue_on_error: true
                       data:
                         object_id: "{{ repeat.item.object_id }}"
                         name: "{{ repeat.item.name }}"
-                        icon: "{{ repeat.item.icon }}"
                         entities: "{{ desired_entities }}"
-
-              default:
-                - action: group.set
-                  data:
-                    object_id: "{{ repeat.item.object_id }}"
-                    name: "{{ repeat.item.name }}"
-                    entities: "{{ desired_entities }}"

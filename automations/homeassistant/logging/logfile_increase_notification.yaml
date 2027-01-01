@@ -1,20 +1,27 @@
 ---
-alias: "[HA] Log File Increase - Notification"
 id: ha_logfileincrease_notification
-trigger:
-  platform: numeric_state
-  entity_id:
-    - sensor.ha_logfile_recent_change
-  above: 1
-  value_template: '{{state.state | int(0) }}'
-action:
-  - service: notify.alert
+alias: "[HA] Log File Increase - Notification"
+description: "Notify when the recent log growth crosses above 1 MB."
+mode: single
+
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.ha_logfile_recent_change
+    above: 1
+
+actions:
+  - variables:
+      growth: "{{ states('sensor.ha_logfile_recent_change') | float(none) }}"
+
+  - condition: template
+    value_template: "{{ growth is not none and growth > 1 }}"
+
+  - action: notify.alert
     data:
-      message: >
-        The Home Assistant Log File recently increased {{ states("sensor.ha_logfile_recent_change") }} MB.  Please check whether
-        something may be wrong
-      title: >
-        Home Assistant Log Increased {{ states("sensor.ha_logfile_recent_change") }} MB
+      message: >-
+        The Home Assistant log file recently increased by
+        {{ growth | round(2) }} MB. Check the logs for repeated errors.
+      title: "Home Assistant Log Increased {{ growth | round(2) }} MB"
       data:
         push:
           badge: 1

@@ -7,7 +7,8 @@ cards:
     icon: mdi:gas-station
     styles: |-
       .bubble-line { background: var(--ha-card-background); opacity: 1; }
-  - type: custom:tailwindcss-template-card
+  - type: custom:tailwind-template-card
+    parse_jinja: true
     ignore_line_breaks: true
     content: |-
       {% set fuels = [('dsl','Diesel',['DIESEL','DSL']),('pdsl','Premium diesel',['PremDSL','PDSL']),('e10','E10',['E10']),('u91','U91',['U91']),('u95','U95',['U95','P95']),('u98','U98',['U98','P98'])] %}

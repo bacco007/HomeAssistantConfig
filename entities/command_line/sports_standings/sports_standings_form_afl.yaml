@@ -1,0 +1,16 @@
+---
+sensor:
+  name: Sports Standings Form AFL
+  unique_id: sports_standings_form_afl
+  command: python3 /config/generators/sports/standings_form.py afl
+  scan_interval: 21600
+  command_timeout: 90
+  value_template: "{{ value_json.state }}"
+  availability: "{{ value_json.state | int(-1) >= 0 }}"
+  icon: mdi:chart-timeline-variant
+  json_attributes:
+    - league
+    - season_type
+    - seasons
+    - updated
+    - error

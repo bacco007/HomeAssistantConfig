@@ -1,5 +1,6 @@
 ---
-type: custom:tailwindcss-template-card
+type: custom:tailwind-template-card
+parse_jinja: true
 ignore_line_breaks: true
 card_mod:
   style: |
@@ -9,7 +10,7 @@ content: |-
   {% set metrics = state_attr(h,'metrics') or {} %}
   {% set p = {'Last 7 days':'7','Last 14 days':'14','Last 30 days':'30','Last 90 days':'90','Last 180 days':'180','Last 365 days':'365'}.get(states('input_select.health_period'),'30') %}
   {% set rows = [('walking_speed', 'Walking speed', 'm/s', 'sensor.walking_speed_thomas', '#60a5fa'), ('walking_hr', 'Walking HR', 'bpm', 'sensor.walking_heart_rate_average_thomas', '#f87171'), ('six_min_walk', '6-minute walk', 'm', 'sensor.six_minute_walk_test_distance_thomas', '#60a5fa'), ('vo2', 'VO₂ max', 'mL/kg/min', 'sensor.vo2_max_thomas', '#a78bfa'), ('steadiness', 'Walking steadiness', '%', 'sensor.walking_steadiness_thomas', '#38bdf8'), ('step_length', 'Step length', 'm', 'sensor.walking_step_length_thomas', '#60a5fa')] %}
-
+  
    <div class="p-3">
      <div class="flex justify-between items-center mb-2"><div class="text-sm font-semibold">Functional fitness</div><div class="text-xs opacity-70">{{ p }} days</div></div>
      <div class="grid grid-cols-2 gap-2">
@@ -29,5 +30,5 @@ content: |-
      {% endfor %}
      </div>
      <div class="text-xs opacity-70 mt-2">Average and change use collected samples only. Missing samples are not filled.</div>
-
+     
    </div>

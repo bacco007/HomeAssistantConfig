@@ -1,0 +1,37 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Quel pays ?",
+        "data": {
+          "country": "Pays"
+        }
+      },
+      "region": {
+        "title": "Quelle région ?",
+        "description": "Certains jours fériés ne valent que dans certaines régions, et les vacances scolaires diffèrent souvent. Sans région, seuls les jours fériés nationaux apparaissent.",
+        "data": {
+          "region": "Région pour les jours fériés",
+          "school_region": "Zone ou région pour les vacances scolaires"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "dayoffpilot.com n’a pas répondu. Veuillez réessayer."
+    },
+    "abort": {
+      "already_configured": "Ce lieu est déjà configuré.",
+      "cannot_connect": "dayoffpilot.com n’a pas répondu. Veuillez réessayer plus tard."
+    }
+  },
+  "entity": {
+    "calendar": {
+      "public_holidays": {
+        "name": "Jours fériés"
+      },
+      "school_holidays": {
+        "name": "Vacances scolaires"
+      }
+    }
+  }
+}

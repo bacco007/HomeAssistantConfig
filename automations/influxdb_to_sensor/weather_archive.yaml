@@ -1,215 +1,187 @@
 ---
-id: "influx2entity_weatherarchive"
-alias: "[InfluxDB to Entity] Weather Archive"
-description: "[InfluxDB to Entity] Weather Archive"
+# Phase 6: reads compact daily summaries. Install only after verifying the bucket.
+id: influx2entity_weatherarchive
+alias: '[InfluxDB to Entity] Weather Archive'
+description: '[InfluxDB to Entity] Weather Archive'
 mode: single
 max_exceeded: silent
-
 trigger:
-  # Wait for the existing HA startup readiness helper.
   - platform: state
     id: ready
     entity_id: input_boolean.ha_startup_pending
-    to: "off"
-
+    to: 'off'
   - platform: time_pattern
     id: scheduled
-    hours: "/3"
-    minutes: "22"
-    seconds: "0"
-
+    hours: /3
+    minutes: '22'
+    seconds: '0'
 condition:
   - condition: state
     entity_id: input_boolean.ha_startup_pending
-    state: "off"
-
+    state: 'off'
 action:
-  # Spread the startup refreshes instead of running all queries at once.
-  - if: "{{ trigger is defined and trigger.id == 'ready' }}"
+  - if: '{{ trigger is defined and trigger.id == ''ready'' }}'
     then:
       - delay: 480
-
   - condition: state
     entity_id: input_boolean.ha_startup_pending
-    state: "off"
-
+    state: 'off'
   - service: pyscript.influxdb2_query_to_entity
     data:
       entity_id: sensor.weather_archive_temperature_maximum_daily
       unit_of_measurement: °C
-      icon: "mdi:thermometer"
-      friendly_name: "[Weather] Daily Maximum Temperature (Last Month)"
-      query: >-
-        import "timezone" option location = timezone.location(name:
-        "Australia/Sydney") from(bucket: "homeassistant")
-          |> range(start: -1mo)
-          |> filter(fn: (r) => r["_measurement"] == "°C")
-          |> filter(fn: (r) => r["entity_id"] == "weather_temperature")
-          |> filter(fn: (r) => r["_field"] == "value")
-          |> drop(columns: ["friendly_name"])
-          |> aggregateWindow(every: 1d, fn: max, createEmpty: false)
-          |> fill(value: 0.0)
-          |> yield(name: "max")
+      icon: mdi:thermometer
+      friendly_name: '[Weather] Daily Maximum Temperature (Last Month)'
+      query: |
+        import "date"
+        import "timezone"
+
+        option location = timezone.location(name: "Australia/Sydney")
+        from(bucket: "homeassistant_daily")
+            |> range(start: date.truncate(t: -1mo, unit: 1d))
+            |> filter(fn: (r) => r._measurement == "ha_daily" and r._field == "home_temperature_max")
+            |> keep(columns: ["_time", "_value"])
+            |> group()
+            |> sort(columns: ["_time"])
   - service: pyscript.influxdb2_query_to_entity
     data:
       entity_id: sensor.weather_archive_temperature_minimum_daily
       unit_of_measurement: °C
-      icon: "mdi:thermometer"
-      friendly_name: "[Weather] Daily Minimum Temperature (Last Month)"
-      query: >-
-        import "timezone" option location = timezone.location(name:
-        "Australia/Sydney") from(bucket: "homeassistant")
-          |> range(start: -1mo)
-          |> filter(fn: (r) => r["_measurement"] == "°C")
-          |> filter(fn: (r) => r["entity_id"] == "weather_temperature")
-          |> filter(fn: (r) => r["_field"] == "value")
-          |> drop(columns: ["friendly_name"])
-          |> aggregateWindow(every: 1d, fn: min, createEmpty: false)
-          |> fill(value: 0.0)
-          |> yield(name: "min")
+      icon: mdi:thermometer
+      friendly_name: '[Weather] Daily Minimum Temperature (Last Month)'
+      query: |
+        import "date"
+        import "timezone"
+
+        option location = timezone.location(name: "Australia/Sydney")
+        from(bucket: "homeassistant_daily")
+            |> range(start: date.truncate(t: -1mo, unit: 1d))
+            |> filter(fn: (r) => r._measurement == "ha_daily" and r._field == "home_temperature_min")
+            |> keep(columns: ["_time", "_value"])
+            |> group()
+            |> sort(columns: ["_time"])
   - service: pyscript.influxdb2_query_to_entity
     data:
-      query: >-
-        import "timezone" option location = timezone.location(name: "Australia/Sydney")
-        from(bucket: "homeassistant")
-          |> range(start: -1y)
-          |> filter(fn: (r) => r["_measurement"] == "mm")
-          |> filter(fn: (r) => r["entity_id"] == "weather_precipitation_today")
-          |> filter(fn: (r) => r["_field"] == "value")
-          |> drop(columns: ["friendly_name"])
-          |> window(every: 1d)
-          |> last()
-          |> group()
-          |> window(every: 1d)
-          |> sum()
-          |> group()
-          |> duplicate(column: "_start", as: "_time")
-          |> yield(name: "sum")
+      query: |
+        import "date"
+        import "timezone"
+
+        option location = timezone.location(name: "Australia/Sydney")
+        from(bucket: "homeassistant_daily")
+            |> range(start: date.truncate(t: -1y, unit: 1d))
+            |> filter(fn: (r) => r._measurement == "ha_daily" and r._field == "home_rain_last")
+            |> keep(columns: ["_time", "_value"])
+            |> group()
+            |> sort(columns: ["_time"])
       entity_id: sensor.weather_archive_precipitation_daily
       unit_of_measurement: mm
-      friendly_name: "[Weather] Daily Precipitation (Last Year)"
-      icon: "mdi:water"
+      friendly_name: '[Weather] Daily Precipitation (Last Year)'
+      icon: mdi:water
   - service: pyscript.influxdb2_query_to_entity
     data:
-      query: >-
-        import "timezone" option location = timezone.location(name: "Australia/Sydney")
-        from(bucket: "homeassistant")
-        |> range(start: -1y)
-        |> filter(fn: (r) => r["_measurement"] == "mm")
-        |> filter(fn: (r) => r["entity_id"] == "weather_precipitation_today")
-        |> filter(fn: (r) => r["_field"] == "value")
-        |> drop(columns: ["friendly_name"])
-        |> window(every: 1d)
-        |> last()
-        |> group()
-        |> window(every: 1w)
-        |> sum()
-        |> group()
-        |> duplicate(column: "_start", as: "_time")
-        |> yield(name: "sum")
+      query: |
+        import "date"
+        import "timezone"
+
+        option location = timezone.location(name: "Australia/Sydney")
+        from(bucket: "homeassistant_daily")
+            |> range(start: date.truncate(t: -1y, unit: 1d))
+            |> filter(fn: (r) => r._measurement == "ha_daily" and r._field == "home_rain_last")
+            |> aggregateWindow(every: 1w, offset: -3d, fn: sum, createEmpty: false, timeSrc: "_start")
+            |> keep(columns: ["_time", "_value"])
+            |> group()
+            |> sort(columns: ["_time"])
       entity_id: sensor.weather_archive_precipitation_weekly
       unit_of_measurement: mm
-      friendly_name: "[Weather] Weekly Precipitation (Last Year)"
-      icon: "mdi:water"
+      friendly_name: '[Weather] Weekly Precipitation (Last Year)'
+      icon: mdi:water
   - service: pyscript.influxdb2_query_to_entity
     data:
-      query: >-
-        import "timezone" option location = timezone.location(name: "Australia/Sydney")
-        from(bucket: "homeassistant")
-        |> range(start: -1y)
-        |> filter(fn: (r) => r["_measurement"] == "mm")
-        |> filter(fn: (r) => r["entity_id"] == "weather_precipitation_today")
-        |> filter(fn: (r) => r["_field"] == "value")
-        |> drop(columns: ["friendly_name"])
-        |> window(every: 1d)
-        |> last()
-        |> group()
-        |> window(every: 1mo)
-        |> sum()
-        |> group()
-        |> duplicate(column: "_start", as: "_time")
-        |> yield(name: "sum")
+      query: |
+        import "date"
+        import "timezone"
+
+        option location = timezone.location(name: "Australia/Sydney")
+        from(bucket: "homeassistant_daily")
+            |> range(start: date.truncate(t: -1y, unit: 1d))
+            |> filter(fn: (r) => r._measurement == "ha_daily" and r._field == "home_rain_last")
+            |> aggregateWindow(every: 1mo, fn: sum, createEmpty: false, timeSrc: "_start")
+            |> keep(columns: ["_time", "_value"])
+            |> group()
+            |> sort(columns: ["_time"])
       entity_id: sensor.weather_archive_precipitation_monthly
       unit_of_measurement: mm
-      friendly_name: "[Weather] Monthly Precipitation (Last Year)"
-      icon: "mdi:water"
+      friendly_name: '[Weather] Monthly Precipitation (Last Year)'
+      icon: mdi:water
   - service: pyscript.influxdb2_query_to_entity
     data:
-      query: >-
-        import "timezone" option location = timezone.location(name: "Australia/Sydney")
-        from(bucket: "homeassistant")
-        |> range(start: -1y)
-        |> filter(fn: (r) => r["_measurement"] == "°C")
-        |> filter(fn: (r) => r["entity_id"] == "weather_temperature")
-        |> filter(fn: (r) => r["_field"] == "value")
-        |> drop(columns: ["friendly_name"])
-        |> window(every: 1d)
-        |> max()
-        |> group()
-        |> window(every: 1mo)
-        |> max()
-        |> group()
-        |> duplicate(column: "_start", as: "_time")
-        |> yield(name: "sum")
+      query: |
+        import "date"
+        import "timezone"
+
+        option location = timezone.location(name: "Australia/Sydney")
+        from(bucket: "homeassistant_daily")
+            |> range(start: date.truncate(t: -1y, unit: 1d))
+            |> filter(fn: (r) => r._measurement == "ha_daily" and r._field == "home_temperature_max")
+            |> aggregateWindow(every: 1mo, fn: max, createEmpty: false, timeSrc: "_start")
+            |> keep(columns: ["_time", "_value"])
+            |> group()
+            |> sort(columns: ["_time"])
       entity_id: sensor.weather_archive_temperature_maximum_monthly
       unit_of_measurement: °C
-      icon: "mdi:thermometer"
-      friendly_name: "[Weather] Monthly Maximum Temperature (Last Year)"
+      icon: mdi:thermometer
+      friendly_name: '[Weather] Monthly Maximum Temperature (Last Year)'
   - service: pyscript.influxdb2_query_to_entity
     data:
-      query: >-
-        import "timezone" option location = timezone.location(name: "Australia/Sydney")
-        from(bucket: "homeassistant")
-          |> range(start: -1y)
-          |> filter(fn: (r) => r["_measurement"] == "°C")
-          |> filter(fn: (r) => r["entity_id"] == "weather_temperature")
-          |> filter(fn: (r) => r["_field"] == "value")
-          |> drop(columns: ["friendly_name"])
-          |> filter(fn: (r) => r._value != 0.00)
-          |> aggregateWindow(every: 1d, fn: max, createEmpty: false)
-          |> aggregateWindow(every: 1w, fn: max, createEmpty: false)
-          |> yield()
+      query: |
+        import "date"
+        import "timezone"
+
+        option location = timezone.location(name: "Australia/Sydney")
+        from(bucket: "homeassistant_daily")
+            |> range(start: date.truncate(t: -1y, unit: 1d))
+            |> filter(fn: (r) => r._measurement == "ha_daily" and r._field == "home_temperature_max")
+            |> aggregateWindow(every: 1w, offset: -3d, fn: max, createEmpty: false, timeSrc: "_start")
+            |> keep(columns: ["_time", "_value"])
+            |> group()
+            |> sort(columns: ["_time"])
       entity_id: sensor.weather_archive_temperature_maximum_weekly
       unit_of_measurement: °C
-      icon: "mdi:thermometer"
-      friendly_name: "[Weather] Weekly Maximum Temperature (Last Year)"
+      icon: mdi:thermometer
+      friendly_name: '[Weather] Weekly Maximum Temperature (Last Year)'
   - service: pyscript.influxdb2_query_to_entity
     data:
-      query: >-
-        import "timezone" option location = timezone.location(name: "Australia/Sydney")
-        from(bucket: "homeassistant")
-        |> range(start: -1y)
-        |> filter(fn: (r) => r["_measurement"] == "°C")
-        |> filter(fn: (r) => r["entity_id"] == "weather_temperature")
-        |> filter(fn: (r) => r["_field"] == "value")
-        |> drop(columns: ["friendly_name"])
-        |> window(every: 1d)
-        |> min()
-        |> group()
-        |> window(every: 1mo)
-        |> min()
-        |> group()
-        |> duplicate(column: "_start", as: "_time")
-        |> yield(name: "sum")
+      query: |
+        import "date"
+        import "timezone"
+
+        option location = timezone.location(name: "Australia/Sydney")
+        from(bucket: "homeassistant_daily")
+            |> range(start: date.truncate(t: -1y, unit: 1d))
+            |> filter(fn: (r) => r._measurement == "ha_daily" and r._field == "home_temperature_min")
+            |> aggregateWindow(every: 1mo, fn: min, createEmpty: false, timeSrc: "_start")
+            |> keep(columns: ["_time", "_value"])
+            |> group()
+            |> sort(columns: ["_time"])
       entity_id: sensor.weather_archive_temperature_minimum_monthly
       unit_of_measurement: °C
-      icon: "mdi:thermometer"
-      friendly_name: "[Weather] Monthly Minimum Temperature (Last Year)"
+      icon: mdi:thermometer
+      friendly_name: '[Weather] Monthly Minimum Temperature (Last Year)'
   - service: pyscript.influxdb2_query_to_entity
     data:
-      query: >-
-        import "timezone" option location = timezone.location(name: "Australia/Sydney")
-        from(bucket: "homeassistant")
-          |> range(start: -1y)
-          |> filter(fn: (r) => r["_measurement"] == "°C")
-          |> filter(fn: (r) => r["entity_id"] == "weather_temperature")
-          |> filter(fn: (r) => r["_field"] == "value")
-          |> drop(columns: ["friendly_name"])
-          |> filter(fn: (r) => r._value != 0.00)
-          |> aggregateWindow(every: 1d, fn: min, createEmpty: false)
-          |> aggregateWindow(every: 1w, fn: min, createEmpty: false)
-          |> yield()
+      query: |
+        import "date"
+        import "timezone"
+
+        option location = timezone.location(name: "Australia/Sydney")
+        from(bucket: "homeassistant_daily")
+            |> range(start: date.truncate(t: -1y, unit: 1d))
+            |> filter(fn: (r) => r._measurement == "ha_daily" and r._field == "home_temperature_min")
+            |> aggregateWindow(every: 1w, offset: -3d, fn: min, createEmpty: false, timeSrc: "_start")
+            |> keep(columns: ["_time", "_value"])
+            |> group()
+            |> sort(columns: ["_time"])
       entity_id: sensor.weather_archive_temperature_minimum_weekly
       unit_of_measurement: °C
-      icon: "mdi:thermometer"
-      friendly_name: "[Weather] Weekly Minimum Temperature (Last Year)"
+      icon: mdi:thermometer
+      friendly_name: '[Weather] Weekly Minimum Temperature (Last Year)'

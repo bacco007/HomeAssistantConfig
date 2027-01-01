@@ -1,73 +1,200 @@
 ---
 alias: "[HA] Startup"
 id: ha_startup
-trigger:
-  - platform: homeassistant
+description: >-
+  Release startup-dependent automations only after a settling period and
+  selected local dependency checks. Release in degraded mode after timeout.
+mode: single
+max_exceeded: silent
+
+triggers:
+  - trigger: homeassistant
     event: start
-action:
-  - service: system_log.write
+    id: startup
+
+  # Resume an interrupted startup sequence after an automation reload.
+  # No action runs once startup is complete.
+  - trigger: time_pattern
+    seconds: "/30"
+    id: check
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ (trigger is defined and trigger.id == 'startup')
+         or (is_state('input_boolean.ha_startup_pending', 'on')
+             and states('input_text.ha_startup_status') in
+               ['Pending', 'Waiting for dependencies', 'unknown', 'unavailable']) }}
+
+actions:
+  - if:
+      - condition: trigger
+        id: startup
+    then:
+      - action: input_boolean.turn_on
+        target:
+          entity_id: input_boolean.ha_startup_pending
+
+      - action: input_text.set_value
+        continue_on_error: true
+        target:
+          entity_id: input_text.ha_startup_status
+        data:
+          value: "Waiting for dependencies"
+
+      - action: counter.reset
+        continue_on_error: true
+        target:
+          entity_id: counter.automation_trigger_counter
+
+      - action: system_log.write
+        continue_on_error: true
+        data:
+          logger: "{{ this.entity_id }}"
+          level: info
+          message: "Home Assistant started; waiting for local dependencies."
+
+  - condition: state
+    entity_id: input_boolean.ha_startup_pending
+    state: "on"
+
+  # If the start event was missed, establish the waiting state here.
+  - if:
+      - condition: state
+        entity_id: input_text.ha_startup_status
+        state: Pending
+    then:
+      - action: input_text.set_value
+        continue_on_error: true
+        target:
+          entity_id: input_text.ha_startup_status
+        data:
+          value: "Waiting for dependencies"
+
+  - variables:
+      minimum_grace: 90
+      startup_timeout: 240
+      elapsed: >-
+        {% set flag = states.input_boolean.ha_startup_pending %}
+        {% set status = states.input_text.ha_startup_status %}
+        {% set flag_time = as_timestamp(flag.last_changed, 0) %}
+        {% set status_time = as_timestamp(status.last_changed, 0)
+             if status is defined and status is not none and status.state == 'Waiting for dependencies'
+             else 0 %}
+        {{ [0, as_timestamp(now()) - ([flag_time, status_time] | max)] | max }}
+
+  - condition: template
+    value_template: "{{ elapsed >= minimum_grace }}"
+
+  # These are intentionally local signals, not a promise that every
+  # integration or remote service has finished loading.
+  - variables:
+      missing: >-
+        {% set ns = namespace(items=[]) %}
+        {% if states('sun.sun') not in ['above_horizon', 'below_horizon'] %}
+          {% set ns.items = ns.items + ['Sun'] %}
+        {% endif %}
+        {% if not is_state('binary_sensor.mqtt_status_command_line', 'on') %}
+          {% set ns.items = ns.items + ['MQTT broker'] %}
+        {% endif %}
+        {% if not is_state('binary_sensor.zigbee2mqtt_running', 'on') %}
+          {% set ns.items = ns.items + ['Zigbee2MQTT add-on'] %}
+        {% endif %}
+        {% set bridge = [
+          states('binary_sensor.zigbee2mqtt_bridge_connection_state'),
+          states('binary_sensor.status_zigbee2mqtt')
+        ] %}
+        {% if 'on' not in bridge or 'off' in bridge %}
+          {% set ns.items = ns.items + ['Zigbee2MQTT bridge'] %}
+        {% endif %}
+        {{ ns.items }}
+
+  - condition: template
+    value_template: "{{ missing | count == 0 or elapsed >= startup_timeout }}"
+
+  - variables:
+      degraded: "{{ missing | count > 0 }}"
+      startup_status: >-
+        {{ 'Degraded: ' ~ (missing | join(', ')) if degraded else 'Ready' }}
+      startup_title: >-
+        {{ 'Home Assistant started with issues' if degraded else 'Home Assistant Started' }}
+      startup_message: >-
+        HA startup checks completed at {{ now().strftime('%H:%M') }}
+        ({{ elapsed | round(0) | int }}s).
+        {% if degraded %}
+          Not ready: {{ missing | join(', ') }}.
+          Dependent automations have been released so recovery can proceed.
+        {% else %}
+          Local dependency checks passed.
+        {% endif %}
+
+  # Always release the existing startup gate, including degraded mode.
+  # A failed notification or missing optional status helper must not hold it.
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.ha_startup_pending
+
+  # Update the outcome only once the gate was successfully released.
+  # If releasing the gate fails, the periodic check can retry.
+  - action: input_text.set_value
+    continue_on_error: true
+    target:
+      entity_id: input_text.ha_startup_status
+    data:
+      value: "{{ startup_status }}"
+
+  - if:
+      - condition: template
+        value_template: "{{ degraded }}"
+    then:
+      - action: persistent_notification.create
+        continue_on_error: true
+        data:
+          notification_id: hass_restart
+          title: "{{ startup_title }}"
+          message: "{{ startup_message }}"
+    else:
+      - action: persistent_notification.dismiss
+        continue_on_error: true
+        data:
+          notification_id: hass_restart
+
+  - action: system_log.write
+    continue_on_error: true
     data:
       logger: "{{ this.entity_id }}"
-      level: critical
-      message: "**** HOME ASSISTANT START ****"
-
-  - service: persistent_notification.create
-    data:
-      title: "Automation Startup"
-      message: "Waiting for startup to complete."
-      notification_id: hass_restart
-
-  - service: counter.reset
-    entity_id: counter.automation_trigger_counter
-
-  - service: input_boolean.turn_off
-    entity_id: input_boolean.ha_startup_pending
-
-  - service: persistent_notification.create
-    data:
-      title: &start_title "Home Assistant Started"
-      message: &start_message "HA started at {{ now().strftime('%-I:%M %p') }}."
-      notification_id: hass_restart
+      level: "{{ 'warning' if degraded else 'info' }}"
+      message: "{{ startup_message }}"
 
   - if:
       - condition: state
         entity_id: input_boolean.alerts_ha
         state: "on"
     then:
-      - service: notify.tbsmarthome
-        data_template:
-          message: *start_title
-          target: "#tbsmarthome"
-          data:
-            blocks:
-              - type: section
-                text:
-                  type: mrkdwn
-                  text: *start_title
-              - type: section
-                text:
-                  type: mrkdwn
-                  text: *start_message
-
-      - service: notify.mobile_app_tbiphone17promax
-        data:
-          message: *start_message
-          title: *start_title
-          data:
-            push:
-              badge: 1
-              sound: none
-              interruption-level: time-sensitive
-            presentation_options:
-              - alert
-              - badge
-
-  - service: persistent_notification.dismiss
-    data:
-      notification_id: hass_restart
-
-  - service: system_log.write
-    data:
-      logger: "{{ this.entity_id }}"
-      level: critical
-      message: "**** HOME ASSISTANT STARTUP COMPLETE ****"
+      - parallel:
+          - sequence:
+              - action: notify.tbsmarthome
+                continue_on_error: true
+                data:
+                  message: "{{ startup_title }}"
+                  target: "#tbsmarthome"
+                  data:
+                    blocks:
+                      - type: section
+                        text:
+                          type: mrkdwn
+                          text: "{{ startup_message }}"
+          - sequence:
+              - action: notify.mobile_app_tbiphone17promax
+                continue_on_error: true
+                data:
+                  message: "{{ startup_message }}"
+                  title: "{{ startup_title }}"
+                  data:
+                    push:
+                      badge: 1
+                      sound: none
+                      interruption-level: time-sensitive
+                    presentation_options:
+                      - alert
+                      - badge

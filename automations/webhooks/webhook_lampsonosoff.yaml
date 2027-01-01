@@ -1,22 +1,26 @@
 ---
 alias: Webhook - Office Lamp & Sonos Off
-description: ""
+description: Switch off the Office lamp and stop Sonos independently.
 initial_state: true
-trigger:
-  - platform: webhook
+mode: single
+
+triggers:
+  - trigger: webhook
     webhook_id: office_lampsonos_off
     allowed_methods:
       - POST
       - PUT
     local_only: true
-  - platform: event
+  - trigger: event
     event_type: ios.action_fired
     event_data:
       actionName: "LightsSonosActionOver"
-action:
-  - entity_id: light.office_lamp
-    service: light.turn_off
-    data: {}
-  - data: {}
-    entity_id: media_player.office_sonos
-    service: media_player.media_stop
+
+actions:
+  - action: light.turn_off
+    continue_on_error: true
+    target:
+      entity_id: light.office_lamp
+  - action: media_player.media_stop
+    target:
+      entity_id: media_player.office_sonos

@@ -13,6 +13,8 @@ triggers:
   - trigger: state
     entity_id: input_boolean.ha_startup_pending
     to: "off"
+    for:
+      minutes: 2
     id: startup_complete
 
   - trigger: event
@@ -22,29 +24,78 @@ triggers:
       service: reload
     id: reload
 
+  - trigger: event
+    event_type: entity_registry_updated
+    event_data:
+      action: create
+    id: registry
+
+  - trigger: event
+    event_type: entity_registry_updated
+    event_data:
+      action: remove
+    id: registry
+
+  - trigger: event
+    event_type: entity_registry_updated
+    event_data:
+      action: update
+    id: registry
+
+  - trigger: event
+    event_type: tbsh_autogroup_refresh
+    id: manual_refresh
+
   - trigger: time_pattern
-    minutes: "/5"
+    minutes: "/15"
+    seconds: "55"
     id: scheduled
 
-actions:
-  # ------------------------------------------------------------
-  # Startup and reload handling
-  # ------------------------------------------------------------
+conditions:
+  - condition: template
+    value_template: >-
+      {% if trigger is not defined or trigger.id | default('') != 'registry' %}
+        {{ true }}
+      {% else %}
+        {% set data = trigger.event.data %}
+        {% set changes = data.get('changes') or {} %}
+        {% set relevant = (data.get('entity_id') or '').startswith('device_tracker.')
+          or (data.get('old_entity_id') or '').startswith('device_tracker.') %}
+        {% set structural = data.get('action') in ['create', 'remove']
+          or (data.get('action') == 'update'
+            and ('entity_id' in changes or data.get('old_entity_id')
+                 or 'disabled_by' in changes)) %}
+        {{ relevant and structural
+           and is_state('input_boolean.ha_startup_pending', 'off')
+           and as_timestamp(now()) -
+             as_timestamp(this.attributes.last_triggered | default(none), 0) >= 600 }}
+      {% endif %}
 
+actions:
   - choose:
       - conditions:
           - condition: trigger
             id: startup
         sequence:
-          - delay:
-              seconds: 240
+          - delay: 240
 
       - conditions:
           - condition: trigger
             id: reload
         sequence:
-          - delay:
-              seconds: 2
+          - delay: 5
+
+      - conditions:
+          - condition: trigger
+            id: registry
+        sequence:
+          - delay: 60
+
+  - condition: state
+    entity_id: input_boolean.ha_startup_pending
+    state: "off"
+    for:
+      minutes: 2
 
   # ------------------------------------------------------------
   # Classify device trackers in a single pass
@@ -162,6 +213,7 @@ actions:
 
           then:
             - action: group.set
+              continue_on_error: true
               data:
                 object_id: "{{ repeat.item }}"
                 entities: "{{ desired_entities }}"

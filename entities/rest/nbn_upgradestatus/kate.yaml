@@ -9,4 +9,4 @@ sensor:
   json_attributes:
     - servingArea
     - addressDetail
-scan_interval: 7200
+scan_interval: 86400

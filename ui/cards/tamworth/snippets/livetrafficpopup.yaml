@@ -9,7 +9,8 @@ cards:
     icon: mdi:snowflake-alert
     width_desktop: 600px
     cards:
-      - type: custom:tailwindcss-template-card
+      - type: custom:tailwind-template-card
+        parse_jinja: true
         content: |
           {% from 'livetrafficnsw.jinja' import render_category %}
           {{ render_category('alpine') }}
@@ -21,7 +22,8 @@ cards:
     icon: mdi:fire-alert
     width_desktop: 600px
     cards:
-      - type: custom:tailwindcss-template-card
+      - type: custom:tailwind-template-card
+        parse_jinja: true
         content: |
           {% from 'livetrafficnsw.jinja' import render_category %}
           {{ render_category('fire') }}
@@ -33,7 +35,8 @@ cards:
     icon: mdi:home-flood
     width_desktop: 600px
     cards:
-      - type: custom:tailwindcss-template-card
+      - type: custom:tailwind-template-card
+        parse_jinja: true
         content: |
           {% from 'livetrafficnsw.jinja' import render_category %}
           {{ render_category('flood') }}
@@ -45,7 +48,8 @@ cards:
     icon: mdi:car-multiple
     width_desktop: 600px
     cards:
-      - type: custom:tailwindcss-template-card
+      - type: custom:tailwind-template-card
+        parse_jinja: true
         content: |
           {% from 'livetrafficnsw.jinja' import render_category %}
           {{ render_category('incidents') }}
@@ -57,7 +61,8 @@ cards:
     icon: mdi:map-marker-alert-outline
     width_desktop: 600px
     cards:
-      - type: custom:tailwindcss-template-card
+      - type: custom:tailwind-template-card
+        parse_jinja: true
         content: |
           {% from 'livetrafficnsw.jinja' import render_category %}
           {{ render_category('incidentslga') }}
@@ -69,7 +74,8 @@ cards:
     icon: mdi:calendar-star
     width_desktop: 600px
     cards:
-      - type: custom:tailwindcss-template-card
+      - type: custom:tailwind-template-card
+        parse_jinja: true
         content: |
           {% from 'livetrafficnsw.jinja' import render_category %}
           {{ render_category('majorevents') }}
@@ -81,7 +87,8 @@ cards:
     icon: mdi:road-work
     width_desktop: 600px
     cards:
-      - type: custom:tailwindcss-template-card
+      - type: custom:tailwind-template-card
+        parse_jinja: true
         content: |
           {% from 'livetrafficnsw.jinja' import render_category %}
           {{ render_category('roadwork') }}

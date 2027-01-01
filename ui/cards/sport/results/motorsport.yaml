@@ -14,6 +14,146 @@ layout:
     '(min-width: 901px) and (max-width: 1599px)':
       grid-template-columns: repeat(2, minmax(0, 1fr))
 cards:
+  - type: vertical-stack
+    cards:
+      - type: custom:flex-table-card
+        strict: true
+        clickable: false
+        css:
+          table+: width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;
+          th+: padding:9px 6px;border-bottom:1px solid var(--divider-color);font-weight:600;white-space:nowrap;color:var(--secondary-text-color);font-size:10px;text-transform:uppercase;letter-spacing:.025em;background:rgba(128,128,128,.07);
+          td+: padding:7px 6px;border-bottom:1px solid var(--divider-color);vertical-align:middle;white-space:nowrap;
+          tbody tr:hover: background:rgba(128,128,128,.12);
+          tbody tr:has(.sport-fav): background:rgba(26,137,245,.13);font-weight:600;
+          tbody tr:nth-child(even): background:rgba(128,128,128,.045);
+          tbody tr:last-child td: border-bottom:0;
+          .sport-fav: color:var(--accent-color,var(--primary-color));font-weight:700;
+          .sports-score: display:inline-block;border-radius:6px;background:rgba(128,128,128,.15);padding:3px 6px;white-space:nowrap;font-weight:700;
+          .sports-win: color:#4ade80;
+          .sports-loss: color:#f87171;
+          .sports-draw: color:#fbbf24;
+          .sports-rank: font-weight:600;color:var(--secondary-text-color);
+          .sports-key: font-weight:700;color:var(--primary-text-color);
+          .sports-streak: display:inline-block;padding:2px 5px;border-radius:4px;background:rgba(128,128,128,.10);font-weight:600;
+          .sports-team: display:inline-flex;align-items:center;gap:5px;white-space:normal;line-height:1.25;min-width:60px;
+          .sports-team img: flex-shrink:0;object-fit:contain;
+        card_mod:
+          style: "ha-card {\n      overflow-x: auto;\n      max-width: 100%;\n      min-width: 0;\n      box-sizing: border-box;\n      box-shadow:\
+            \ none !important;\n      border-radius: 14px;\n      border-top: 3px solid #ef8e92;\n    }\n    .card-header {\n      font-size: 15px;\n\
+            \      line-height: 1.35;\n      font-weight: 700;\n      padding: 12px 12px 9px;\n      white-space: normal;\n    }\n    "
+        sort_by: Order+
+        columns:
+          - name: Order
+            data: entries
+            modify: (x.stats??[]).find(s=>s.name==="rank")?.value ?? 999
+            hidden: true
+          - name: '#'
+            data: entries
+            modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+              v=((x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue ?? "–");return
+              `<span class="sports-rank">${esc(v)}</span>`;})()
+            align: center
+          - name: Driver
+            data: entries
+            modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+              t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+              fav=["anaheim ducks", "australia cricket men", "australia cricket women", "australia rugby league", "bayern munich", "manchester united",
+              "matildas", "new england patriots", "new york yankees", "newcastle knights", "nsw cricket", "nsw rugby league", "nsw swifts", "nsw waratahs",
+              "socceroos", "sydney fc", "sydney kings", "sydney sixers", "sydney sixers women", "sydney swans", "sydney swans aflw", "sydney swans vfl",
+              "toronto maple leafs", "wallabies", "waratahs", "wrexham", "wrexham afc"].includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
+              return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
+              solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
+          - name: Pts
+            data: entries
+            modify: |-
+              (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const v=((() => {
+                const stats = x.stats ?? [];
+                const s = stats.find(s => s.name === "championshipPts")
+                  ?? stats.find(s => s.name === "points");
+
+                return s?.displayValue ?? s?.value ?? "–";
+              })()
+              );return `<span class="sports-key">${esc(v)}</span>`;})()
+            align: center
+        title: Formula 1 drivers
+        entities:
+          include: sensor.scoreboard_f1_driver
+      - type: custom:flex-table-card
+        strict: true
+        clickable: false
+        css:
+          table+: width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;
+          th+: padding:9px 6px;border-bottom:1px solid var(--divider-color);font-weight:600;white-space:nowrap;color:var(--secondary-text-color);font-size:10px;text-transform:uppercase;letter-spacing:.025em;background:rgba(128,128,128,.07);
+          td+: padding:7px 6px;border-bottom:1px solid var(--divider-color);vertical-align:middle;white-space:nowrap;
+          tbody tr:nth-child(even): background:rgba(128,128,128,.045);
+          tbody tr:last-child td: border-bottom:0;
+          tbody tr:hover: background:rgba(128,128,128,.12);
+          tbody tr:has(.sport-fav): background:rgba(26,137,245,.13);font-weight:600;
+          .sport-fav: color:var(--accent-color,var(--primary-color));font-weight:700;
+          .sports-score: display:inline-block;border-radius:6px;background:rgba(128,128,128,.15);padding:3px 6px;white-space:nowrap;font-weight:700;
+          .sports-win: color:#4ade80;
+          .sports-loss: color:#f87171;
+          .sports-draw: color:#fbbf24;
+          .sports-rank: font-weight:600;color:var(--secondary-text-color);
+          .sports-key: font-weight:700;color:var(--primary-text-color);
+          .sports-streak: display:inline-block;padding:2px 5px;border-radius:4px;background:rgba(128,128,128,.10);font-weight:600;
+          .sports-team: display:inline-flex;align-items:center;gap:5px;white-space:normal;line-height:1.25;min-width:60px;
+          .sports-team img: flex-shrink:0;object-fit:contain;
+        sort_by: Order+
+        columns:
+          - name: Order
+            data: entries
+            modify: |
+              (x.stats ?? []).find(s => s.name === "rank")?.value ?? 999
+            hidden: true
+          - name: '#'
+            data: entries
+            modify: |-
+              (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const v=((x.stats ?? []).find(s => s.name === "rank")?.displayValue ?? "–"
+              );return `<span class="sports-rank">${esc(v)}</span>`;})()
+            align: center
+          - name: Constructor
+            data: entries
+            modify: |
+              (() => {
+                const t = x.team ?? {};
+                const esc = v => String(v ?? "–").replace(
+                  /[&<>"']/g,
+                  c => ({
+                    "&": "&amp;",
+                    "<": "&lt;",
+                    ">": "&gt;",
+                    '"': "&quot;",
+                    "'": "&#39;"
+                  }[c])
+                );
+
+                const name = t.displayName || t.name || "–";
+                const colour = /^[0-9a-f]{6}$/i.test(t.color ?? "")
+                  ? "#" + t.color
+                  : "var(--secondary-text-color)";
+
+                return `<span class="sports-team"
+                  style="border-left:4px solid ${colour};padding-left:8px;">
+                  ${esc(name)}
+                </span>`;
+              })()
+          - name: Pts
+            data: entries
+            modify: |-
+              (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const v=((() => {
+                const s = (x.stats ?? []).find(s => s.name === "points");
+                return s?.displayValue ?? s?.value ?? "–";
+              })()
+              );return `<span class="sports-key">${esc(v)}</span>`;})()
+            align: center
+        title: Formula 1 constructors
+        entities:
+          include: sensor.scoreboard_f1_constructor
+        card_mod:
+          style: "ha-card {\n      overflow-x: auto;\n      max-width: 100%;\n      min-width: 0;\n      box-sizing: border-box;\n      box-shadow:\
+            \ none !important;\n      border-radius: 14px;\n      border-top: 3px solid #ef8e92;\n    }\n    .card-header {\n      font-size: 15px;\n\
+            \      line-height: 1.35;\n      font-weight: 700;\n      padding: 12px 12px 9px;\n      white-space: normal;\n    }\n    "
   - type: custom:flex-table-card
     strict: true
     clickable: false
@@ -53,71 +193,24 @@ cards:
       - name: Driver
         data: entries
         modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const t=x.team??x.athlete??{};
-          const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const fav=["anaheim ducks", "australia
-          cricket men", "australia cricket women", "australia rugby league", "bayern munich", "manchester united", "matildas", "new england patriots",
-          "new york yankees", "newcastle knights", "nsw cricket", "nsw rugby league", "nsw swifts", "nsw waratahs", "socceroos", "sydney fc", "sydney
-          kings", "sydney sixers", "sydney sixers women", "sydney swans", "sydney swans aflw", "toronto maple leafs", "wallabies", "waratahs", "wrexham",
-          "wrexham afc"].includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent"; return `<span
-          class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
+          const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const fav=["anaheim
+          ducks", "australia cricket men", "australia cricket women", "australia rugby league", "bayern munich", "manchester united", "matildas",
+          "new england patriots", "new york yankees", "newcastle knights", "nsw cricket", "nsw rugby league", "nsw swifts", "nsw waratahs", "socceroos",
+          "sydney fc", "sydney kings", "sydney sixers", "sydney sixers women", "sydney swans", "sydney swans aflw", "sydney swans vfl", "toronto maple
+          leafs", "wallabies", "waratahs", "wrexham", "wrexham afc"].includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
+          return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
           solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
       - name: Pts
         data: entries
-        modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const v=((()=>{const
-          s=(x.stats??[]).find(s=>s.name==="championshipPts"); return s?.displayValue || (s?.value??"–");})());return `<span class="sports-key">${esc(v)}</span>`;})()
-        align: center
-    title: Formula 1 drivers
-    entities:
-      include: sensor.scoreboard_f1_driver_2
-  - type: custom:flex-table-card
-    strict: true
-    clickable: false
-    css:
-      table+: width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums;
-      th+: padding:9px 6px;border-bottom:1px solid var(--divider-color);font-weight:600;white-space:nowrap;color:var(--secondary-text-color);font-size:10px;text-transform:uppercase;letter-spacing:.025em;background:rgba(128,128,128,.07);
-      td+: padding:7px 6px;border-bottom:1px solid var(--divider-color);vertical-align:middle;white-space:nowrap;
-      tbody tr:hover: background:rgba(128,128,128,.12);
-      tbody tr:has(.sport-fav): background:rgba(26,137,245,.13);font-weight:600;
-      tbody tr:nth-child(even): background:rgba(128,128,128,.045);
-      tbody tr:last-child td: border-bottom:0;
-      .sport-fav: color:var(--accent-color,var(--primary-color));font-weight:700;
-      .sports-score: display:inline-block;border-radius:6px;background:rgba(128,128,128,.15);padding:3px 6px;white-space:nowrap;font-weight:700;
-      .sports-win: color:#4ade80;
-      .sports-loss: color:#f87171;
-      .sports-draw: color:#fbbf24;
-      .sports-rank: font-weight:600;color:var(--secondary-text-color);
-      .sports-key: font-weight:700;color:var(--primary-text-color);
-      .sports-streak: display:inline-block;padding:2px 5px;border-radius:4px;background:rgba(128,128,128,.10);font-weight:600;
-      .sports-team: display:inline-flex;align-items:center;gap:5px;white-space:normal;line-height:1.25;min-width:60px;
-      .sports-team img: flex-shrink:0;object-fit:contain;
-    card_mod:
-      style: "ha-card {\n      overflow-x: auto;\n      max-width: 100%;\n      min-width: 0;\n      box-sizing: border-box;\n      box-shadow:\
-        \ none !important;\n      border-radius: 14px;\n      border-top: 3px solid #ef8e92;\n    }\n    .card-header {\n      font-size: 15px;\n\
-        \      line-height: 1.35;\n      font-weight: 700;\n      padding: 12px 12px 9px;\n      white-space: normal;\n    }\n    "
-    sort_by: Order+
-    columns:
-      - name: Order
-        data: entries
-        modify: (x.stats??[]).find(s=>s.name==="rank")?.value ?? 999
-        hidden: true
-      - name: '#'
-        data: entries
-        modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const v=((x.stats??[]).find(s=>s.name==="rank")?.displayValue
-          ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue ?? "–");return `<span class="sports-rank">${esc(v)}</span>`;})()
-        align: center
-      - name: Driver
-        data: entries
-        modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const t=x.team??x.athlete??{};
-          const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const fav=["anaheim ducks", "australia
-          cricket men", "australia cricket women", "australia rugby league", "bayern munich", "manchester united", "matildas", "new england patriots",
-          "new york yankees", "newcastle knights", "nsw cricket", "nsw rugby league", "nsw swifts", "nsw waratahs", "socceroos", "sydney fc", "sydney
-          kings", "sydney sixers", "sydney sixers women", "sydney swans", "sydney swans aflw", "toronto maple leafs", "wallabies", "waratahs", "wrexham",
-          "wrexham afc"].includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent"; return `<span
-          class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
-          solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
-      - name: Pts
-        data: entries
-        modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const v=((()=>{const
-          s=(x.stats??[]).find(s=>s.name==="championshipPts"); return s?.displayValue || (s?.value??"–");})());return `<span class="sports-key">${esc(v)}</span>`;})()
+        modify: |-
+          (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const v=((() => {
+            const stats = x.stats ?? [];
+            const s = stats.find(s => s.name === "championshipPts")
+              ?? stats.find(s => s.name === "points");
+
+            return s?.displayValue ?? s?.value ?? "–";
+          })()
+          );return `<span class="sports-key">${esc(v)}</span>`;})()
         align: center
     title: IndyCar drivers
     entities:
@@ -161,17 +254,24 @@ cards:
       - name: Driver
         data: entries
         modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const t=x.team??x.athlete??{};
-          const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const fav=["anaheim ducks", "australia
-          cricket men", "australia cricket women", "australia rugby league", "bayern munich", "manchester united", "matildas", "new england patriots",
-          "new york yankees", "newcastle knights", "nsw cricket", "nsw rugby league", "nsw swifts", "nsw waratahs", "socceroos", "sydney fc", "sydney
-          kings", "sydney sixers", "sydney sixers women", "sydney swans", "sydney swans aflw", "toronto maple leafs", "wallabies", "waratahs", "wrexham",
-          "wrexham afc"].includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent"; return `<span
-          class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
+          const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const fav=["anaheim
+          ducks", "australia cricket men", "australia cricket women", "australia rugby league", "bayern munich", "manchester united", "matildas",
+          "new england patriots", "new york yankees", "newcastle knights", "nsw cricket", "nsw rugby league", "nsw swifts", "nsw waratahs", "socceroos",
+          "sydney fc", "sydney kings", "sydney sixers", "sydney sixers women", "sydney swans", "sydney swans aflw", "sydney swans vfl", "toronto maple
+          leafs", "wallabies", "waratahs", "wrexham", "wrexham afc"].includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
+          return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
           solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
       - name: Pts
         data: entries
-        modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const v=((()=>{const
-          s=(x.stats??[]).find(s=>s.name==="championshipPts"); return s?.displayValue || (s?.value??"–");})());return `<span class="sports-key">${esc(v)}</span>`;})()
+        modify: |-
+          (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const v=((() => {
+            const stats = x.stats ?? [];
+            const s = stats.find(s => s.name === "championshipPts")
+              ?? stats.find(s => s.name === "points");
+
+            return s?.displayValue ?? s?.value ?? "–";
+          })()
+          );return `<span class="sports-key">${esc(v)}</span>`;})()
         align: center
     title: NASCAR drivers
     entities:

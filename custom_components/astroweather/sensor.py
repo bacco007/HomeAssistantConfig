@@ -286,6 +286,13 @@ SENSOR_TYPES = {
         SensorDeviceClass.TIMESTAMP,
         None,
     ],
+    "sun_next_sunset": [
+        "Sun Next Sunset",
+        None,
+        "mdi:weather-sunset-down",
+        SensorDeviceClass.TIMESTAMP,
+        None,
+    ],
     "sun_next_rising": [
         "Sun Next Rising",
         None,
@@ -304,6 +311,13 @@ SENSOR_TYPES = {
         "Sun Next Rising Astronomical",
         None,
         "mdi:weather-sunset-down",
+        SensorDeviceClass.TIMESTAMP,
+        None,
+    ],
+    "sun_next_sunrise": [
+        "Sun Next Sunrise",
+        None,
+        "mdi:weather-sunset-up",
         SensorDeviceClass.TIMESTAMP,
         None,
     ],

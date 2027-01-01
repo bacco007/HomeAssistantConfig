@@ -10,9 +10,8 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
-
   - type: custom:statistics-graph-chart-card
-    card_header: CPU Utilisation
+    title: CPU Utilisation
     height: 180
     hours_to_show: 24
     points_per_hour: 4
@@ -22,19 +21,18 @@ cards:
     entities:
       - entity: sensor.node_pvetbsh_cpu_used
         name: pveTBSH
-        aggregate_func: avg
+        aggregate_func: mean
         decimals: 1
         show_in_legend: true
         show_fill: false
       - entity: sensor.node_pvenuc_cpu_used_2
-        name: pveNuc
-        aggregate_func: avg
+        name: pvenuc
+        aggregate_func: mean
         decimals: 1
         show_in_legend: true
         show_fill: false
-
   - type: custom:statistics-graph-chart-card
-    card_header: Memory Utilisation
+    title: Memory Utilisation
     height: 180
     hours_to_show: 24
     points_per_hour: 4
@@ -44,19 +42,18 @@ cards:
     entities:
       - entity: sensor.node_pvetbsh_memory_used_percentage
         name: pveTBSH
-        aggregate_func: avg
+        aggregate_func: mean
         decimals: 1
         show_in_legend: true
         show_fill: false
       - entity: sensor.node_pvenuc_memory_used_percentage_2
-        name: pveNuc
-        aggregate_func: avg
+        name: pvenuc
+        aggregate_func: mean
         decimals: 1
         show_in_legend: true
         show_fill: false
-
   - type: custom:statistics-graph-chart-card
-    card_header: I/O Delay
+    title: I/O Delay
     height: 180
     hours_to_show: 24
     points_per_hour: 4
@@ -71,14 +68,13 @@ cards:
         show_in_legend: true
         show_fill: false
       - entity: sensor.node_pvenuc_io_delay_2
-        name: pveNuc
+        name: pvenuc
         aggregate_func: max
         decimals: 2
         show_in_legend: true
         show_fill: false
-
   - type: custom:statistics-graph-chart-card
-    card_header: Physical Disk Temperature
+    title: Physical Disk Temperature
     height: 180
     hours_to_show: 24
     points_per_hour: 4
@@ -93,7 +89,7 @@ cards:
         show_in_legend: true
         show_fill: false
       - entity: sensor.disk_pvenuc_kingston_snv2s2000g_temperature_2
-        name: pveNuc
+        name: pvenuc
         aggregate_func: max
         decimals: 0
         show_in_legend: true

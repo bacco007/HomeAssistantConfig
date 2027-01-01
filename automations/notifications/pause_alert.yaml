@@ -1,25 +1,61 @@
 ---
 id: pause_alert
 alias: "[Notifications] Pause Alert"
-mode: parallel
-variables:
-  alert: "{{ trigger.event.data['action'][12:] }}"
-trigger:
-  - platform: event
+description: "Acknowledge known alerts until resolved, or dismiss the update digest."
+mode: queued
+max: 25
+
+triggers:
+  - trigger: event
     event_type: mobile_app_notification_action
-condition: "{{ trigger.event.data['action'][:11] == 'pause_alert' }}"
-action:
-  - service: automation.turn_off
-    target:
-      entity_id: automation.notifications_clear_alert
-    data:
-      stop_actions: false
 
-  - service: alert.turn_off
-    target:
-      entity_id: "alert.{{ alert }}"
-    continue_on_error: true
+variables:
+  action_id: >-
+    {{ trigger.event.data.get('action', '')
+       if trigger is defined and trigger.event is defined else '' }}
+  alert_tags: >-
+    {%- from 'notification_alerts.jinja' import get_alert_tags -%}
+    {{ (get_alert_tags | as_function)() }}
+  tag: >-
+    {{ action_id[12:] if action_id is string
+       and action_id.startswith('pause_alert_') else '' }}
+  alert_entity: "{{ alert_tags.get(tag, '') }}"
 
-  - service: automation.turn_on
-    target:
-      entity_id: automation.notifications_clear_alert
+conditions:
+  - condition: template
+    value_template: >-
+      {{ tag in alert_tags or action_id in
+        ['pause_alert_updates_available', 'dismiss_updates_available'] }}
+
+actions:
+  - choose:
+      # The legacy Pause Alert action for updates is retained for old notifications.
+      # Updates are not HA alert entities: dismiss the mobile copy only.
+      - conditions: >-
+          {{ action_id in
+            ['pause_alert_updates_available', 'dismiss_updates_available'] }}
+        sequence:
+          - action: notify.alert
+            data:
+              message: clear_notification
+              data:
+                tag: updates_available
+
+      # Only acknowledge an actual active alert. Its transition to off will
+      # invoke clear_alert.yaml, which removes the mobile notification.
+      - conditions: "{{ alert_entity and is_state(alert_entity, 'on') }}"
+        sequence:
+          - action: alert.turn_off
+            target:
+              entity_id: "{{ alert_entity }}"
+
+      # An old action button may remain on a device after acknowledgement or
+      # resolution. Clear that stale notification, without changing alert state.
+      - conditions: >-
+          {{ alert_entity and states(alert_entity) in ['off', 'idle'] }}
+        sequence:
+          - action: notify.alert
+            data:
+              message: clear_notification
+              data:
+                tag: "{{ tag }}"

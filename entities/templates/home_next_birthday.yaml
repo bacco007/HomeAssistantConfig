@@ -1,0 +1,55 @@
+---
+# Resolve the Anniversaries integration once for all dashboard clients.
+triggers:
+  - trigger: homeassistant
+    event: start
+  - trigger: event
+    event_type: event_template_reloaded
+  - trigger: state
+    entity_id: sensor.date
+  - trigger: time_pattern
+    minutes: "/5"
+
+actions:
+  - variables:
+      next_birthday: >-
+        {%- set ns = namespace(best=none) -%}
+        {%- for item in expand(integration_entities('anniversaries'))
+             if item.entity_id.startswith('sensor.')
+             and not item.entity_id.startswith('sensor.anniversary_days')
+             and item.entity_id not in [
+               'sensor.anniversary_my_work_birthday'
+             ] -%}
+          {%- set days = item.state | int(none) -%}
+          {%- set weeks = item.attributes.get('weeks_remaining') | float(none) -%}
+          {%- if is_number(item.state)
+                and days is not none and days >= 0
+                and is_number(item.attributes.get('weeks_remaining'))
+                and weeks is not none and weeks >= 0 -%}
+            {%- if ns.best is none
+                  or (weeks, days, item.entity_id) <
+                     (ns.best.weeks, ns.best.days, ns.best.entity_id) -%}
+              {%- set ns.best = {
+                'entity_id': item.entity_id,
+                'name': item.attributes.get('friendly_name') or item.entity_id,
+                'years': item.attributes.get('years_at_anniversary'),
+                'weeks': weeks,
+                'days': days
+              } -%}
+            {%- endif -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {{- ns.best if ns.best is not none else {} -}}
+
+sensor:
+  - name: Home Next Birthday
+    unique_id: home_next_birthday
+    default_entity_id: sensor.home_next_birthday
+    icon: mdi:cake-variant
+    availability: "{{ next_birthday is mapping and 'days' in next_birthday }}"
+    state: "{{ next_birthday.get('days') if next_birthday is mapping else none }}"
+    unit_of_measurement: Days
+    attributes:
+      birthday_name: "{{ next_birthday.get('name') if next_birthday is mapping else none }}"
+      years_at_anniversary: "{{ next_birthday.get('years') if next_birthday is mapping else none }}"
+      source_entity: "{{ next_birthday.get('entity_id') if next_birthday is mapping else none }}"

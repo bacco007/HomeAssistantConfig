@@ -1,10 +1,104 @@
 ---
 type: vertical-stack
 cards:
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.energy_battery_charge_daily
+      - sensor.energy_battery_discharge_daily
+      - sensor.energy_grid_export_daily
+      - sensor.energy_grid_import_daily
+      - sensor.energy_house_daily
+      - sensor.energy_solar_daily
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-reading]'
+        type: text
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const n = num(this.dataset.reading);
+          if (n === null || (this.dataset.nonnegative === 'true' && n < 0)) return '—';
+          const value = n * Number(this.dataset.factor || '1');
+          const prefix = this.dataset.prefix || '';
+          const rendered = value.toFixed(Number(this.dataset.decimals || '1'));
+          return (prefix === '$' && rendered.startsWith('-') ? '-$' + rendered.slice(1) : prefix + rendered) + (this.dataset.unit || '');
+      - selector: '[data-bar]'
+        type: style
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const n = num(this.dataset.bar);
+          const ids = (this.dataset.compare || '').split(',').filter(Boolean);
+          const max = this.dataset.limitEntity ? num(this.dataset.limitEntity) :
+            this.dataset.limit ? Number(this.dataset.limit) :
+            Math.max(0.1, ...ids.map(id => num(id)).filter(n => n !== null && n >= 0));
+          if (n === null || n < 0 || max === null || max <= 0) return 'width:0%;background:' + this.dataset.colour;
+          return 'width:' + Math.min(100, Math.max(0, n / max * 100)) + '%;background:' + this.dataset.colour;
     content: |-
-      {% macro val(e,d=1,u='',scale=1) %}{% if is_number(states(e)) %}{{ (states(e)|float / scale)|round(d) }}{{ u }}{% else %}—{% endif %}{% endmacro %}<div class="p-4"><div class="text-xs uppercase tracking-widest opacity-60">Energy history</div><div class="text-lg font-semibold mb-3">Daily energy balance</div><div class="mb-3"><div class="flex justify-between text-sm"><span>Solar</span><b>{{ val('sensor.energy_solar_daily',2,' kWh',1) }}</b></div><div class="h-2 rounded-full bg-white/10 mt-1 overflow-hidden">{% if is_number(states('sensor.energy_solar_daily')) %}<div class="h-full rounded-full" style="background:#fbbf24;width:{{ [[states('sensor.energy_solar_daily')|float / (60) * 100,0]|max,100]|min }}%"></div>{% endif %}</div></div><div class="mb-3"><div class="flex justify-between text-sm"><span>House</span><b>{{ val('sensor.energy_house_daily',2,' kWh',1) }}</b></div><div class="h-2 rounded-full bg-white/10 mt-1 overflow-hidden">{% if is_number(states('sensor.energy_house_daily')) %}<div class="h-full rounded-full" style="background:#60a5fa;width:{{ [[states('sensor.energy_house_daily')|float / (60) * 100,0]|max,100]|min }}%"></div>{% endif %}</div></div><div class="mb-3"><div class="flex justify-between text-sm"><span>Grid import</span><b>{{ val('sensor.energy_grid_import_daily',2,' kWh',1) }}</b></div><div class="h-2 rounded-full bg-white/10 mt-1 overflow-hidden">{% if is_number(states('sensor.energy_grid_import_daily')) %}<div class="h-full rounded-full" style="background:#f87171;width:{{ [[states('sensor.energy_grid_import_daily')|float / (60) * 100,0]|max,100]|min }}%"></div>{% endif %}</div></div><div class="mb-3"><div class="flex justify-between text-sm"><span>Grid export</span><b>{{ val('sensor.energy_grid_export_daily',2,' kWh',1) }}</b></div><div class="h-2 rounded-full bg-white/10 mt-1 overflow-hidden">{% if is_number(states('sensor.energy_grid_export_daily')) %}<div class="h-full rounded-full" style="background:#a78bfa;width:{{ [[states('sensor.energy_grid_export_daily')|float / (60) * 100,0]|max,100]|min }}%"></div>{% endif %}</div></div><div class="mb-3"><div class="flex justify-between text-sm"><span>Battery charge</span><b>{{ val('sensor.energy_battery_charge_daily',2,' kWh',1) }}</b></div><div class="h-2 rounded-full bg-white/10 mt-1 overflow-hidden">{% if is_number(states('sensor.energy_battery_charge_daily')) %}<div class="h-full rounded-full" style="background:#4ade80;width:{{ [[states('sensor.energy_battery_charge_daily')|float / (60) * 100,0]|max,100]|min }}%"></div>{% endif %}</div></div><div class="mb-3"><div class="flex justify-between text-sm"><span>Battery discharge</span><b>{{ val('sensor.energy_battery_discharge_daily',2,' kWh',1) }}</b></div><div class="h-2 rounded-full bg-white/10 mt-1 overflow-hidden">{% if is_number(states('sensor.energy_battery_discharge_daily')) %}<div class="h-full rounded-full" style="background:#22d3ee;width:{{ [[states('sensor.energy_battery_discharge_daily')|float / (60) * 100,0]|max,100]|min }}%"></div>{% endif %}</div></div><div class="text-xs opacity-60">Common 60 kWh scale · since meter initialisation</div></div>
+      <div class="@container p-3 min-w-0 space-y-2">
+      <div class="text-base font-semibold mb-3">Today’s energy balance</div>
+      <button type="button" data-entity="sensor.energy_solar_daily" aria-label="Solar generated: details" class="w-full text-left px-0 py-1 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <div class="flex justify-between gap-2 text-sm">
+      <span>Solar generated</span>
+      <span class="font-semibold tabular-nums" style="color:#fbbf24" data-reading="sensor.energy_solar_daily" data-unit=" kWh" data-decimals="2" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      <div class="h-2 rounded-full mt-1.5 overflow-hidden" style="background:rgba(128,128,128,.18)">
+      <div class="h-full rounded-full" data-bar="sensor.energy_solar_daily" data-colour="#fbbf24" data-compare="sensor.energy_solar_daily,sensor.energy_house_daily,sensor.energy_grid_import_daily,sensor.energy_grid_export_daily,sensor.energy_battery_charge_daily,sensor.energy_battery_discharge_daily" style="width:0%;background:#fbbf24"></div>
+      </div>
+      </button>
+      <button type="button" data-entity="sensor.energy_house_daily" aria-label="House consumed: details" class="w-full text-left px-0 py-1 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <div class="flex justify-between gap-2 text-sm">
+      <span>House consumed</span>
+      <span class="font-semibold tabular-nums" style="color:#60a5fa" data-reading="sensor.energy_house_daily" data-unit=" kWh" data-decimals="2" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      <div class="h-2 rounded-full mt-1.5 overflow-hidden" style="background:rgba(128,128,128,.18)">
+      <div class="h-full rounded-full" data-bar="sensor.energy_house_daily" data-colour="#60a5fa" data-compare="sensor.energy_solar_daily,sensor.energy_house_daily,sensor.energy_grid_import_daily,sensor.energy_grid_export_daily,sensor.energy_battery_charge_daily,sensor.energy_battery_discharge_daily" style="width:0%;background:#60a5fa"></div>
+      </div>
+      </button>
+      <button type="button" data-entity="sensor.energy_grid_import_daily" aria-label="Grid imported: details" class="w-full text-left px-0 py-1 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <div class="flex justify-between gap-2 text-sm">
+      <span>Grid imported</span>
+      <span class="font-semibold tabular-nums" style="color:#f87171" data-reading="sensor.energy_grid_import_daily" data-unit=" kWh" data-decimals="2" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      <div class="h-2 rounded-full mt-1.5 overflow-hidden" style="background:rgba(128,128,128,.18)">
+      <div class="h-full rounded-full" data-bar="sensor.energy_grid_import_daily" data-colour="#f87171" data-compare="sensor.energy_solar_daily,sensor.energy_house_daily,sensor.energy_grid_import_daily,sensor.energy_grid_export_daily,sensor.energy_battery_charge_daily,sensor.energy_battery_discharge_daily" style="width:0%;background:#f87171"></div>
+      </div>
+      </button>
+      <button type="button" data-entity="sensor.energy_grid_export_daily" aria-label="Grid exported: details" class="w-full text-left px-0 py-1 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <div class="flex justify-between gap-2 text-sm">
+      <span>Grid exported</span>
+      <span class="font-semibold tabular-nums" style="color:#a78bfa" data-reading="sensor.energy_grid_export_daily" data-unit=" kWh" data-decimals="2" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      <div class="h-2 rounded-full mt-1.5 overflow-hidden" style="background:rgba(128,128,128,.18)">
+      <div class="h-full rounded-full" data-bar="sensor.energy_grid_export_daily" data-colour="#a78bfa" data-compare="sensor.energy_solar_daily,sensor.energy_house_daily,sensor.energy_grid_import_daily,sensor.energy_grid_export_daily,sensor.energy_battery_charge_daily,sensor.energy_battery_discharge_daily" style="width:0%;background:#a78bfa"></div>
+      </div>
+      </button>
+      <button type="button" data-entity="sensor.energy_battery_charge_daily" aria-label="Battery charged: details" class="w-full text-left px-0 py-1 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <div class="flex justify-between gap-2 text-sm">
+      <span>Battery charged</span>
+      <span class="font-semibold tabular-nums" style="color:#4ade80" data-reading="sensor.energy_battery_charge_daily" data-unit=" kWh" data-decimals="2" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      <div class="h-2 rounded-full mt-1.5 overflow-hidden" style="background:rgba(128,128,128,.18)">
+      <div class="h-full rounded-full" data-bar="sensor.energy_battery_charge_daily" data-colour="#4ade80" data-compare="sensor.energy_solar_daily,sensor.energy_house_daily,sensor.energy_grid_import_daily,sensor.energy_grid_export_daily,sensor.energy_battery_charge_daily,sensor.energy_battery_discharge_daily" style="width:0%;background:#4ade80"></div>
+      </div>
+      </button>
+      <button type="button" data-entity="sensor.energy_battery_discharge_daily" aria-label="Battery discharged: details" class="w-full text-left px-0 py-1 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <div class="flex justify-between gap-2 text-sm">
+      <span>Battery discharged</span>
+      <span class="font-semibold tabular-nums" style="color:#22d3ee" data-reading="sensor.energy_battery_discharge_daily" data-unit=" kWh" data-decimals="2" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      <div class="h-2 rounded-full mt-1.5 overflow-hidden" style="background:rgba(128,128,128,.18)">
+      <div class="h-full rounded-full" data-bar="sensor.energy_battery_discharge_daily" data-colour="#22d3ee" data-compare="sensor.energy_solar_daily,sensor.energy_house_daily,sensor.energy_grid_import_daily,sensor.energy_grid_export_daily,sensor.energy_battery_charge_daily,sensor.energy_battery_discharge_daily" style="width:0%;background:#22d3ee"></div>
+      </div>
+      </button>
+      <div class="text-xs opacity-65 mt-2">Common scale follows largest measured flow · since meter initialisation.</div>
+      </div>
   - type: entities
     title: This week
     show_header_toggle: false

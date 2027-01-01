@@ -1,6 +1,7 @@
 ---
 type: custom:statistics-graph-chart-card
-title: Unique beers · 365 days
+card_header: Unique Beers · 365 days
+y_axis_decimals: 0
 entities:
   - entity: sensor.untappd_bacco007_untappd_total_beers_bacco007
     name: Unique beers

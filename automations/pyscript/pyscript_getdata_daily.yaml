@@ -1,23 +1,36 @@
 ---
-id: "pyscript_getdata_untappd"
+id: pyscript_getdata_untappd
 alias: "[PyScript] GetData: Untappd"
-description: "[PyScript] GetData: Untappd"
-mode: restart
-trigger:
-  - platform: homeassistant
-    id: startup
-    event: start
+description: "Refresh Untappd after the startup barrier or at the three-hour schedule."
+mode: single
+max_exceeded: silent
 
-  - platform: state
+triggers:
+  - trigger: state
     entity_id: input_boolean.ha_startup_pending
     to: "off"
+    for:
+      minutes: 3
+    id: startup_ready
 
-  - platform: time_pattern
+  - trigger: time_pattern
     hours: "/3"
+    minutes: "34"
+    seconds: "0"
+    id: scheduled
 
-action:
-  - if: "{{ trigger.id == 'startup' }}"
-    then:
-      - delay: 240
+conditions:
+  - condition: state
+    entity_id: input_boolean.ha_startup_pending
+    state: "off"
+    for:
+      minutes: 3
 
-  - service: pyscript.getdata_untappd_project52
+  # Avoid repeating a refresh when scheduled and startup triggers coincide.
+  - condition: template
+    value_template: >-
+      {{ as_timestamp(now()) -
+         as_timestamp(this.attributes.last_triggered | default(none), 0) >= 180 }}
+
+actions:
+  - action: pyscript.getdata_untappd_project52

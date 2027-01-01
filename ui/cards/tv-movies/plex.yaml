@@ -16,7 +16,8 @@ cards:
         tap_action:
           action: url
           url_path: "http://192.168.1.100:32400"
-  - type: custom:tailwindcss-template-card
+  - type: custom:tailwind-template-card
+    parse_jinja: true
     ignore_line_breaks: true
     card_mod:
       style: |

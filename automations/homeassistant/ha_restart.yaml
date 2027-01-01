@@ -1,11 +1,20 @@
 ---
-alias: "[HA] Restart"
 id: ha_restart
+alias: "[HA] Restart"
+description: "Handle both existing mobile notification restart action IDs."
+mode: single
 max_exceeded: silent
-trigger:
-  - platform: event
+
+triggers:
+  - trigger: event
     event_type: mobile_app_notification_action
     event_data:
       action: restart_ha
-action:
-  - service: homeassistant.restart
+
+  - trigger: event
+    event_type: mobile_app_notification_action
+    event_data:
+      action: notify_action_restart_ha
+
+actions:
+  - action: homeassistant.restart

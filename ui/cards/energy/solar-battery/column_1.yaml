@@ -1,51 +1,198 @@
 ---
 type: vertical-stack
 cards:
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - input_number.energy_battery_capacity
+      - sensor.energy_battery_headroom
+      - sensor.energy_battery_runtime_at_house_load
+      - sensor.energy_battery_stored
+      - sensor.energy_battery_time_to_full
+      - sensor.energy_battery_usable
+      - sensor.goodwe_battery_state_of_charge
+      - sensor.goodwe_battery_temperature
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-reading]'
+        type: text
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const n = num(this.dataset.reading);
+          if (n === null || (this.dataset.nonnegative === 'true' && n < 0)) return '—';
+          const value = n * Number(this.dataset.factor || '1');
+          const prefix = this.dataset.prefix || '';
+          const rendered = value.toFixed(Number(this.dataset.decimals || '1'));
+          return (prefix === '$' && rendered.startsWith('-') ? '-$' + rendered.slice(1) : prefix + rendered) + (this.dataset.unit || '');
+      - selector: '[data-soc-ring]'
+        type: stroke-dasharray
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const n = num('sensor.goodwe_battery_state_of_charge');
+          return n === null || n < 0 || n > 100 ? '0 100' : n + ' 100';
+      - selector: '[data-soc-ring]'
+        type: opacity
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const n = num('sensor.goodwe_battery_state_of_charge');
+          return n !== null && n > 0 && n <= 100 ? '1' : '0';
+      - selector: '[data-soc-ring]'
+        type: stroke
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const n = num('sensor.goodwe_battery_state_of_charge');
+          return n === null || n < 0 || n > 100 ? 'currentColor' : n <= 10 ? '#f87171' : n <= 20 ? '#fbbf24' : '#4ade80';
+      - selector: '[data-soc-text]'
+        type: text
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const n = num('sensor.goodwe_battery_state_of_charge');
+          return n === null || n < 0 || n > 100 ? '—' : Math.round(n) + '%';
     content: |-
-      {% macro val(e,d=1,u='',scale=1) %}{% if is_number(states(e)) %}{{ (states(e)|float / scale)|round(d) }}{{ u }}{% else %}—{% endif %}{% endmacro %}<div class="p-4"><div class="text-xs uppercase tracking-widest opacity-60">Battery</div><div class="text-lg font-semibold mb-3">Storage capacity</div>{% set e='sensor.goodwe_battery_state_of_charge' %}{% if is_number(states(e)) %}{% set soc=[[states(e)|float,0]|max,100]|min %}<svg viewBox="0 0 220 160" style="width:100%;max-height:190px"><circle cx="110" cy="78" r="61" stroke="#64748b" opacity=".25" stroke-width="13" fill="none"/><circle cx="110" cy="78" r="61" stroke="#4ade80" stroke-width="13" fill="none" stroke-linecap="round" stroke-dasharray="{{soc*3.8327}} 383.27" transform="rotate(-90 110 78)"/><text x="110" y="78" fill="currentColor" text-anchor="middle" font-size="36" font-weight="bold">{{soc|round(0)|int}}%</text><text x="110" y="100" fill="currentColor" opacity=".65" text-anchor="middle" font-size="12">{{ val('sensor.energy_battery_stored',2,' kWh',1) }} stored</text></svg>{% else %}<div class="text-center py-8">SOC unavailable</div>{% endif %}<div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Usable reserve</span><b>{{ val('sensor.energy_battery_usable',1,' kWh',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Headroom</span><b>{{ val('sensor.energy_battery_headroom',1,' kWh',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Runtime at house load</span><b>{{ val('sensor.energy_battery_runtime_at_house_load',1,' h',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Time to full</span><b>{{ val('sensor.energy_battery_time_to_full',1,' h',1) }}</b></div></div>
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+      <div class="@container p-3 min-w-0 space-y-2">
+      <div class="text-base font-semibold mb-3">Battery storage</div>
+      <div class="grid grid-cols-2 gap-2 items-center">
+      <button type="button" data-entity="sensor.goodwe_battery_state_of_charge" aria-label="Battery state of charge: details" class="w-full p-1 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <svg viewBox="0 0 140 140" class="block mx-auto" style="width:min(132px,100%);height:auto">
+      <circle cx="70" cy="70" r="57" fill="none" stroke="currentColor" opacity=".12" stroke-width="10"/>
+      <circle data-soc-ring="true" cx="70" cy="70" r="57" pathLength="100" fill="none" stroke="#4ade80" stroke-width="10" stroke-linecap="round" stroke-dasharray="0 100" opacity="0" transform="rotate(-90 70 70)"/>
+      <text data-soc-text="true" x="70" y="69" fill="currentColor" text-anchor="middle" font-size="29" font-weight="700">—</text>
+      <text x="70" y="87" fill="currentColor" opacity=".7" text-anchor="middle" font-size="11">Charge</text></svg>
+      </button>
+      <div class="grid gap-2 content-center">
+      <button type="button" data-entity="input_number.energy_battery_capacity" aria-label="Installed capacity: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Installed capacity</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="input_number.energy_battery_capacity" data-unit=" kWh" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.goodwe_battery_temperature" aria-label="Battery temperature: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Battery temperature</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="sensor.goodwe_battery_temperature" data-unit=" °C" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="false">—</span></div>
+      </button>
+      </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+      <button type="button" data-entity="sensor.energy_battery_stored" aria-label="Stored: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Stored</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="sensor.energy_battery_stored" data-unit=" kWh" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.energy_battery_usable" aria-label="Usable reserve: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Usable reserve</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:#4ade80" data-reading="sensor.energy_battery_usable" data-unit=" kWh" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.energy_battery_headroom" aria-label="Headroom: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Headroom</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:#a78bfa" data-reading="sensor.energy_battery_headroom" data-unit=" kWh" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.energy_battery_runtime_at_house_load" aria-label="Runtime at house load: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Runtime at house load</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:#60a5fa" data-reading="sensor.energy_battery_runtime_at_house_load" data-unit=" h" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.energy_battery_time_to_full" aria-label="Time to full: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Time to full</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="sensor.energy_battery_time_to_full" data-unit=" h" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      </button>
+      </div>
+      </div>
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.energy_battery_next_free_hours
+      - sensor.energy_battery_projected_shortfall_next_free
+      - sensor.energy_battery_projected_usable_next_free
+      - sensor.energy_battery_usable
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-reading]'
+        type: text
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const n = num(this.dataset.reading);
+          if (n === null || (this.dataset.nonnegative === 'true' && n < 0)) return '—';
+          const value = n * Number(this.dataset.factor || '1');
+          const prefix = this.dataset.prefix || '';
+          const rendered = value.toFixed(Number(this.dataset.decimals || '1'));
+          return (prefix === '$' && rendered.startsWith('-') ? '-$' + rendered.slice(1) : prefix + rendered) + (this.dataset.unit || '');
+      - selector: '[data-reading="sensor.energy_battery_projected_shortfall_next_free"]'
+        type: style
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const n = num('sensor.energy_battery_projected_shortfall_next_free');
+          return 'color:' + (n === null || n < 0 ? 'var(--primary-text-color)' : n > 0 ? '#f87171' : '#4ade80');
     content: |-
-      {% macro val(e,d=1,u='',scale=1) %}{% if is_number(states(e)) %}{{ (states(e)|float / scale)|round(d) }}{{ u }}{% else %}—{% endif %}{% endmacro %}<div class="p-4"><div class="text-xs uppercase tracking-widest opacity-60">Readiness</div><div class="text-lg font-semibold mb-3">Next free window</div>{% set e='sensor.energy_battery_projected_usable_next_free' %}<div class="text-3xl font-bold" style="color:#4ade80">{{ val('sensor.energy_battery_projected_usable_next_free',2,' kWh',1) }}</div><div class="text-sm opacity-70 mb-3">Projected usable reserve at next free window</div>{% if is_number(states(e)) and is_number(states('sensor.energy_battery_usable')) %}{% set a=states('sensor.energy_battery_usable')|float %}{% set b=states(e)|float %}{% set m=[a,b,1]|max %}<svg viewBox="0 0 300 100" style="width:100%"><path d="M12 {{80-65*a/m}} L288 {{80-65*b/m}} L288 80 L12 80Z" fill="#4ade80" opacity=".12"/><path d="M12 {{80-65*a/m}} L288 {{80-65*b/m}}" stroke="#4ade80" stroke-width="2" stroke-dasharray="5 4" fill="none"/><line x1="12" y1="80" x2="288" y2="80" stroke="#f87171" stroke-dasharray="3 3"/><text x="12" y="96" font-size="10" fill="currentColor">Now</text><text x="288" y="96" font-size="10" text-anchor="end" fill="currentColor">Next free window</text></svg>{% endif %}<div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Time remaining</span><b>{{ val('sensor.energy_battery_next_free_hours',1,' h',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Projected shortfall</span><b>{{ val('sensor.energy_battery_projected_shortfall_next_free',2,' kWh',1) }}</b></div><div class="text-xs opacity-60 mt-2">Constant household load; no future solar or conversion losses.</div></div>
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
-    content: '<div class="p-3"><div class="text-base font-semibold mb-3">Battery readiness · constant load</div><div class="grid
-      grid-cols-2 gap-3">
-
-      <div class="rounded-xl p-3 bg-white/5"><div class="text-xs opacity-70">Usable reserve</div><div class="text-xl font-semibold"
-      style="color:#4ade80">{% if is_number(states(''sensor.energy_battery_usable'')) %}{{ states(''sensor.energy_battery_usable'') | float | round(2) }}
-      <span class="text-xs">kWh</span>{% elif has_value(''sensor.energy_battery_usable'') %}{{ states(''sensor.energy_battery_usable'') }}{%
-      else %}<span class="text-sm opacity-60">Awaiting data</span>{% endif %}</div></div>
-
-      <div class="rounded-xl p-3 bg-white/5"><div class="text-xs opacity-70">Runtime</div><div class="text-xl font-semibold"
-      style="color:#60a5fa">{% if is_number(states(''sensor.energy_battery_runtime_at_house_load'')) %}{{ states(''sensor.energy_battery_runtime_at_house_load'') | float | round(2) }}
-      <span class="text-xs">h</span>{% elif has_value(''sensor.energy_battery_runtime_at_house_load'') %}{{ states(''sensor.energy_battery_runtime_at_house_load'') }}{%
-      else %}<span class="text-sm opacity-60">Awaiting data</span>{% endif %}</div></div>
-
-      <div class="rounded-xl p-3 bg-white/5"><div class="text-xs opacity-70">Until free window</div><div class="text-xl font-semibold"
-      style="color:#fbbf24">{% if is_number(states(''sensor.energy_battery_next_free_hours'')) %}{{ states(''sensor.energy_battery_next_free_hours'') | float | round(2) }}
-      <span class="text-xs">h</span>{% elif has_value(''sensor.energy_battery_next_free_hours'') %}{{ states(''sensor.energy_battery_next_free_hours'') }}{%
-      else %}<span class="text-sm opacity-60">Awaiting data</span>{% endif %}</div></div>
-
-      <div class="rounded-xl p-3 bg-white/5"><div class="text-xs opacity-70">Projected reserve</div><div class="text-xl font-semibold"
-      style="color:#4ade80">{% if is_number(states(''sensor.energy_battery_projected_usable_next_free'')) %}{{ states(''sensor.energy_battery_projected_usable_next_free'') | float | round(2) }}
-      <span class="text-xs">kWh</span>{% elif has_value(''sensor.energy_battery_projected_usable_next_free'') %}{{ states(''sensor.energy_battery_projected_usable_next_free'') }}{%
-      else %}<span class="text-sm opacity-60">Awaiting data</span>{% endif %}</div></div>
-
-      <div class="rounded-xl p-3 bg-white/5"><div class="text-xs opacity-70">Projected shortfall</div><div class="text-xl
-      font-semibold" style="color:#f87171">{% if is_number(states(''sensor.energy_battery_projected_shortfall_next_free''))
-      %}{{ states(''sensor.energy_battery_projected_shortfall_next_free'') | float | round(2) }} <span class="text-xs">kWh</span>{%
-      elif has_value(''sensor.energy_battery_projected_shortfall_next_free'') %}{{ states(''sensor.energy_battery_projected_shortfall_next_free'') }}{%
-      else %}<span class="text-sm opacity-60">Awaiting data</span>{% endif %}</div></div>
-
-      <div class="rounded-xl p-3 bg-white/5"><div class="text-xs opacity-70">Charge headroom</div><div class="text-xl font-semibold"
-      style="color:#a78bfa">{% if is_number(states(''sensor.energy_battery_headroom'')) %}{{ states(''sensor.energy_battery_headroom'') | float | round(2) }}
-      <span class="text-xs">kWh</span>{% elif has_value(''sensor.energy_battery_headroom'') %}{{ states(''sensor.energy_battery_headroom'') }}{%
-      else %}<span class="text-sm opacity-60">Awaiting data</span>{% endif %}</div></div>
-
-      </div></div>'
+      <div class="@container p-3 min-w-0 space-y-2">
+      <div class="text-base font-semibold mb-3">Next free window readiness</div>
+      <div class="grid grid-cols-2 gap-2">
+      <button type="button" data-entity="sensor.energy_battery_next_free_hours" aria-label="Time until free window: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Time until free window</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:#fbbf24" data-reading="sensor.energy_battery_next_free_hours" data-unit=" h" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.energy_battery_projected_usable_next_free" aria-label="Projected usable reserve: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Projected usable reserve</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:#4ade80" data-reading="sensor.energy_battery_projected_usable_next_free" data-unit=" kWh" data-decimals="2" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.energy_battery_projected_shortfall_next_free" aria-label="Projected shortfall: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Projected shortfall</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="sensor.energy_battery_projected_shortfall_next_free" data-unit=" kWh" data-decimals="2" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.energy_battery_usable" aria-label="Usable reserve now: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Usable reserve now</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:#4ade80" data-reading="sensor.energy_battery_usable" data-unit=" kWh" data-decimals="2" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      </button>
+      </div>
+      <div class="text-xs opacity-65 mt-2">Constant household load estimate; excludes future solar and conversion losses.</div>
+      </div>
   - type: entities
     title: Battery energy
     show_header_toggle: false

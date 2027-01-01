@@ -1,33 +1,114 @@
 ---
-alias: "[HA] New Device Connected"
 id: ha_newdevice
-trigger:
-  - platform: event
+alias: "[HA] New Device Connected"
+description: "Summarise newly registered network trackers after a short discovery window."
+mode: single
+max_exceeded: silent
+
+triggers:
+  - trigger: event
     event_type: entity_registry_updated
     event_data:
       action: create
-condition:
-  - condition: template
-    value_template: >
-      {{
-        trigger.event.data.entity_id.split('.')[0] == 'device_tracker'
-        and not trigger.event.data.entity_id.startswith('device_tracker.skyradar_fusion')
-      }}
-action:
-  - variables:
-      entity: >
-        {{trigger.event.data.entity_id}}
 
-  - service: persistent_notification.create
+conditions:
+  - condition: state
+    entity_id: input_boolean.ha_startup_pending
+    state: "off"
+    for:
+      minutes: 2
+
+  - condition: template
+    value_template: >-
+      {% set entity = trigger.event.data.get('entity_id', '') if trigger is defined
+        and trigger.platform == 'event' else '' %}
+      {{ entity.startswith('device_tracker.')
+        and not entity.startswith(('device_tracker.skyradar_fusion',
+                                   'device_tracker.adsb_', 'device_tracker.findmy_')) }}
+
+actions:
+  - variables:
+      candidates: "{{ [trigger.event.data.entity_id] }}"
+      batch_started: "{{ as_timestamp(now()) }}"
+      collecting: true
+
+  # Collect a short discovery burst; stop on five seconds of quiet,
+  # 20 seconds elapsed, 30 candidate trackers or 50 registry events.
+  - repeat:
+      while:
+        - condition: template
+          value_template: >-
+            {{ collecting and repeat.index <= 50 and candidates | count < 30
+               and as_timestamp(now()) - batch_started < 20 }}
+      sequence:
+        - wait_for_trigger:
+            - trigger: event
+              event_type: entity_registry_updated
+              event_data:
+                action: create
+          timeout:
+            seconds: "{{ [5, [1, 20 - (as_timestamp(now()) - batch_started)] | max] | min | round(0, 'ceil') | int }}"
+          continue_on_timeout: true
+
+        - variables:
+            collecting: "{{ wait.trigger is not none }}"
+            candidates: >-
+              {% set entity = wait.trigger.event.data.get('entity_id', '')
+                if wait.trigger is not none else '' %}
+              {{ candidates + [entity] if entity.startswith('device_tracker.')
+                 and not entity.startswith(('device_tracker.skyradar_fusion',
+                                            'device_tracker.adsb_', 'device_tracker.findmy_'))
+                 and entity not in candidates else candidates }}
+
+  # A registry entry may be written before its first live state is published.
+  - delay:
+      seconds: 5
+
+  - condition: state
+    entity_id: input_boolean.ha_startup_pending
+    state: "off"
+
+  - variables:
+      devices: >-
+        {% set ns = namespace(items=[]) %}
+        {% for entity in candidates | unique %}
+          {% set source_type = state_attr(entity, 'source_type') %}
+          {% set device_type = state_attr(entity, 'device_type') %}
+          {% if has_value(entity) and
+              (source_type == 'router' or device_type in ['wired', 'wireless']) %}
+            {% set ns.items = ns.items + [{
+              'entity': entity,
+              'name': state_attr(entity, 'friendly_name') or entity,
+              'host': state_attr(entity, 'host_name'),
+              'ip': state_attr(entity, 'ip'),
+              'mac': state_attr(entity, 'mac'),
+              'state': states(entity)
+            }] %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.items }}
+
+  - condition: template
+    value_template: "{{ devices | count > 0 }}"
+
+  - variables:
+      title: >-
+        {{ devices | count }} new network {{ 'device' if devices | count == 1 else 'devices' }} registered
+      message: |-
+        {% for device in devices %}
+        • {{ device.name }} ({{ device.state }})
+        {{ device.entity }}
+        {% if device.host %}Host: {{ device.host }}
+        {% endif %}{% if device.ip %}IP: {{ device.ip }}
+        {% endif %}{% if device.mac %}MAC: {{ device.mac }}
+        {% endif %}{% if not loop.last %}
+        {% endif %}{% endfor %}
+
+  - action: persistent_notification.create
+    continue_on_error: true
     data:
-      title: &start_title "New Device Connected"
-      message: &start_message >
-        Device: {{state_attr(entity,'friendly_name')}}
-        Entity: {{entity}}
-        Host: {{state_attr(entity,'host_name')}}
-        Ip: {{state_attr(entity,'ip')}}
-        Mac-address: {{state_attr(entity,'mac')}}
-        Full data: {{trigger.event.data}}
+      title: "{{ title }}"
+      message: "{{ message }}"
       notification_id: newdevice
 
   - if:
@@ -35,25 +116,27 @@ action:
         entity_id: input_boolean.alerts_ha
         state: "on"
     then:
-      - service: notify.tbsmarthome
-        data_template:
-          message: *start_title
+      - action: notify.tbsmarthome
+        continue_on_error: true
+        data:
           target: "#tbsmarthome"
+          message: "{{ title }}"
           data:
             blocks:
               - type: section
                 text:
-                  type: mrkdwn
-                  text: *start_title
+                  type: plain_text
+                  text: "{{ title }}"
               - type: section
                 text:
-                  type: mrkdwn
-                  text: *start_message
+                  type: plain_text
+                  text: "{{ message[:2900] }}"
 
-      - service: notify.mobile_app_tbiphone17promax
+      - action: notify.mobile_app_tbiphone17promax
+        continue_on_error: true
         data:
-          message: *start_message
-          title: *start_title
+          title: "{{ title }}"
+          message: "{{ message[:1800] }}"
           data:
             push:
               badge: 1

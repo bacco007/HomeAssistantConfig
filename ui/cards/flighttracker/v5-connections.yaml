@@ -10,8 +10,175 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - binary_sensor.ads_b_station_connection_aussieadsb_com_30107
+      - binary_sensor.ads_b_station_connection_data_avdelphi_com_24999
+      - binary_sensor.ads_b_station_connection_dati_flyitalyadsb_com_4905
+      - binary_sensor.ads_b_station_connection_feed1_adsbexchange_com_30004
+      - binary_sensor.ads_b_station_connection_feed_adsb_fi_30004
+      - binary_sensor.ads_b_station_connection_feed_adsb_one_64004
+      - binary_sensor.ads_b_station_connection_feed_adsbiq_com_30004
+      - binary_sensor.ads_b_station_connection_feed_airplanes_live_30004
+      - binary_sensor.ads_b_station_connection_feed_planespotters_net_30004
+      - binary_sensor.ads_b_station_connection_feed_radarplane_com_30001
+      - binary_sensor.ads_b_station_connection_feed_theairtraffic_com_30004
+      - binary_sensor.ads_b_station_connection_in_adsb_lol_30004
+      - binary_sensor.ads_b_station_connection_skyfeed_hpradar_com_30004
+      - binary_sensor.adsb_receiver_connected
+      - binary_sensor.plane_finder_feeder_mlat
+      - binary_sensor.t_ystw12_feed
+      - sensor.piaware_feeder_feed
+      - sensor.piaware_feeder_mlat
+    bindings:
+      - selector: '[data-status]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => {
+            if(!usable(v))return null;
+            const num=numeric(v);
+            if(num!==null)return num>0&&num<8.64e15?(num<1e11?num*1000:num):null;
+            const t=typeof v==='string'?Date.parse(v):NaN;return Number.isFinite(t)&&t>0?t:null;
+          };
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const tz=hass.config?.time_zone||'Australia/Sydney';
+          const day = v => {const t=timestamp(v);if(t===null)return '';try{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(t).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;}catch{return '';}};
+          const hm = v => {const t=timestamp(v);if(t===null)return '—';try{return new Intl.DateTimeFormat('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t);}catch{return '—';}};
+          const list = (id,k) => {const a=get(id,k);return Array.isArray(a)?a.filter(object):null;};
+          const first = (...v) => v.find(usable)??'—';
+          const joined = (...v) => v.filter(usable).join(' · ');
+          const valueUnit = (v,u,d=0) => numeric(v)===null?'—':fmt(v,d)+(u?' '+u:'');
+          const val = (id,u,d=0) => valueUnit(raw(id),attributesFor(id).unit_of_measurement||u,d);
+          const textRow = (label,details,right='',colour=BLUE) => box('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(label)+'</strong>'+ (details?note(details):'')+'</div><strong style="text-align:right;min-width:0;overflow-wrap:anywhere;color:'+colour+'">'+esc(right)+'</strong></div>');
+          const linkOk = v => typeof v==='string'&&/^https?:\/\//i.test(v);
+
+          const feeders=[{"name": "Aussie ADS-B", "id": "binary_sensor.ads_b_station_connection_aussieadsb_com_30107"}, {"name": "AvDelphi", "id": "binary_sensor.ads_b_station_connection_data_avdelphi_com_24999"}, {"name": "FlyItaly", "id": "binary_sensor.ads_b_station_connection_dati_flyitalyadsb_com_4905"}, {"name": "ADS-B Exchange", "id": "binary_sensor.ads_b_station_connection_feed1_adsbexchange_com_30004"}, {"name": "adsb.fi", "id": "binary_sensor.ads_b_station_connection_feed_adsb_fi_30004"}, {"name": "ADSB One", "id": "binary_sensor.ads_b_station_connection_feed_adsb_one_64004"}, {"name": "ADSB IQ", "id": "binary_sensor.ads_b_station_connection_feed_adsbiq_com_30004"}, {"name": "Airplanes.live", "id": "binary_sensor.ads_b_station_connection_feed_airplanes_live_30004"}, {"name": "Planespotters", "id": "binary_sensor.ads_b_station_connection_feed_planespotters_net_30004"}, {"name": "RadarPlane", "id": "binary_sensor.ads_b_station_connection_feed_radarplane_com_30001"}, {"name": "TheAirTraffic", "id": "binary_sensor.ads_b_station_connection_feed_theairtraffic_com_30004"}, {"name": "adsb.lol", "id": "binary_sensor.ads_b_station_connection_in_adsb_lol_30004"}, {"name": "SkyFeed", "id": "binary_sensor.ads_b_station_connection_skyfeed_hpradar_com_30004"}];
+          const services=[['FlightAware','sensor.piaware_feeder_feed'],['FlightAware MLAT','sensor.piaware_feeder_mlat'],['FlightRadar24','binary_sensor.t_ystw12_feed'],['Plane Finder MLAT','binary_sensor.plane_finder_feeder_mlat']];
+          const tag=s=>({on:['Active',GREEN],green:['Connected',GREEN],off:['Inactive',AMBER],amber:['Degraded',AMBER],red:['Error',RED]}[s]||['Unavailable',NEUTRAL]);
+          const on=feeders.filter(f=>raw(f.id)==='on').length,off=feeders.filter(f=>raw(f.id)==='off').length,unknown=feeders.length-on-off;
+
+          return statusRow('ADS-B receiver',raw('binary_sensor.adsb_receiver_connected'),'Connected','Disconnected')+grid([tile('TCP connected',on,GREEN),tile('Disconnected',off,off?AMBER:NEUTRAL),tile('Unknown',unknown,NEUTRAL)],3)+heading('Feeding services')+services.map(([l,id])=>{const [label,col]=tag(raw(id));return row(l,label,col)+(usable(get(id,'message'))?note(get(id,'message')):'');}).join('')+(off?notice('Disconnected: '+feeders.filter(f=>raw(f.id)==='off').map(f=>f.name).join(', ')):'');
+      - selector: '[data-feeders]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => {
+            if(!usable(v))return null;
+            const num=numeric(v);
+            if(num!==null)return num>0&&num<8.64e15?(num<1e11?num*1000:num):null;
+            const t=typeof v==='string'?Date.parse(v):NaN;return Number.isFinite(t)&&t>0?t:null;
+          };
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const tz=hass.config?.time_zone||'Australia/Sydney';
+          const day = v => {const t=timestamp(v);if(t===null)return '';try{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(t).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;}catch{return '';}};
+          const hm = v => {const t=timestamp(v);if(t===null)return '—';try{return new Intl.DateTimeFormat('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t);}catch{return '—';}};
+          const list = (id,k) => {const a=get(id,k);return Array.isArray(a)?a.filter(object):null;};
+          const first = (...v) => v.find(usable)??'—';
+          const joined = (...v) => v.filter(usable).join(' · ');
+          const valueUnit = (v,u,d=0) => numeric(v)===null?'—':fmt(v,d)+(u?' '+u:'');
+          const val = (id,u,d=0) => valueUnit(raw(id),attributesFor(id).unit_of_measurement||u,d);
+          const textRow = (label,details,right='',colour=BLUE) => box('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(label)+'</strong>'+ (details?note(details):'')+'</div><strong style="text-align:right;min-width:0;overflow-wrap:anywhere;color:'+colour+'">'+esc(right)+'</strong></div>');
+          const linkOk = v => typeof v==='string'&&/^https?:\/\//i.test(v);
+
+          const feeders=[{"name": "Aussie ADS-B", "id": "binary_sensor.ads_b_station_connection_aussieadsb_com_30107"}, {"name": "AvDelphi", "id": "binary_sensor.ads_b_station_connection_data_avdelphi_com_24999"}, {"name": "FlyItaly", "id": "binary_sensor.ads_b_station_connection_dati_flyitalyadsb_com_4905"}, {"name": "ADS-B Exchange", "id": "binary_sensor.ads_b_station_connection_feed1_adsbexchange_com_30004"}, {"name": "adsb.fi", "id": "binary_sensor.ads_b_station_connection_feed_adsb_fi_30004"}, {"name": "ADSB One", "id": "binary_sensor.ads_b_station_connection_feed_adsb_one_64004"}, {"name": "ADSB IQ", "id": "binary_sensor.ads_b_station_connection_feed_adsbiq_com_30004"}, {"name": "Airplanes.live", "id": "binary_sensor.ads_b_station_connection_feed_airplanes_live_30004"}, {"name": "Planespotters", "id": "binary_sensor.ads_b_station_connection_feed_planespotters_net_30004"}, {"name": "RadarPlane", "id": "binary_sensor.ads_b_station_connection_feed_radarplane_com_30001"}, {"name": "TheAirTraffic", "id": "binary_sensor.ads_b_station_connection_feed_theairtraffic_com_30004"}, {"name": "adsb.lol", "id": "binary_sensor.ads_b_station_connection_in_adsb_lol_30004"}, {"name": "SkyFeed", "id": "binary_sensor.ads_b_station_connection_skyfeed_hpradar_com_30004"}];
+          const services=[['FlightAware','sensor.piaware_feeder_feed'],['FlightAware MLAT','sensor.piaware_feeder_mlat'],['FlightRadar24','binary_sensor.t_ystw12_feed'],['Plane Finder MLAT','binary_sensor.plane_finder_feeder_mlat']];
+          const tag=s=>({on:['Active',GREEN],green:['Connected',GREEN],off:['Inactive',AMBER],amber:['Degraded',AMBER],red:['Error',RED]}[s]||['Unavailable',NEUTRAL]);
+          const on=feeders.filter(f=>raw(f.id)==='on').length,off=feeders.filter(f=>raw(f.id)==='off').length,unknown=feeders.length-on-off;
+          return feeders.map(f=>statusRow(f.name,raw(f.id),'Connected','Disconnected')).join('');
     card_mod:
       style: |
         ha-card {
@@ -19,86 +186,10 @@ cards:
           border: none !important;
           min-width: 0;
         }
-    content: |-
-      {% set feeders=[{"name": "Aussie ADS-B", "id": "binary_sensor.ads_b_station_connection_aussieadsb_com_30107"}, {"name": "AvDelphi", "id": "binary_sensor.ads_b_station_connection_data_avdelphi_com_24999"}, {"name": "FlyItaly", "id": "binary_sensor.ads_b_station_connection_dati_flyitalyadsb_com_4905"}, {"name": "ADS-B Exchange", "id": "binary_sensor.ads_b_station_connection_feed1_adsbexchange_com_30004"}, {"name": "adsb.fi", "id": "binary_sensor.ads_b_station_connection_feed_adsb_fi_30004"}, {"name": "ADSB One", "id": "binary_sensor.ads_b_station_connection_feed_adsb_one_64004"}, {"name": "ADSB IQ", "id": "binary_sensor.ads_b_station_connection_feed_adsbiq_com_30004"}, {"name": "Airplanes.live", "id": "binary_sensor.ads_b_station_connection_feed_airplanes_live_30004"}, {"name": "Planespotters", "id": "binary_sensor.ads_b_station_connection_feed_planespotters_net_30004"}, {"name": "RadarPlane", "id": "binary_sensor.ads_b_station_connection_feed_radarplane_com_30001"}, {"name": "TheAirTraffic", "id": "binary_sensor.ads_b_station_connection_feed_theairtraffic_com_30004"}, {"name": "adsb.lol", "id": "binary_sensor.ads_b_station_connection_in_adsb_lol_30004"}, {"name": "SkyFeed", "id": "binary_sensor.ads_b_station_connection_skyfeed_hpradar_com_30004"}] %}
-      {% set services=[
-        {'id':'sensor.piaware_feeder_feed','name':'FlightAware'},
-        {'id':'sensor.piaware_feeder_mlat','name':'FlightAware MLAT'},
-        {'id':'binary_sensor.t_ystw12_feed','name':'FlightRadar24'},
-        {'id':'binary_sensor.plane_finder_feeder_mlat','name':'Plane Finder MLAT'}
-      ] %}
-      {% set ns=namespace(on=0,off=0,unknown=0,disconnected=[],unavailable=[],services=[],healthy=0,attention=[]) %}
-      {% set receiver=states('binary_sensor.adsb_receiver_connected') %}
-      {% for f in feeders %}
-        {% set s=states(f.id) %}
-        {% if s=='on' %}{% set ns.on=ns.on+1 %}
-        {% elif s=='off' %}{% set ns.off=ns.off+1 %}{% set ns.disconnected=ns.disconnected+[f.name] %}
-        {% else %}{% set ns.unknown=ns.unknown+1 %}{% set ns.unavailable=ns.unavailable+[f.name] %}{% endif %}
-      {% endfor %}
-      {% for f in services %}
-        {% set s=states(f.id) %}
-        {% set color='#4ade80' if s in ['on','green'] else '#fbbf24' if s in ['amber','off'] else '#f87171' if s=='red' else 'var(--secondary-text-color)' %}
-        {% set label={'on':'Active','green':'Connected','off':'Inactive','amber':'Degraded','red':'Error'}.get(s,'Unavailable') %}
-        {% set row={'name':f.name,'colour':color,'label':label,'message':state_attr(f.id,'message')} %}
-        {% set ns.services=ns.services+[row] %}
-        {% if s in ['on','green'] %}{% set ns.healthy=ns.healthy+1 %}{% else %}{% set ns.attention=ns.attention+[row] %}{% endif %}
-      {% endfor %}
-      {% set receiver_colour='#4ade80' if receiver=='on' else '#f87171' if receiver=='off' else '#fbbf24' %}
-      {% macro service_row(row) -%}
-        <div class="flex items-start gap-2 py-1.5" style="border-top:1px solid rgba(128,128,128,.10)">
-          <span style="width:7px;height:7px;background:{{ row.colour }};border-radius:50%;flex-shrink:0;margin-top:5px"></span>
-          <div class="flex-1 min-w-0"><div class="text-xs font-semibold">{{ row.name }}</div>{% if row.message %}<div class="text-xs opacity-70" style="overflow-wrap:anywhere">{{ row.message | e }}</div>{% endif %}</div>
-          <span class="text-xs" style="color:{{ row.colour }};flex-shrink:0">{{ row.label }}</span>
-        </div>
-      {%- endmacro %}
-      <div class="p-2">
-        <div class="flex items-center gap-2 rounded-lg p-2" style="background:rgba(128,128,128,.07)">
-          <ha-icon icon="mdi:antenna" style="--mdc-icon-size:23px;color:{{ receiver_colour }}"></ha-icon>
-          <div class="text-sm font-semibold flex-1">Local receiver</div>
-          <span class="text-xs font-semibold" style="color:{{ receiver_colour }}">{{ 'Connected' if receiver=='on' else 'Offline' if receiver=='off' else 'Unavailable' }}</span>
-        </div>
-        <div class="grid grid-cols-2 gap-2 mt-2">
-          <div class="rounded-lg p-2" style="background:rgba(128,128,128,.06)">
-            <div class="text-lg font-bold" style="color:{{ '#4ade80' if ns.on==feeders|count else '#fbbf24' if ns.off or ns.unknown else 'var(--secondary-text-color)' }}">{{ ns.on }}/{{ feeders|count }}</div>
-            <div class="text-xs opacity-75">TCP feeds connected</div>
-            <div style="height:4px;border-radius:4px;overflow:hidden;display:flex;background:rgba(128,128,128,.15);margin-top:5px">
-              <div style="width:{{ ns.on/(feeders|count)*100 }}%;background:#4ade80"></div>
-              <div style="width:{{ ns.off/(feeders|count)*100 }}%;background:#fbbf24"></div>
-            </div>
-          </div>
-          <div class="rounded-lg p-2" style="background:rgba(128,128,128,.06)">
-            <div class="text-lg font-bold" style="color:{{ '#4ade80' if ns.healthy==services|count else '#fbbf24' }}">{{ ns.healthy }}/{{ services|count }}</div>
-            <div class="text-xs opacity-75">Service checks active</div>
-            <div style="height:4px;border-radius:4px;background:rgba(128,128,128,.15);overflow:hidden;margin-top:5px"><div style="height:100%;width:{{ ns.healthy/(services|count)*100 }}%;background:#4ade80"></div></div>
-          </div>
-        </div>
-        {% if ns.disconnected or ns.unavailable or ns.attention %}
-          <div class="mt-2">
-            {% if ns.disconnected %}
-              <div class="flex items-start gap-2 py-1.5" style="border-top:1px solid rgba(128,128,128,.10)">
-                <span style="width:7px;height:7px;background:#fbbf24;border-radius:50%;flex-shrink:0;margin-top:5px"></span>
-                <div class="flex-1 min-w-0"><div class="text-xs font-semibold">Disconnected TCP {{ 'feed' if ns.off==1 else 'feeds' }}</div><div class="text-xs opacity-70" style="overflow-wrap:anywhere">{{ ns.disconnected | join(', ') | e }}</div></div>
-                <span class="text-xs" style="color:#fbbf24">{{ ns.off }}</span>
-              </div>
-            {% endif %}
-            {% if ns.unavailable %}
-              <div class="text-xs opacity-70 py-1.5" style="border-top:1px solid rgba(128,128,128,.10)">{{ ns.unknown }} TCP {{ 'state' if ns.unknown==1 else 'states' }} unavailable</div>
-            {% endif %}
-            {% for row in ns.attention %}{{ service_row(row) }}{% endfor %}
-          </div>
-        {% endif %}
-        <details class="mt-2" style="border-top:1px solid rgba(128,128,128,.12);padding-top:7px">
-          <summary class="text-xs font-semibold" style="cursor:pointer">All {{ feeders | count }} feed connections and {{ services | count }} service checks</summary>
-          <div class="grid grid-cols-2 gap-1 mt-2">
-            {% for f in feeders %}
-              {% set s=states(f.id) %}{% set colour='#4ade80' if s=='on' else '#fbbf24' if s=='off' else 'var(--secondary-text-color)' %}
-              <div class="flex items-center gap-2 rounded-lg py-1.5 px-2 min-w-0" style="background:rgba(128,128,128,.06)">
-                <span style="width:7px;height:7px;flex-shrink:0;border-radius:50%;background:{{ colour }}"></span>
-                <div class="min-w-0" style="overflow-wrap:anywhere"><div class="text-xs font-semibold">{{ f.name }}</div><div class="text-xs" style="color:{{ colour }}">{{ 'Connected' if s=='on' else 'Disconnected' if s=='off' else 'Unavailable' }}</div></div>
-              </div>
-            {% endfor %}
-          </div>
-          <div class="mt-2">{% for row in ns.services %}{{ service_row(row) }}{% endfor %}</div>
-          <div class="text-xs opacity-55 mt-1">Service health and TCP connections are separate; inactive feeds may be intentionally disabled.</div>
-        </details>
+    content: |
+      <div style="padding:8px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums">
+      <div data-status>Waiting for data…</div>
+      <details style="margin-top:6px"><summary style="font-size:12px;font-weight:550;padding:6px 0;cursor:pointer">All TCP feeders</summary>
+      <div data-feeders>Waiting for data…</div>
+      </details>
       </div>

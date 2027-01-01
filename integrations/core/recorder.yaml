@@ -710,8 +710,8 @@ recorder:
       # Entries marked unavailable in the last inventory are retained for recovery.
 
       # Aircraft receiver telemetry
-      - sensor.ads_b_station_message_rate  # Unavailable in 27 Dec inventory
-      - sensor.ads_b_station_signal_to_noise_ratio  # Unavailable in 27 Dec inventory
+      - sensor.ads_b_station_message_rate # Unavailable in 27 Dec inventory
+      - sensor.ads_b_station_signal_to_noise_ratio # Unavailable in 27 Dec inventory
 
       # Electricity market and OpenNEM historical attributes
       - sensor.aemo_nem_nsw1_current_30min_avg
@@ -724,10 +724,10 @@ recorder:
       - sensor.opennem_wa
 
       # Fuel price history
-      - sensor.fuel_prices_e10  # Unavailable in 27 Dec inventory
-      - sensor.fuel_prices_u91  # Unavailable in 27 Dec inventory
-      - sensor.fuel_prices_u95  # Unavailable in 27 Dec inventory
-      - sensor.fuel_prices_u98  # Unavailable in 27 Dec inventory
+      - sensor.fuel_prices_e10 # Unavailable in 27 Dec inventory
+      - sensor.fuel_prices_u91 # Unavailable in 27 Dec inventory
+      - sensor.fuel_prices_u95 # Unavailable in 27 Dec inventory
+      - sensor.fuel_prices_u98 # Unavailable in 27 Dec inventory
 
       # Home Assistant, databases and configuration history
       - sensor.count_yaml_files
@@ -756,17 +756,25 @@ recorder:
 
       # Proxmox and physical disk history
       - sensor.disk_pvenuc2_samsung_ssd_970_evo_plus_500gb_temperature_2
-      - sensor.disk_pvenuc_kingston_snv2s2000g_temperature  # Unavailable in 27 Dec inventory
+      - sensor.disk_pvenuc_kingston_snv2s2000g_temperature # Unavailable in 27 Dec inventory
       - sensor.disk_pvetbsh_wdc_wd5000aakx_75u6aa0_temperature
       - sensor.node_pvenuc2_cpu_used
       - sensor.node_pvenuc2_io_delay
       - sensor.node_pvenuc2_memory_used_percentage
-      - sensor.node_pvenuc_cpu_used  # Unavailable in 27 Dec inventory
-      - sensor.node_pvenuc_io_delay  # Unavailable in 27 Dec inventory
-      - sensor.node_pvenuc_memory_used_percentage  # Unavailable in 27 Dec inventory
+      - sensor.node_pvenuc_cpu_used # Unavailable in 27 Dec inventory
+      - sensor.node_pvenuc_io_delay # Unavailable in 27 Dec inventory
+      - sensor.node_pvenuc_memory_used_percentage # Unavailable in 27 Dec inventory
       - sensor.node_pvetbsh_cpu_used
       - sensor.node_pvetbsh_io_delay
       - sensor.node_pvetbsh_memory_used_percentage
+      - sensor.node_pvetbsh_cpu_used
+      - sensor.node_pvenuc_cpu_used_2
+      - sensor.node_pvetbsh_memory_used_percentage
+      - sensor.node_pvenuc_memory_used_percentage_2
+      - sensor.node_pvetbsh_io_delay
+      - sensor.node_pvenuc_io_delay_2
+      - sensor.disk_pvetbsh_wdc_wd5000aakx_75u6aa0_temperature
+      - sensor.disk_pvenuc_kingston_snv2s2000g_temperature_2
 
       # WeatherFlow and weather station history
       - sensor.brisbane_st_precipitation_today
@@ -777,3 +785,26 @@ recorder:
       - sensor.st_00056115_uv_index
       - sensor.st_00056115_wind_gust
       - sensor.st_00056115_wind_speed
+
+      # Starlink - sampled performance metrics
+      - sensor.starlink_sample_ping
+      - sensor.starlink_sample_loss
+      - sensor.starlink_sample_signal
+      - sensor.starlink_sample_obstruction
+      - sensor.starlink_sample_power
+
+      # Starlink - connectivity and diagnostics
+      - binary_sensor.starlink_connectivity
+      - sensor.starlink_roof_connection_state
+      - binary_sensor.starlink_ethernet_speeds
+      - binary_sensor.starlink_mast_near_vertical
+      - binary_sensor.starlink_motors_stuck
+      - binary_sensor.starlink_obstructed
+      - binary_sensor.starlink_roof_power_supply_thermal_throttle
+      - binary_sensor.starlink_roof_signal_lower_than_predicted
+      - binary_sensor.starlink_roof_thermal_shutdown
+      - binary_sensor.starlink_thermal_throttle
+      - binary_sensor.starlink_unexpected_location
+      - sensor.starlink_roof_gps_satellites
+
+      - binary_sensor.energy_grid_outage

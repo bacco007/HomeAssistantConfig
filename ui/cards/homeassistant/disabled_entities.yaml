@@ -10,8 +10,193 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.counters
+      - sensor.disabled_entities_config_entry
+      - sensor.disabled_entities_device
+      - sensor.disabled_entities_integration
+      - sensor.disabled_entities_user
+      - sensor.home_assistant_entity_registry
+      - sensor.input_booleans
+      - sensor.input_datetimes
+      - sensor.input_numbers
+      - sensor.input_selects
+      - sensor.input_texts
+      - sensor.timers
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-disabled-registry]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const regId='sensor.home_assistant_entity_registry', regData=attributesFor(regId), total=count(regData.total_entities);
+          const registryValid=available(regId)&&!regData.error&&regData.registry_ok!==false&&total!==null;
+          const regCount = k => registryValid?count(regData[k]):null;
+          const aux = (key,flag) => {const n=regCount(key);return regData[flag]===true||(regData[flag]!==false&&n!==null&&n>0)?n:null;};
+          const registryError = text => notice(text)+(registryValid||!regData.error?'':note(String(regData.error).slice(0,180)));
+
+          if(!registryValid)return registryError('Registry inventory unavailable.');
+          const disabled=regCount('disabled_entities');
+          let out=grid([tile('Disabled entities',countFmt(disabled),AMBER),tile('Hidden entities',countFmt(regCount('hidden_entities')),PURPLE),tile('Enabled entities',countFmt(regCount('enabled_entities')),TEAL),tile('Disabled devices',countFmt(aux('disabled_devices','device_registry_ok')),NEUTRAL)]);
+          if(ratio(disabled,total)!==null)out+=note(pctFmt(disabled,total)+' of registered entities disabled');
+          out+=heading('Disabled by integration');const data=regData.disabled_counts,totals=regData.integration_counts;
+          if(!object(data))return out+note('Platform breakdown unavailable');
+          const ranks=ranked(data).filter(r=>r.n>0);
+          for(const r of ranks.slice(0,8)){const den=object(totals)?count(totals[r.name]):null;out+=row(title(r.name),countFmt(r.n)+(den!==null&&den>=r.n?' / '+countFmt(den):''))+(ratio(r.n,den)!==null?bar([[ratio(r.n,den),AMBER]]):'');}
+          if(!ranks.length)out+=note(disabled===0?'No disabled entities reported.':'No valid platform details.');
+          if(ranks.length>8)out+=note('Top 8 of '+ranks.length+' platforms with disabled entities');
+          return out;
+      - selector: '[data-disabled-reasons]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const regId='sensor.home_assistant_entity_registry', regData=attributesFor(regId), total=count(regData.total_entities);
+          const registryValid=available(regId)&&!regData.error&&regData.registry_ok!==false&&total!==null;
+          const regCount = k => registryValid?count(regData[k]):null;
+          const aux = (key,flag) => {const n=regCount(key);return regData[flag]===true||(regData[flag]!==false&&n!==null&&n>0)?n:null;};
+          const registryError = text => notice(text)+(registryValid||!regData.error?'':note(String(regData.error).slice(0,180)));
+
+          const reasons=registryValid&&object(regData.disabled_reason_counts)?regData.disabled_reason_counts:null;
+          const rows=[['Config entry','config_entry','sensor.disabled_entities_config_entry'],['Device','device','sensor.disabled_entities_device'],['Integration','integration','sensor.disabled_entities_integration'],['User','user','sensor.disabled_entities_user']];
+          let out=grid(rows.map(([label,key,id])=>tile(label,countFmt(reasons?reasons[key]??0:raw(id)),NEUTRAL)));
+          if(reasons)out+=Object.entries(reasons).filter(([k])=>!rows.some(r=>r[1]===k)).sort((a,b)=>a[0].localeCompare(b[0])).map(([k,v])=>row(title(k),countFmt(v))).join('');
+          return out+note(reasons?'Reasons from the registry snapshot.':'Reason counts use existing monitors; their totals may differ from the registry.');
+      - selector: '[data-reading]'
+        type: text
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => usable(v)&&typeof v==='string'&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+
+          const d=this.dataset, id=d.reading;
+          if(d.kind==='time')return localTime(raw(id));
+          if(d.kind==='influx'){
+            const n=nn(raw(id)); if(n===null)return '—';
+            return attributesFor(id).unit_of_measurement==='MiB'?fmt(n/1024,2)+' GiB':reading(id,1);
+          }
+          return reading(id,Number(d.decimals||0),d.kind);
     card_mod:
       style: |-
         ha-card {
@@ -19,79 +204,19 @@ cards:
           border: none !important;
           min-width: 0;
         }
-    content: |-
-      {% set reg='sensor.home_assistant_entity_registry' %}
-      {% set error=state_attr(reg,'error') %}
-      {% set registry_ok=has_value(reg) and not error and state_attr(reg,'registry_ok') is not sameas false %}
-      {% set total=state_attr(reg,'total_entities')|int(none) if registry_ok else none %}
-      {% set valid=registry_ok and total is not none and total>=0 %}
-      {% macro number(x) -%}
-        {% set n=x|int(none) %}
-        {{ '{:,}'.format(n) if n is not none and n>=0 else '—' }}
-      {%- endmacro %}
-      {% macro tile(label,value,icon,colour='#60a5fa') -%}
-        <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.075)">
-          <div class="text-xs flex items-center gap-1 opacity-75"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:16px;color:{{ colour }};flex-shrink:0"></ha-icon>{{ label }}</div>
-          <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ colour }}">{{ number(value) }}</div>
-        </div>
-      {%- endmacro %}
-      {% macro row(label,value) -%}
-        <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ number(value) }}</span></div>
-      {%- endmacro %}
-      {% macro title(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
-      {% macro link(label,path) -%}<a href="{{ path }}" style="color:#60a5fa;font-size:12px;text-decoration:none">{{ label }} ↗</a>{%- endmacro %}
-      {% macro notice(label) -%}<div class="rounded-lg p-2 text-xs" style="background:rgba(251,191,36,.08);color:#fbbf24">{{ label|e }}</div>{%- endmacro %}
-      <div class="p-2">
-        {% if valid %}
-          {% set disabled=state_attr(reg,'disabled_entities')|int(none) %}
-          {% set devices=state_attr(reg,'disabled_devices')|int(none) %}
-          {% set device_ok=state_attr(reg,'device_registry_ok') %}
-          <div class="grid grid-cols-2 gap-2">
-            {{ tile('Disabled entities',disabled,'mdi:selection-ellipse-remove','#fbbf24') }}
-            {{ tile('Hidden entities',state_attr(reg,'hidden_entities'),'mdi:eye-off-outline','#a78bfa') }}
-            {{ tile('Enabled entities',state_attr(reg,'enabled_entities'),'mdi:check-circle-outline','#2dd4bf') }}
-            {{ tile('Disabled devices',devices if device_ok is sameas true or (device_ok is not sameas false and devices is not none and devices>0) else none,'mdi:devices','#94a3b8') }}
-          </div>
-          {% if total>0 and disabled is not none and 0<=disabled<=total %}<div class="text-xs opacity-75 mt-2">{{ (100*disabled/total)|round(1) }}% of registered entities disabled</div>{% endif %}
-          {{ title('Disabled by integration') }}
-          {% set data=state_attr(reg,'disabled_counts') %}
-          {% set totals=state_attr(reg,'integration_counts') %}
-          {% if data is mapping %}
-            {% set ns=namespace(rows=[]) %}
-            {% for name,value in data|dictsort %}
-              {% set n=value|int(none) %}
-              {% if n is not none and n>0 %}{% set ns.rows=ns.rows+[{'name':name,'n':n}] %}{% endif %}
-            {% endfor %}
-            {% for r in (ns.rows|sort(attribute='n',reverse=true))[:8] %}
-              {% set denominator=totals.get(r.name)|int(none) if totals is mapping else none %}
-              <div class="py-1.5">
-                <div class="flex justify-between gap-2 text-xs"><span>{{ r.name|replace('_',' ')|title|e }}</span><span class="font-semibold">{{ number(r.n) }}{% if denominator is not none and denominator>=r.n %} <span class="opacity-65 font-normal">/ {{ number(denominator) }}</span>{% endif %}</span></div>
-                {% if denominator is not none and denominator>=r.n %}<div class="rounded overflow-hidden mt-1" style="height:4px;background:rgba(128,128,128,.12)"><div style="height:100%;width:{{ 100*r.n/denominator }}%;background:#fbbf24"></div></div>{% endif %}
-              </div>
-            {% else %}<div class="text-xs opacity-75">{{ 'No disabled entities reported.' if disabled==0 else 'No valid platform details.' }}</div>{% endfor %}
-            {% if ns.rows|count>8 %}<div class="text-xs opacity-65">Top 8 of {{ ns.rows|count }} platforms with disabled entities</div>{% endif %}
-          {% else %}<div class="text-xs opacity-75">Platform breakdown unavailable</div>{% endif %}
-        {% else %}{{ notice('Registry inventory unavailable.') }}{% endif %}
-        {{ title('Disabled reason') }}
-        {% set reasons=state_attr(reg,'disabled_reason_counts') if valid else none %}
-        {% set reason_rows=[('Config entry','config_entry','sensor.disabled_entities_config_entry'),('Device','device','sensor.disabled_entities_device'),('Integration','integration','sensor.disabled_entities_integration'),('User','user','sensor.disabled_entities_user')] %}
-        <div class="grid grid-cols-2 gap-2">
-          {% for label,key,e in reason_rows %}
-            {{ tile(label,reasons.get(key,0) if reasons is mapping else states(e),'mdi:selection-ellipse-remove','#94a3b8') }}
-          {% endfor %}
-        </div>
-        {% if reasons is mapping %}
-          {% for key,value in reasons|dictsort if key not in ['config_entry','device','integration','user'] %}
-            {{ row(key|replace('_',' ')|title|e,value) }}
-          {% endfor %}
-          <div class="text-xs opacity-65 mt-1">Reasons from the registry snapshot.</div>
-        {% else %}
-          <div class="text-xs opacity-65 mt-1">Reason counts use the existing monitors; their totals may differ from the registry.</div>
-        {% endif %}
-        {{ title('Helper inventory') }}
-        {% for label,e in [('Input booleans','sensor.input_booleans'),('Input numbers','sensor.input_numbers'),('Input selects','sensor.input_selects'),('Input datetimes','sensor.input_datetimes'),('Input texts','sensor.input_texts'),('Counters','sensor.counters'),('Timers','sensor.timers')] %}
-          {{ row(label,states(e)) }}
-        {% endfor %}
-        <div class="text-xs opacity-65 mt-2">Disabled and hidden entries are not automatically faults. Hidden is independent of disabled.</div>
-        <div class="flex justify-between mt-2">{{ link('Entity registry','/config/entities') }}{{ link('Helpers','/config/helpers') }}</div>
+    content: |
+      <div style="padding:8px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums">
+      <div data-disabled-registry>Waiting for data…</div>
+      <div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">Disabled reason</div>
+      <div data-disabled-reasons>Waiting for data…</div>
+      <div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">Helper inventory</div>
+      <button type="button" data-entity="sensor.input_booleans" aria-label="Input booleans details" style="width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;color:inherit;border:0;border-top:1px solid rgba(128,128,128,.12);background:none;padding:6px 0;font-size:12px;cursor:pointer"><span style="color:var(--secondary-text-color)">Input booleans</span><span style="text-align:right;font-weight:550"><span data-reading="sensor.input_booleans" data-decimals="0" data-kind="count" style="color:var(--primary-text-color)">—</span></span></button>
+      <button type="button" data-entity="sensor.input_numbers" aria-label="Input numbers details" style="width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;color:inherit;border:0;border-top:1px solid rgba(128,128,128,.12);background:none;padding:6px 0;font-size:12px;cursor:pointer"><span style="color:var(--secondary-text-color)">Input numbers</span><span style="text-align:right;font-weight:550"><span data-reading="sensor.input_numbers" data-decimals="0" data-kind="count" style="color:var(--primary-text-color)">—</span></span></button>
+      <button type="button" data-entity="sensor.input_selects" aria-label="Input selects details" style="width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;color:inherit;border:0;border-top:1px solid rgba(128,128,128,.12);background:none;padding:6px 0;font-size:12px;cursor:pointer"><span style="color:var(--secondary-text-color)">Input selects</span><span style="text-align:right;font-weight:550"><span data-reading="sensor.input_selects" data-decimals="0" data-kind="count" style="color:var(--primary-text-color)">—</span></span></button>
+      <button type="button" data-entity="sensor.input_datetimes" aria-label="Input datetimes details" style="width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;color:inherit;border:0;border-top:1px solid rgba(128,128,128,.12);background:none;padding:6px 0;font-size:12px;cursor:pointer"><span style="color:var(--secondary-text-color)">Input datetimes</span><span style="text-align:right;font-weight:550"><span data-reading="sensor.input_datetimes" data-decimals="0" data-kind="count" style="color:var(--primary-text-color)">—</span></span></button>
+      <button type="button" data-entity="sensor.input_texts" aria-label="Input texts details" style="width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;color:inherit;border:0;border-top:1px solid rgba(128,128,128,.12);background:none;padding:6px 0;font-size:12px;cursor:pointer"><span style="color:var(--secondary-text-color)">Input texts</span><span style="text-align:right;font-weight:550"><span data-reading="sensor.input_texts" data-decimals="0" data-kind="count" style="color:var(--primary-text-color)">—</span></span></button>
+      <button type="button" data-entity="sensor.counters" aria-label="Counters details" style="width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;color:inherit;border:0;border-top:1px solid rgba(128,128,128,.12);background:none;padding:6px 0;font-size:12px;cursor:pointer"><span style="color:var(--secondary-text-color)">Counters</span><span style="text-align:right;font-weight:550"><span data-reading="sensor.counters" data-decimals="0" data-kind="count" style="color:var(--primary-text-color)">—</span></span></button>
+      <button type="button" data-entity="sensor.timers" aria-label="Timers details" style="width:100%;display:flex;justify-content:space-between;gap:8px;text-align:left;color:inherit;border:0;border-top:1px solid rgba(128,128,128,.12);background:none;padding:6px 0;font-size:12px;cursor:pointer"><span style="color:var(--secondary-text-color)">Timers</span><span style="text-align:right;font-weight:550"><span data-reading="sensor.timers" data-decimals="0" data-kind="count" style="color:var(--primary-text-color)">—</span></span></button>
+      <div style="font-size:11px;opacity:.72;margin:6px 0">Disabled and hidden entries are not automatically faults. Hidden is independent of disabled.</div>
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-top:8px"><a href="/config/entities" style="font-size:12px;color:#60a5fa;text-decoration:none">Entity registry ↗</a><a href="/config/helpers" style="font-size:12px;color:#60a5fa;text-decoration:none">Helpers ↗</a></div>
       </div>

@@ -1,6 +1,36 @@
 #!/bin/bash
+set -Eeuo pipefail
+cd "${HA_CONFIG_DIR:-/config}"
 
-./bin/yamllint.sh
-./bin/make_fake_secrets.sh
-python3 generators/sonos_favourites/build_sonos.py --config-root /config --install
-python3 bin/commit_updates.py
+run_step() {
+    local label="$1"
+    shift
+
+    printf '\n-----> %s\n' "$label"
+
+    if "$@"; then
+        printf 'OK: %s\n' "$label"
+    else
+        local rc=$?
+        printf 'ERROR: %s failed (exit %s)\n' \
+            "$label" "$rc" >&2
+        exit "$rc"
+    fi
+}
+
+printf 'Home Assistant chores started: %s\n' "$(date)"
+
+run_step "Generate fake secrets" \
+    ./bin/make_fake_secrets.sh
+
+run_step "Update Sonos favourites" \
+    python3 generators/sonos_favourites/build_sonos.py \
+    --config-root "$PWD" --install
+
+run_step "Check YAML" \
+    ./bin/yamllint.sh
+
+run_step "Commit updates" \
+    python3 bin/commit_updates.py
+
+printf '\nHome Assistant chores completed: %s\n' "$(date)"

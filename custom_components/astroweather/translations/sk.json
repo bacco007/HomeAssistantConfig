@@ -177,6 +177,9 @@
       "sun_next_setting_astro": {
         "name": "Ďalší astronomický západ Slnka"
       },
+      "sun_next_sunset": {
+        "name": "Ďalší západ Slnka na horizonte"
+      },
       "sun_next_rising": {
         "name": "Ďalší východ Slnka"
       },
@@ -185,6 +188,9 @@
       },
       "sun_next_rising_astro": {
         "name": "Ďalší astronomický východ Slnka"
+      },
+      "sun_next_sunrise": {
+        "name": "Ďalší východ Slnka na horizonte"
       },
       "sun_constellation": {
         "name": "Súhvezdie Slnka"

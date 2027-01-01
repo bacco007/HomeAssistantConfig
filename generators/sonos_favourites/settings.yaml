@@ -11,10 +11,14 @@ allowed_players:
 last_requested_helper: input_text.sonos_playlist_playing
 last_requested_player: media_player.office_sonos
 
+# Use the existing shared script. Do not create another copy.
+shared_script_entity: script.sonos_favourites_play_favourite
+generate_shared_script: false
+
 # Keep existing script IDs and local-only webhooks for backwards compatibility.
 # Turning either off stops generating those files; it does not delete old ones.
 generate_scripts: false
-generate_webhooks: false
+generate_webhooks: true
 
 # Optional human-maintained IDs for renamed favourites or slug collisions.
 # Keys must match the title exactly. Values must be valid HA object IDs.
@@ -44,7 +48,7 @@ home_music_player: null
 home_music_fallback_labels:
   "92.9": "92.9"
   "BBC World Service News": "BBC WS"
-  "Chris Moyles Platinum Hour Radio X": "Plat Hour"
+  "Chris Moyles Platinum Hour Radio X": "CM Hour"
   "Nova Nation": "Nova N"
   "Radio Hauraki": "Hauraki"
   "TMFM 95.5": "TMFM"

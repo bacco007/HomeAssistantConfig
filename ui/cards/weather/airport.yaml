@@ -10,8 +10,147 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.bom_east_tamworth_pressure_qnh
+      - sensor.st_00056115_temperature
+      - sensor.tamworth_airport_dew_point
+      - sensor.tamworth_airport_gust_speed_kilometre
+      - sensor.tamworth_airport_humidity
+      - sensor.tamworth_airport_max_temp
+      - sensor.tamworth_airport_min_temp
+      - sensor.tamworth_airport_rain_since_9am
+      - sensor.tamworth_airport_temp
+      - sensor.tamworth_airport_temp_feels_like
+      - sensor.tamworth_airport_wind_direction
+      - sensor.tamworth_airport_wind_speed_kilometre
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-reading]'
+        type: text
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+
+          const d=this.dataset, id=d.reading, n=num(id);
+          if (!available(id)) return '—';
+          if (d.kind==='state') return raw(id).replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
+          if(n===null || (d.nonnegative==='true' && n<0)) return '—';
+          const value=n*Number(d.factor||1);
+          if(!Number.isFinite(value))return '—';
+          const u=d.unit ?? attributesFor(id).unit_of_measurement ?? '';
+          return (d.signed==='true' && value>0?'+':'')+value.toFixed(Number(d.decimals||'1'))+(u?' '+u:'');
+      - selector: '[data-temp-delta]'
+        type: text
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+
+          const a=num('sensor.st_00056115_temperature'), b=num('sensor.tamworth_airport_temp');
+          return a===null || b===null?'—':(a>b?'+':'')+(a-b).toFixed(1)+' °C';
+    content: |-
+      <div class="@container p-2 min-w-0 space-y-2">
+      <div class="grid grid-cols-2 gap-2">
+      <button type="button" data-entity="sensor.tamworth_airport_temp" aria-label="Temperature details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs flex items-center gap-1 opacity-75">
+      <ha-icon icon="mdi:thermometer" style="--mdc-icon-size:17px;color:#60a5fa;flex-shrink:0"></ha-icon>Temperature</div>
+      <div class="text-lg mt-1 leading-tight">
+      <span class="font-semibold tabular-nums" style="color:#60a5fa;overflow-wrap:anywhere" data-reading="sensor.tamworth_airport_temp" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.tamworth_airport_temp_feels_like" aria-label="Feels like details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs flex items-center gap-1 opacity-75">
+      <ha-icon icon="mdi:thermometer" style="--mdc-icon-size:17px;color:#fbbf24;flex-shrink:0"></ha-icon>Feels like</div>
+      <div class="text-lg mt-1 leading-tight">
+      <span class="font-semibold tabular-nums" style="color:#fbbf24;overflow-wrap:anywhere" data-reading="sensor.tamworth_airport_temp_feels_like" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span></div>
+      </button>
+      </div>
+      <div class="grid grid-cols-2 @lg:grid-cols-3 gap-2">
+      <button type="button" data-entity="sensor.tamworth_airport_humidity" aria-label="Humidity details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs flex items-center gap-1 opacity-75">
+      <ha-icon icon="mdi:water-percent" style="--mdc-icon-size:17px;color:#2dd4bf;flex-shrink:0"></ha-icon>Humidity</div>
+      <div class="text-lg mt-1 leading-tight">
+      <span class="font-semibold tabular-nums" style="color:#2dd4bf;overflow-wrap:anywhere" data-reading="sensor.tamworth_airport_humidity" data-decimals="0" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.tamworth_airport_dew_point" aria-label="Dew point details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs flex items-center gap-1 opacity-75">
+      <ha-icon icon="mdi:water-thermometer-outline" style="--mdc-icon-size:17px;color:#60a5fa;flex-shrink:0"></ha-icon>Dew point</div>
+      <div class="text-lg mt-1 leading-tight">
+      <span class="font-semibold tabular-nums" style="color:#60a5fa;overflow-wrap:anywhere" data-reading="sensor.tamworth_airport_dew_point" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.tamworth_airport_wind_speed_kilometre" aria-label="Wind details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs flex items-center gap-1 opacity-75">
+      <ha-icon icon="mdi:weather-windy" style="--mdc-icon-size:17px;color:#2dd4bf;flex-shrink:0"></ha-icon>Wind</div>
+      <div class="text-lg mt-1 leading-tight">
+      <span class="font-semibold tabular-nums" style="color:#2dd4bf;overflow-wrap:anywhere" data-reading="sensor.tamworth_airport_wind_speed_kilometre" data-decimals="0" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.tamworth_airport_gust_speed_kilometre" aria-label="Gust details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs flex items-center gap-1 opacity-75">
+      <ha-icon icon="mdi:weather-windy-variant" style="--mdc-icon-size:17px;color:#fbbf24;flex-shrink:0"></ha-icon>Gust</div>
+      <div class="text-lg mt-1 leading-tight">
+      <span class="font-semibold tabular-nums" style="color:#fbbf24;overflow-wrap:anywhere" data-reading="sensor.tamworth_airport_gust_speed_kilometre" data-decimals="0" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.tamworth_airport_rain_since_9am" aria-label="Rain since 9am details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs flex items-center gap-1 opacity-75">
+      <ha-icon icon="mdi:weather-rainy" style="--mdc-icon-size:17px;color:#60a5fa;flex-shrink:0"></ha-icon>Rain since 9am</div>
+      <div class="text-lg mt-1 leading-tight">
+      <span class="font-semibold tabular-nums" style="color:#60a5fa;overflow-wrap:anywhere" data-reading="sensor.tamworth_airport_rain_since_9am" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.bom_east_tamworth_pressure_qnh" aria-label="QNH details" class="w-full min-w-0 text-left rounded-lg p-2 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.075);color:inherit">
+      <div class="text-xs flex items-center gap-1 opacity-75">
+      <ha-icon icon="mdi:gauge" style="--mdc-icon-size:17px;color:#a78bfa;flex-shrink:0"></ha-icon>QNH</div>
+      <div class="text-lg mt-1 leading-tight">
+      <span class="font-semibold tabular-nums" style="color:#a78bfa;overflow-wrap:anywhere" data-reading="sensor.bom_east_tamworth_pressure_qnh" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span></div>
+      </button>
+      </div>
+      <button type="button" data-entity="sensor.tamworth_airport_wind_direction" aria-label="Direction details" class="w-full flex flex-wrap justify-between items-baseline gap-2 text-left py-1.5 focus-visible:outline cursor-pointer" style="border:0;background:none;border-top:1px solid rgba(128,128,128,.12);color:inherit">
+      <span class="text-sm opacity-75">Direction</span>
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.tamworth_airport_wind_direction" data-decimals="1" data-factor="1" data-kind="state" data-nonnegative="false" data-signed="false">—</span>
+      </button>
+      <button type="button" data-entity="sensor.tamworth_airport_max_temp" aria-label="Maximum reported details" class="w-full flex flex-wrap justify-between items-baseline gap-2 text-left py-1.5 focus-visible:outline cursor-pointer" style="border:0;background:none;border-top:1px solid rgba(128,128,128,.12);color:inherit">
+      <span class="text-sm opacity-75">Maximum reported</span>
+      <span class="font-semibold tabular-nums" style="color:#f87171;overflow-wrap:anywhere" data-reading="sensor.tamworth_airport_max_temp" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span>
+      </button>
+      <button type="button" data-entity="sensor.tamworth_airport_min_temp" aria-label="Minimum reported details" class="w-full flex flex-wrap justify-between items-baseline gap-2 text-left py-1.5 focus-visible:outline cursor-pointer" style="border:0;background:none;border-top:1px solid rgba(128,128,128,.12);color:inherit">
+      <span class="text-sm opacity-75">Minimum reported</span>
+      <span class="font-semibold tabular-nums" style="color:#60a5fa;overflow-wrap:anywhere" data-reading="sensor.tamworth_airport_min_temp" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="false" data-signed="false">—</span>
+      </button>
+      <div class="rounded-lg p-2 text-sm" style="background:rgba(128,128,128,.075)">
+      <span class="opacity-75">Home minus airport temperature</span>
+      <div data-temp-delta class="font-semibold text-lg">—</div></div>
+      <div class="text-xs opacity-65 mt-2">BoM airport observations, not the home station. Temperature contrast uses the current reported values; update times may differ.</div>
+      </div>
     card_mod:
       style: |-
         ha-card {
@@ -19,47 +158,3 @@ cards:
           border: none !important;
           min-width: 0;
         }
-    content: |-
-      {% macro val(e, places=1, factor=1, unit=none) -%}
-        {% set n=states(e)|float(none) %}
-        {% set u=state_attr(e,'unit_of_measurement') if unit is none else unit %}
-        {% if n is not none %}{{ ('%.'~places~'f')|format(n*factor) }}{% if u %}<span class="text-xs font-normal opacity-75"> {{ u|e }}</span>{% endif %}
-        {% elif has_value(e) %}{{ states(e)|replace('_',' ')|e }}
-        {% else %}—{% endif %}
-      {%- endmacro %}
-      {% macro tile(label,e,icon,color='#60a5fa',places=1,factor=1,unit=none) -%}
-        <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.075)">
-          <div class="text-xs flex items-center gap-1" style="color:var(--secondary-text-color)"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:17px;color:{{ color }};flex-shrink:0"></ha-icon>{{ label }}</div>
-          <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ color }};overflow-wrap:anywhere">{{ val(e,places,factor,unit) }}</div>
-        </div>
-      {%- endmacro %}
-      {% macro row(label,e,places=1,factor=1,unit=none) -%}
-        <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ val(e,places,factor,unit) }}</span></div>
-      {%- endmacro %}
-      {% macro clock(e,fmt='%H:%M') -%}
-        {% set d=as_datetime(states(e),none) if has_value(e) else none %}{{ as_local(d).strftime(fmt) if d is not none else '—' }}
-      {%- endmacro %}
-      {% macro dt(v,fmt='%H:%M') -%}
-        {% set d=as_datetime(v,none) %}{% if d is not none %}{{ (as_local(d) if d.tzinfo is not none else d).strftime(fmt) }}{% endif %}
-      {%- endmacro %}
-      {% macro num(v,p=0,suffix='') -%}
-        {% set n=v|float(none) %}{{ (('%.'~p~'f')|format(n))~suffix if n is not none else '—' }}
-      {%- endmacro %}
-      {% macro heading(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
-      {% macro weather_icon(c) -%}
-        {{ {'sunny':'mdi:weather-sunny','clear-night':'mdi:weather-night','partlycloudy':'mdi:weather-partly-cloudy','cloudy':'mdi:weather-cloudy','rainy':'mdi:weather-rainy','pouring':'mdi:weather-pouring','lightning-rainy':'mdi:weather-lightning-rainy','lightning':'mdi:weather-lightning','fog':'mdi:weather-fog','windy':'mdi:weather-windy','hail':'mdi:weather-hail','snowy':'mdi:weather-snowy'}.get(c,'mdi:weather-cloudy') }}
-      {%- endmacro %}
-      <div class="p-2">
-      <div class="grid grid-cols-2 gap-2 mt-2">
-      {{ tile("Temperature","sensor.tamworth_airport_temp","mdi:thermometer","#60a5fa",1,1,none) }}
-      {{ tile("Feels like","sensor.tamworth_airport_temp_feels_like","mdi:thermometer","#60a5fa",1,1,none) }}
-      {{ tile("Humidity","sensor.tamworth_airport_humidity","mdi:water-percent","#2dd4bf",0,1,none) }}
-      {{ tile("Dew point","sensor.tamworth_airport_dew_point","mdi:water-thermometer-outline","#60a5fa",1,1,none) }}
-      {{ tile("Wind","sensor.tamworth_airport_wind_speed_kilometre","mdi:weather-windy","#2dd4bf",0,1,none) }}
-      {{ tile("Gust","sensor.tamworth_airport_gust_speed_kilometre","mdi:weather-windy-variant","#fbbf24",0,1,none) }}
-      {{ tile("Rain since 9am","sensor.tamworth_airport_rain_since_9am","mdi:weather-rainy","#60a5fa",1,1,none) }}
-      {{ tile("QNH","sensor.bom_east_tamworth_pressure_qnh","mdi:gauge","#a78bfa",1,1,none) }}
-      </div>{{ row("Direction","sensor.tamworth_airport_wind_direction",1,1,none) }}
-      {{ row("Maximum reported","sensor.tamworth_airport_max_temp",1,1,none) }}
-      {{ row("Minimum reported","sensor.tamworth_airport_min_temp",1,1,none) }}<div class="text-xs opacity-65 mt-2">Airport observations are not the same location or rainfall reporting period as the home station.</div>
-      </div>

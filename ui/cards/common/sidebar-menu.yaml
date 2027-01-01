@@ -7,67 +7,154 @@ view_layout:
     mediaquery: "(min-width: 769px) and (min-width: 1001px), (min-width: 769px) and (pointer: fine)"
 
 cards:
-  - type: custom:auto-entities
+  - type: custom:mushroom-chips-card
+    alignment: center
 
-    card_param: chips
+    card_mod:
+      style: |
+        ha-card {
+          --chip-background: rgba(255, 255, 255, 0.06);
+          --chip-box-shadow: none;
+          --chip-border-width: 0px;
+          --chip-border-radius: 12px;
+          --chip-height: 46px;
+          --chip-icon-size: 24px;
+          --chip-padding: 0 11px;
+          --chip-spacing: 4px;
+          background: var(--ha-card-background,
+                          var(--card-background-color));
+          border-radius: 18px;
+          border: none;
+          box-shadow: none !important;
+          padding: 8px 0;
+          margin: 0;
+          width: 100%;
+          box-sizing: border-box;
+        }
 
-    card:
-      type: custom:mushroom-chips-card
-      alignment: center
+        .chip-container {
+          flex-flow: column nowrap !important;
+          align-items: center !important;
+          gap: 4px !important;
+        }
 
-      card_mod:
-        style: |
-          ha-card {
-            --chip-background: rgba(255, 255, 255, 0.06);
-            --chip-box-shadow: none;
-            --chip-border-width: 0px;
-            --chip-border-radius: 12px;
-            --chip-height: 46px;
-            --chip-icon-size: 24px;
-            --chip-padding: 0 11px;
-            --chip-spacing: 4px;
-            background: var(--ha-card-background,
-                            var(--card-background-color));
-            border-radius: 18px;
-            border: none;
-            box-shadow: none !important;
-            padding: 8px 0;
-            margin: 0;
-            width: 100%;
-            box-sizing: border-box;
-          }
+        mushroom-action-chip:hover {
+          --chip-background: rgba(255, 255, 255, 0.14);
+        }
 
-          .chip-container {
-            flex-flow: column nowrap !important;
-            align-items: center !important;
-            gap: 4px !important;
-          }
+        mushroom-action-chip:nth-child(5),
+        mushroom-action-chip:nth-child(11) {
+          margin-bottom: 8px !important;
+        }
 
-          mushroom-template-chip:hover {
-            --chip-background: rgba(255, 255, 255, 0.14);
-          }
-
-          mushroom-template-chip:nth-child(5),
-          mushroom-template-chip:nth-child(11) {
-            margin-bottom: 8px !important;
-          }
-
-    filter:
-      template: |
-        {% from 'navigation.jinja' import get_navigation %}
-        {% set navigation = get_navigation | as_function %}
-        {% set ns = namespace(chips=[]) %}
-
-        {% for item in navigation() | sort(attribute='desktop_order') %}
-          {% set ns.chips = ns.chips + [{
-            'type': 'template',
-            'icon': item.icon,
-            'icon_color': 'grey',
-            'tap_action': {
-              'action': 'navigate',
-              'navigation_path': item.path
-            }
-          }] %}
-        {% endfor %}
-
-        {{ ns.chips | to_json }}
+    chips:
+      # BEGIN GENERATED NAVIGATION
+      - type: action
+        icon: mdi:home-outline
+        icon_color: grey
+        tap_action:
+          action: navigate
+          navigation_path: home
+      - type: action
+        icon: mdi:heart
+        icon_color: grey
+        tap_action:
+          action: navigate
+          navigation_path: health
+      - type: action
+        icon: mdi:devices
+        icon_color: grey
+        tap_action:
+          action: navigate
+          navigation_path: devices
+      - type: action
+        icon: mdi:shield-airplane-outline
+        icon_color: grey
+        tap_action:
+          action: navigate
+          navigation_path: flighttracker
+      - type: action
+        icon: mdi:music-note-outline
+        icon_color: grey
+        tap_action:
+          action: navigate
+          navigation_path: music
+      - type: action
+        icon: mdi:lan
+        icon_color: grey
+        tap_action:
+          action: navigate
+          navigation_path: network
+      - type: action
+        icon: mdi:newspaper-variant-outline
+        icon_color: grey
+        tap_action:
+          action: navigate
+          navigation_path: news
+      - type: action
+        icon: mdi:badge-account
+        icon_color: grey
+        tap_action:
+          action: navigate
+          navigation_path: random
+      - type: action
+        icon: mdi:server-outline
+        icon_color: grey
+        tap_action:
+          action: navigate
+          navigation_path: server
+      - type: action
+        icon: mdi:solar-power-variant-outline
+        icon_color: grey
+        tap_action:
+          action: navigate
+          navigation_path: solar
+      - type: action
+        icon: mdi:transmission-tower
+        icon_color: grey
+        tap_action:
+          action: navigate
+          navigation_path: electricity
+      - type: action
+        icon: mdi:rocket-launch-outline
+        icon_color: grey
+        tap_action:
+          action: navigate
+          navigation_path: space
+      - type: action
+        icon: mdi:football-australian
+        icon_color: grey
+        tap_action:
+          action: navigate
+          navigation_path: sport
+      - type: action
+        icon: mdi:trophy-variant-outline
+        icon_color: grey
+        tap_action:
+          action: navigate
+          navigation_path: sport-results
+      - type: action
+        icon: mdi:city-variant-outline
+        icon_color: grey
+        tap_action:
+          action: navigate
+          navigation_path: tamworth
+      - type: action
+        icon: mdi:television
+        icon_color: grey
+        tap_action:
+          action: navigate
+          navigation_path: tv-movies
+      - type: action
+        icon: mdi:beer-outline
+        icon_color: grey
+        tap_action:
+          action: navigate
+          navigation_path: untappd
+      - type: action
+        icon: mdi:weather-cloudy-alert
+        icon_color: grey
+        tap_action:
+          action: navigate
+          navigation_path: weather
+      # END GENERATED NAVIGATION

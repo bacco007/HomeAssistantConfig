@@ -18,96 +18,32 @@ cards:
   - !include /config/ui/cards/common/mobile-menu.yaml
   - !include /config/ui/cards/common/mobile-navigation-popup.yaml
 
-  # Content
+  # Content: responsive, compact Market/Grid dashboard
   - type: custom:layout-card
     view_layout:
       grid-area: content
-    layout_type: custom:masonry-layout
+    layout_type: custom:grid-layout
     layout:
-      max_cols: 4
-      width: 450
-      max_width: 900
-
-    card_mod:
-      style:
-        masonry-layout$: |
-          hui-vertical-stack-card {
-            height: auto !important;
-          }
-
-          @media (max-width: 768px),
-                (max-width: 1000px) and (pointer: coarse) and (hover: none) {
-
-            :host {
-              width: 100% !important;
-              max-width: 100% !important;
-              min-width: 0 !important;
-              box-sizing: border-box !important;
-            }
-
-            .column {
-              min-width: 0 !important;
-              max-width: 100% !important;
-              box-sizing: border-box !important;
-            }
-
-            .column > * {
-              min-width: 0 !important;
-              max-width: 100% !important;
-              box-sizing: border-box !important;
-            }
-          }
-
+      grid-template-columns: repeat(4, minmax(0, 1fr))
+      grid-gap: 6px
+      align-items: start
+      margin: 0
+      padding: 0
+      mediaquery:
+        "(max-width: 900px)":
+          grid-template-columns: minmax(0, 1fr)
+        "(max-width: 1000px) and (pointer: coarse) and (hover: none)":
+          grid-template-columns: minmax(0, 1fr)
     cards:
-      ##########################################################################
-      # MARKET & HOME ENERGY
-      ##########################################################################
-      - type: vertical-stack
-        cards:
-          - !include /config/ui/cards/electricity/overview.yaml
-          - !include /config/ui/cards/electricity/market-dispatch.yaml
-          - !include /config/ui/cards/electricity/market-conditions.yaml
-          - !include /config/ui/cards/electricity/price-history.yaml
-          - !include /config/ui/cards/electricity/solar-summary.yaml
-          - !include /config/ui/cards/electricity/data-quality.yaml
-
-      ##########################################################################
-      # MARKET FORECASTING
-      ##########################################################################
-      - type: vertical-stack
-        cards:
-          - !include /config/ui/cards/electricity/forecast-short-term.yaml
-          - !include /config/ui/cards/electricity/forecast-seven-day.yaml
-          - !include /config/ui/cards/electricity/forecast-chart.yaml
-          - !include /config/ui/cards/electricity/forecast-heatmap.yaml
-          - !include /config/ui/cards/electricity/forecast-daily.yaml
-          - !include /config/ui/cards/electricity/forecast-events.yaml
-          - !include /config/ui/cards/electricity/forecast-windows.yaml
-          - !include /config/ui/cards/electricity/forecast-comparison.yaml
-
-      ##########################################################################
-      # ELECTRICITY GENERATION
-      ##########################################################################
-      - type: vertical-stack
-        cards:
-          - !include /config/ui/cards/electricity/generation-nsw.yaml
-          - !include /config/ui/cards/electricity/generation-nem.yaml
-          - !include /config/ui/cards/electricity/generation-au.yaml
-          - !include /config/ui/cards/electricity/generation-renewables.yaml
-          - !include /config/ui/cards/electricity/generation-history.yaml
-          - !include /config/ui/cards/electricity/renewable-history.yaml
-
-      ##########################################################################
-      # GRID OPERATIONS
-      ##########################################################################
-      - type: vertical-stack
-        cards:
-          - !include /config/ui/cards/electricity/grid-demand.yaml
-          - !include /config/ui/cards/electricity/grid-interconnectors.yaml
-          - !include /config/ui/cards/electricity/grid-batteries.yaml
-          - !include /config/ui/cards/electricity/battery-history.yaml
-          - !include /config/ui/cards/electricity/grid-history.yaml
-          - !include /config/ui/cards/electricity/grid-emissions.yaml
+      - !include /config/ui/cards/electricity/market-now.yaml
+      - !include /config/ui/cards/electricity/market-forecast.yaml
+      - !include /config/ui/cards/electricity/market-generation.yaml
+      - !include /config/ui/cards/electricity/market-outlook.yaml
+      - !include /config/ui/cards/electricity/market-price-history.yaml
+      - !include /config/ui/cards/electricity/market-genbalance.yaml
+      - !include /config/ui/cards/electricity/market-demand-history.yaml
+      - !include /config/ui/cards/electricity/market-supply-history.yaml
+      - !include /config/ui/cards/electricity/market-renewable-history.yaml
 
   # Actions
   - !include /config/ui/cards/common/actions.yaml

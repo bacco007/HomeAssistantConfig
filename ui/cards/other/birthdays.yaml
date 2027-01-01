@@ -9,67 +9,66 @@ cards:
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
-        }
-  - type: custom:auto-entities
-    unique: true
-    show_empty: false
-    card:
-      type: custom:layout-card
-      layout_type: masonry
-    card_param: cards
-    filter:
-      template: |
-        {%- for s in expand(integration_entities('anniversaries'))
-            | selectattr('state', 'is_number')
-            | rejectattr('entity_id', 'search', '^sensor\.anniversary_days')
-            | rejectattr('entity_id', 'search', 'sensor.anniversary_days*')
-            | rejectattr('entity_id', 'search', 'sensor.anniversary_myworkbirthday')
-            | sort(attribute='attributes.weeks_remaining', reverse=false)
-        -%}
-          {%- set e = s.entity_id -%}
-          {%- set fname = state_attr(e, 'friendly_name') or 'Birthday' -%}
-          {%- set name = 'Thomas' if fname == 'My Birthday' else fname.split("'")[0] -%}
-          {%- set years = state_attr(e, 'years_at_anniversary') | int(0) -%}
-          {%- set days_left = states(e) | int(0) -%}
-          {%- set current_date = now() -%}
-          {%- set start_of_year = current_date.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0) -%}
-          {%- set next_dt = as_datetime(state_attr(e,'next_date')) if state_attr(e,'next_date') else (now() + timedelta(days=1)) -%}
-
-          {{
-            {
-              "type": "custom:timeflow-card",
-              "title": name ~ "’s " ~ years ~ (
-                'st' if years % 10 == 1 and years % 100 != 11 else
-                'nd' if years % 10 == 2 and years % 100 != 12 else
-                'rd' if years % 10 == 3 and years % 100 != 13 else
-                'th'
-              ) ~ " Birthday",
-              "target_date": next_dt.replace(tzinfo=None).isoformat(),
-              "creation_date": start_of_year.isoformat(),
-              "show_days": true,
-              "show_hours": false,
-              "show_minutes": false,
-              "show_seconds": false,
-              "icon": "mdi:gift",
-              "text_color": (
-                "#FF6B6B" if days_left == 0 else
-                "#4ECDC4" if days_left <= 7 else
-                "#45B7D1" if days_left <= 30 else
-                "#96CEB4"
-              ),
-              "background_color": "#2C3150",
-              "progress_color": "#D0CFCF",
-              "aspect_ratio": "4/2",
-              "stroke_width": 12,
-              "compact_format": false,
-              "style": "classic-compact",
-              "card_mod": {
-                "style": "ha-card .title {font-size: 1rem;} ha-card .subtitle {font-size: 1rem;}"
-              }
-            }
-          }},
-        {%- endfor -%}
-
-    sort:
-      method: state
-      numeric: true
+      }
+  - type: custom:tailwind-template-card
+    parse_jinja: true
+    content: |-
+      {% set ns = namespace(rows=[], missing=0) %}
+      {% for s in expand(integration_entities('anniversaries')) %}
+        {% set eid = s.entity_id %}
+        {% if eid.startswith('sensor.') and not eid.startswith('sensor.anniversary_days') and eid not in ['sensor.anniversary_myworkbirthday','sensor.anniversary_my_work_birthday','sensor.anniversary_upcoming_anniversaries'] %}
+          {% set days = s.state | int(none) if is_number(s.state) else none %}
+          {% if days is not none and days >= 0 %}
+            {% set name = s.attributes.get('friendly_name') or s.name or eid %}
+            {% set name = 'Thomas’ Birthday' if name == 'My Birthday' else name %}
+            {% set age = s.attributes.get('years_at_anniversary') | int(none) %}
+            {% set date = as_datetime(s.attributes.get('next_date'), none) %}
+            {% if date is not none and date.tzinfo is not none %}
+              {% set date = as_local(date) %}
+            {% endif %}
+            {% set ns.rows = ns.rows + [dict(name=name, days=days, years=age, date=date, birthday='birthday' in (name | lower))] %}
+          {% else %}
+            {% set ns.missing = ns.missing + 1 %}
+          {% endif %}
+        {% endif %}
+      {% endfor %}
+      {% set rows = ns.rows | sort(attribute='name') | sort(attribute='days') %}
+      <div class="p-3">
+        {% if not rows %}
+          <div class="text-sm opacity-70">No available birthday or anniversary countdowns.</div>
+        {% else %}
+          {% set next = rows[0] %}
+          {% set nearest_colour = '#fb7185' if next.days == 0 else '#2dd4bf' if next.days <= 7 else '#60a5fa' if next.days <= 30 else 'var(--primary-text-color)' %}
+          <div style="display:flex;align-items:center;gap:10px;justify-content:space-between;border:1px solid var(--divider-color);border-radius:12px;padding:12px;margin-bottom:10px;background:rgba(128,128,128,.07)">
+            <div style="min-width:0">
+              <div class="text-xs opacity-70">{{ 'Today' if next.days == 0 else 'Next occasion' }}</div>
+              <div style="font-size:17px;font-weight:700;overflow-wrap:anywhere">{{ next.name | e }}</div>
+              <div class="text-xs opacity-70">
+                {{ next.date.strftime('%a, %d %b %Y') if next.date else 'Date not reported' }}
+                {% if next.years is not none and next.years >= 0 %} · {{ next.years }} years{% endif %}
+              </div>
+            </div>
+            <div style="flex:none;text-align:right">
+              <div style="font-size:28px;line-height:1.1;font-weight:700;color:{{ nearest_colour }}">{{ 'Today' if next.days == 0 else '1' if next.days == 1 else next.days }}</div>
+              {% if next.days > 0 %}<div class="text-xs opacity-70">{{ 'day' if next.days == 1 else 'days' }}</div>{% endif %}
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:8px">
+            {% for row in rows[1:] %}
+              {% set colour = '#fb7185' if row.days == 0 else '#2dd4bf' if row.days <= 7 else '#60a5fa' if row.days <= 30 else 'var(--secondary-text-color)' %}
+              <div style="background:rgba(128,128,128,.06);border:1px solid var(--divider-color);border-radius:9px;padding:9px;min-width:0">
+                <div style="display:flex;align-items:flex-start;gap:6px;min-width:0">
+                  <ha-icon icon="{{ 'mdi:cake-variant-outline' if row.birthday else 'mdi:calendar-heart' }}" style="color:{{ colour }};--mdc-icon-size:17px;flex:none"></ha-icon>
+                  <div style="font-size:13px;font-weight:600;overflow-wrap:anywhere">{{ row.name | e }}</div>
+                </div>
+                <div style="display:flex;justify-content:space-between;align-items:baseline;gap:5px;margin-top:8px">
+                  <div class="text-xs opacity-70">{{ row.date.strftime('%d %b %Y') if row.date else 'Date not reported' }}</div>
+                  <strong style="color:{{ colour }};white-space:nowrap">{{ 'Today' if row.days == 0 else 'Tomorrow' if row.days == 1 else row.days ~ ' days' }}</strong>
+                </div>
+                {% if row.years is not none and row.years >= 0 %}<div class="text-xs opacity-70">{{ row.years }} years</div>{% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+        {% if ns.missing %}<div style="font-size:12px;color:#fbbf24;margin-top:9px">{{ ns.missing }} occasion{{ 's' if ns.missing != 1 else '' }} unavailable.</div>{% endif %}
+      </div>

@@ -4,15 +4,15 @@ subview: true
 path: space
 title: Space
 type: custom:grid-layout
-layout: !include '/config/ui/cards/layout/browser_grid.yaml'
+layout: !include "/config/ui/cards/layout/browser_grid.yaml"
 cards:
   - type: custom:mod-card
     view_layout:
       grid-area: header
-    card: !include '/config/ui/cards/common/header.yaml'
-  - !include '/config/ui/cards/common/sidebar-menu.yaml'
-  - !include '/config/ui/cards/common/mobile-menu.yaml'
-  - !include '/config/ui/cards/common/mobile-navigation-popup.yaml'
+    card: !include "/config/ui/cards/common/header.yaml"
+  - !include "/config/ui/cards/common/sidebar-menu.yaml"
+  - !include "/config/ui/cards/common/mobile-menu.yaml"
+  - !include "/config/ui/cards/common/mobile-navigation-popup.yaml"
   - type: custom:layout-card
     view_layout:
       grid-area: content
@@ -40,27 +40,21 @@ cards:
             }
           }
     cards:
+      - !include "/config/ui/cards/space/observing.yaml"
+      - !include "/config/ui/cards/space/observing_forecast.yaml"
+      - !include "/config/ui/cards/space/moon.yaml"
+      - !include "/config/ui/cards/space/aurora.yaml"
       - type: vertical-stack
         cards:
-          - !include '/config/ui/cards/space/observing.yaml'
-          - !include '/config/ui/cards/space/observing_forecast.yaml'
-      - type: vertical-stack
-        cards:
-          - !include '/config/ui/cards/space/moon.yaml'
-          - !include '/config/ui/cards/space/aurora.yaml'
-      - type: vertical-stack
-        cards:
-          - !include '/config/ui/cards/space/iss.yaml'
-          - !include '/config/ui/cards/space/iss_visible_passes.yaml'
-          - !include '/config/ui/cards/space/iss_radio_passes.yaml'
-      - type: vertical-stack
-        cards:
-          - !include '/config/ui/cards/space/rocket_launches.yaml'
-          - !include '/config/ui/cards/space/navigation_satellites.yaml'
-          - !include '/config/ui/cards/space/starlink_satellites.yaml'
-  - !include '/config/ui/cards/common/actions.yaml'
+          - !include "/config/ui/cards/space/iss.yaml"
+          - !include "/config/ui/cards/space/iss_visible_passes.yaml"
+          - !include "/config/ui/cards/space/iss_radio_passes.yaml"
+      - !include "/config/ui/cards/space/rocket_launches.yaml"
+      - !include "/config/ui/cards/space/navigation_satellites.yaml"
+      - !include "/config/ui/cards/space/starlink_satellites.yaml"
+  - !include "/config/ui/cards/common/actions.yaml"
   - type: custom:mod-card
     view_layout:
       grid-area: footer
-    card: !include '/config/ui/cards/common/media_player.yaml'
-  - !include '/config/ui/dashboards/shared/includes/popup.yaml'
+    card: !include "/config/ui/cards/common/media_player.yaml"
+  - !include "/config/ui/dashboards/shared/includes/popup.yaml"

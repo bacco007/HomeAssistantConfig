@@ -6,4 +6,7 @@ sensor:
   json_attributes_path: "$['children'][0]['standings']"
   json_attributes:
     - entries
+    - season
+    - seasonType
+    - seasonDisplayName
 scan_interval: 3600

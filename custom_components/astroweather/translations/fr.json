@@ -177,6 +177,9 @@
       "sun_next_setting_astro": {
         "name": "Prochain coucher du Soleil astronomique"
       },
+      "sun_next_sunset": {
+        "name": "Prochain coucher du Soleil à l'horizon"
+      },
       "sun_next_rising": {
         "name": "Prochain lever du Soleil"
       },
@@ -185,6 +188,9 @@
       },
       "sun_next_rising_astro": {
         "name": "Prochain lever du Soleil astronomique"
+      },
+      "sun_next_sunrise": {
+        "name": "Prochain lever du Soleil à l'horizon"
       },
       "sun_constellation": {
         "name": "Constellation du Soleil"

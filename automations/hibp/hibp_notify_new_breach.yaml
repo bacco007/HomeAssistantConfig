@@ -6,9 +6,19 @@ trigger:
   - platform: state
     entity_id:
       - sensor.hibp_breach_summary
+    to: null
 condition:
   - condition: template
-    value_template: "{{ trigger.to_state.state - trigger.from_state.state >= 1 }}"
+    value_template: >-
+      {% if trigger is defined
+            and trigger.from_state is defined and trigger.from_state is not none
+            and trigger.to_state is defined and trigger.to_state is not none %}
+        {% set old = trigger.from_state.state | int(none) %}
+        {% set new = trigger.to_state.state | int(none) %}
+        {{ old is not none and new is not none and old >= 0 and new > old }}
+      {% else %}
+        false
+      {% endif %}
 action:
   - service: notify.tbsmarthome
     data_template:

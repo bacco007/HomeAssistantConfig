@@ -1,22 +1,97 @@
 ---
 alias: "[Notification] Lightning Warning"
 id: notification_lightning_warning
-mode: single
+description: "Notify of a new nearby strike using paired timestamp and distance from the same provider."
+mode: restart
 
-trigger:
-  - platform: state
-    entity_id: sensor.weather_lightning_count
+triggers:
+  - trigger: state
+    id: local_time
+    entity_id: sensor.st_00056115_lightning_last_strike
+    to: null
 
-condition:
-  - condition: numeric_state
-    entity_id: sensor.weather_lightning_distance
-    below: 10
+  - trigger: state
+    id: local_count
+    entity_id: sensor.st_00056115_lightning_count
+    to: null
 
-action:
-  - service: notify.alert
+  - trigger: state
+    id: forecast_time
+    entity_id: sensor.weatherflow_forecast_time_of_last_lightning_strike
+    to: null
+
+  - trigger: state
+    id: forecast_count
+    entity_id: sensor.weatherflow_forecast_lightnings_strikes
+    to: null
+
+conditions:
+  - condition: template
+    value_template: >-
+      {%- if trigger is not defined or trigger.to_state is none -%}
+        false
+      {%- elif trigger.id.endswith('_count') -%}
+        {%- set before = trigger.from_state.state | int(none) if trigger.from_state is not none else none -%}
+        {%- set after = trigger.to_state.state | int(none) -%}
+        {{ before is not none and after is not none and before >= 0 and after > before }}
+      {%- else -%}
+        {%- set before = as_timestamp(trigger.from_state.state, none) if trigger.from_state is not none else none -%}
+        {%- set after = as_timestamp(trigger.to_state.state, none) -%}
+        {{ after is not none and (before is none or after > before) }}
+      {%- endif -%}
+
+  - condition: template
+    value_template: >-
+      {{ trigger.id.startswith('local_')
+         or state_attr('sensor.weather_lightning_count', 'source_entity')
+                == 'sensor.weatherflow_forecast_lightnings_strikes'
+         or not has_value('sensor.st_00056115_lightning_count')
+         or not has_value('sensor.st_00056115_lightning_last_distance')
+         or as_timestamp(states('sensor.st_00056115_lightning_last_strike'), none) is none }}
+
+actions:
+  # Briefly coalesce count/timestamp changes for one strike.
+  - delay: "00:00:02"
+
+  - variables:
+      local: "{{ trigger.id.startswith('local_') }}"
+      provider: >-
+        {{ 'WeatherFlow (Local)' if local else 'WeatherFlow (Forecast)' }}
+      time_entity: >-
+        {{ 'sensor.st_00056115_lightning_last_strike' if local
+           else 'sensor.weatherflow_forecast_time_of_last_lightning_strike' }}
+      distance_entity: >-
+        {{ 'sensor.st_00056115_lightning_last_distance' if local
+           else 'sensor.weatherflow_forecast_distance_last_lightning_strike' }}
+
+  - condition: template
+    # Preserve the existing preference for local observations; use the
+    # forecast provider as fallback when selected by the weather foundation
+    # or the local observation data is not valid.
+    value_template: >-
+      {{ local
+         or state_attr('sensor.weather_lightning_count', 'source_entity')
+                == 'sensor.weatherflow_forecast_lightnings_strikes'
+         or not has_value('sensor.st_00056115_lightning_count')
+         or not has_value('sensor.st_00056115_lightning_last_distance')
+         or as_timestamp(states('sensor.st_00056115_lightning_last_strike'), none) is none }}
+
+  - variables:
+      strike_time: "{{ as_timestamp(states(time_entity), none) }}"
+      distance: "{{ states(distance_entity) | float(none) }}"
+
+  - condition: template
+    value_template: >-
+      {{ strike_time is not none and distance is not none
+         and 0 <= distance < 10
+         and 0 <= as_timestamp(now()) - strike_time <= 3600 }}
+
+  - action: notify.alert
     data:
       title: Weather Alert
-      message: Lightning within 10km of home!
+      message: >-
+        Lightning reported {{ distance | round(1) }} km from home
+        at {{ strike_time | timestamp_custom('%H:%M:%S', true) }}.
       data:
-        tag: "weather-lightning"
-        subtitle: "⚡️ Lightning within 10km ⚡"
+        tag: weather-lightning
+        subtitle: "⚡ Lightning within 10km · {{ provider }}"

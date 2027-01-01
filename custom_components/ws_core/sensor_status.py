@@ -67,11 +67,12 @@ def unknown_status(key: str, coord: Any, data: dict) -> dict[str, str]:
     short: str | None = None
     temp = data.get(c.KEY_NORM_TEMP_C)
     humidity = data.get(c.KEY_NORM_HUMIDITY)
-    if key in (c.KEY_HEAT_INDEX, c.KEY_THW_INDEX, c.KEY_THSW_INDEX):
+    if key == c.KEY_HEAT_INDEX:
         if temp is not None and humidity is not None and (temp < 27 or humidity < 40):
             reason = "outside_valid_range"
             explanation = "This heat index applies only at 27 °C or above and humidity of at least 40%."
-        elif key == c.KEY_THSW_INDEX and not coord.sources.get(c.SRC_SOLAR_RADIATION):
+    elif key == c.KEY_THSW_INDEX:
+        if not coord.sources.get(c.SRC_SOLAR_RADIATION):
             reason = "missing_solar_radiation"
             explanation = "Map a solar radiation sensor in W/m²; illuminance is not used for this comfort index."
     elif key == c.KEY_WIND_CHILL:

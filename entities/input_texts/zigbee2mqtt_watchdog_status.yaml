@@ -1,0 +1,6 @@
+---
+zigbee2mqtt_watchdog_status:
+  name: "[Zigbee2MQTT] Watchdog status"
+  icon: mdi:shield-check-outline
+  min: 0
+  max: 64

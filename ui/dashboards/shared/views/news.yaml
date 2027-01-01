@@ -23,7 +23,7 @@ cards:
       grid-area: content
     layout_type: custom:masonry-layout
     layout:
-      max_cols: 3
+      max_cols: 4
       width: 450
       max_width: 900
     card_mod:

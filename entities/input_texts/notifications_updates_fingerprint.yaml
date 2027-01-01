@@ -1,0 +1,7 @@
+---
+notifications_updates_fingerprint:
+  name: "[Notifications] Last Update Digest"
+  icon: mdi:update
+  min: 0
+  max: 64
+  # No initial value: restore the previous fingerprint after HA restarts.

@@ -98,6 +98,7 @@ from .algorithms import (
     combine_rain_probability,
     compute_fwi,
     cross_sensor_consistency_flags,
+    davis_cloud_fraction,
     derive_nowcast,
     determine_current_condition,
     direction_to_quadrant,
@@ -745,6 +746,8 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     weather_windows_enabled: bool = False
     _weather_windows_engine: Any = None
     _weather_windows_eval: dict[str, Any] = {}
+    # Cloud fraction THSW uses while the sun is too low to estimate it
+    _thsw_low_sun_cloud: float = 0.0
 
     def __init__(
         self,
@@ -2082,14 +2085,14 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 data[KEY_THW_INDEX] = calculate_thw_index(float(tc), float(rh), float(wind_ms))
                 solar_rad = self._get_solar_radiation()
                 if solar_rad is not None:
-                    data[KEY_THSW_INDEX] = calculate_thsw_index(float(tc), float(rh), float(wind_ms), float(solar_rad))
+                    data[KEY_THSW_INDEX] = self._compute_thsw(
+                        now, float(tc), float(rh), float(wind_ms), float(solar_rad)
+                    )
             # Formulas that ran but are outside their valid range. Their sensors show the
             # air temperature (as Davis and NWS stations do); the data keys stay None so
             # MQTT and exports still tell "not applicable" apart from a real index value.
             data[KEY_FEELS_LIKE_AIR_TEMP] = [
-                key
-                for key in (KEY_HEAT_INDEX, KEY_WIND_CHILL, KEY_THW_INDEX, KEY_THSW_INDEX, KEY_HUMIDEX)
-                if key in data and data[key] is None
+                key for key in (KEY_HEAT_INDEX, KEY_WIND_CHILL, KEY_HUMIDEX) if key in data and data[key] is None
             ]
             wet_bulb = data.get(KEY_WET_BULB_C)
             if wet_bulb is not None:
@@ -6494,6 +6497,19 @@ class WSStationCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         data[KEY_CHILL_HOURS_TODAY] = round(self._chill_hours_today, 2)
         data[KEY_CHILL_HOURS_SEASON] = round(self._chill_hours_season, 1)
+
+    def _compute_thsw(self, now: datetime, tc: float, rh: float, wind_ms: float, solar_rad: float) -> float:
+        """THSW index for the sun position and cloudiness at the station."""
+        lat = self.forecast_lat if self.forecast_lat is not None else self.hass.config.latitude
+        lon = self.forecast_lon if self.forecast_lon is not None else self.hass.config.longitude
+        sun_elev = solar_elevation_deg(float(lat), float(lon), now)
+        cloud = davis_cloud_fraction(solar_rad, sun_elev, self.elevation_m, dt_util.as_local(now).timetuple().tm_yday)
+        if cloud is None:
+            cloud = self._thsw_low_sun_cloud
+        else:
+            # Davis carries a reduced value through the night
+            self._thsw_low_sun_cloud = max(0.0, cloud - 0.25)
+        return calculate_thsw_index(tc, rh, wind_ms, solar_rad, sun_elev, cloud, float(lat), self.elevation_m)
 
     def _compute_clearness_and_cloud(self, data: dict) -> None:
         """Compute clearness index Kt and approximate cloud cover %."""

@@ -1,44 +1,52 @@
 ---
 alias: "[HA] Shutdown"
 id: ha_shutdown
-trigger:
-  - platform: homeassistant
+description: "Best-effort shutdown logging and notifications."
+mode: single
+
+triggers:
+  - trigger: homeassistant
     event: shutdown
-action:
-  - service: system_log.write
+
+actions:
+  - action: system_log.write
+    continue_on_error: true
     data:
-      logger: >
-        {{ this.entity_id }}
-      level: critical
-      message: "**** HOME ASSISTANT STOP ****"
+      logger: "{{ this.entity_id }}"
+      level: info
+      message: "Home Assistant is shutting down."
+
   - if:
       - condition: state
         entity_id: input_boolean.alerts_ha
         state: "on"
     then:
-      - service: notify.tbsmarthome
-        data_template:
-          message: Home Assistant Stopped
-          target: "#tbsmarthome"
-          data:
-            blocks:
-              - type: section
-                text:
-                  type: mrkdwn
-                  text: "*Home Assistant Stopped*"
-              - type: section
-                text:
-                  type: mrkdwn
-                  text: Home Assistant Stopped
-      - service: notify.mobile_app_tbiphone17promax
-        data:
-          message: Home Assistant has Stopped
-          title: Home Assistant Stopped
-          data:
-            push:
-              badge: 1
-              sound: none
-              interruption-level: time-sensitive
-            presentation_options:
-              - alert
-              - badge
+      # Shutdown has a limited execution window. Run independent
+      # notifications concurrently; do not wait for one before the other.
+      - parallel:
+          - sequence:
+              - action: notify.tbsmarthome
+                continue_on_error: true
+                data:
+                  message: Home Assistant Stopping
+                  target: "#tbsmarthome"
+                  data:
+                    blocks:
+                      - type: section
+                        text:
+                          type: mrkdwn
+                          text: "*Home Assistant is shutting down*"
+          - sequence:
+              - action: notify.mobile_app_tbiphone17promax
+                continue_on_error: true
+                data:
+                  message: Home Assistant is shutting down
+                  title: Home Assistant Stopping
+                  data:
+                    push:
+                      badge: 1
+                      sound: none
+                      interruption-level: time-sensitive
+                    presentation_options:
+                      - alert
+                      - badge

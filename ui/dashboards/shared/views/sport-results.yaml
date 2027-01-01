@@ -24,13 +24,7 @@ cards:
             tap_action:
               action: navigate
               navigation_path: /tbsh-browser/sport
-      - type: custom:bubble-card
-        card_type: separator
-        name: Browse by sport
-        icon: mdi:trophy-outline
-        styles: .bubble-line { background:var(--ha-card-background);opacity:1; }
       - !include '/config/ui/cards/sport/results/navigation.yaml'
-      - !include '/config/ui/cards/sport/results/overview.yaml'
     view_layout:
       grid-area: content
   - !include '/config/ui/cards/common/actions.yaml'

@@ -1,0 +1,7 @@
+---
+personal_review_period:
+  name: Personal review period
+  icon: mdi:calendar-range
+  options:
+    - Last year
+    - This year

@@ -54,8 +54,7 @@ sequence:
       - stop: Sonos favourites are unavailable or no favourite was supplied
         error: true
   - variables:
-      matches: "{% set ns = namespace(ids=[]) %}\n{% for media_id, name in items.items() %}\n  {% if name == wanted[0] %}\n\
-        \    {% set ns.ids = ns.ids + [media_id] %}\n  {% endif %}\n{% endfor %}\n{{ ns.ids }}"
+      matches: "{% set ns = namespace(ids=[]) %}\n{% for media_id, name in items.items() %}\n  {% if name == wanted[0] %}\n    {% set ns.ids = ns.ids + [media_id] %}\n  {% endif %}\n{% endfor %}\n{{ ns.ids }}"
   - if:
       - condition: template
         value_template: '{{ matches | count != 1 }}'

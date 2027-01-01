@@ -23,7 +23,6 @@ from homeassistant.helpers.update_coordinator import (
 
 from . import DockhandConfigEntry
 from .api import DockhandClient
-from .const import CONF_API_URL
 from .coordinator import DockhandFastCoordinator, DockhandSlowCoordinator
 from .helpers import (
     _all_envs,
@@ -203,7 +202,7 @@ def build_setting_entities[E: DockhandEnvSettingEntity](
     environment whose setting can be read."""
     data = entry.runtime_data
     fast, slow = data.fast_coordinator, data.slow_coordinator
-    base_url = entry.data.get(CONF_API_URL, "")
+    base_url = data.link_url
     new: list[E] = []
     for env_id, env_data in _all_envs(fast.data).items():
         env_name = (env_data.get("stats") or {}).get("name", f"Environment {env_id}")

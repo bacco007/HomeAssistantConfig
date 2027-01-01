@@ -1,0 +1,29 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Wholesale price · 24 hours
+    icon: mdi:chart-line
+    styles: ".bubble-line { background: var(--ha-card-background); opacity: 1; }"
+  - type: custom:statistics-graph-chart-card
+    height: 225
+    hours_to_show: 24
+    points_per_hour: 4
+    show_grid: false
+    show_y2_axis: false
+    x_axis_decimals: 2
+    entities:
+      - entity: sensor.aemo_nem_nsw1_current_5min_period_price
+        name: NSW ($/kWh)
+        color: "#60a5fa"
+        aggregate_func: mean
+        show_fill: false
+        show_in_legend: true
+        show_state: false
+    annotations:
+      - type: threshold
+        value: 0
+        label: ""
+        color: "#1D9E75"
+        show_values: false

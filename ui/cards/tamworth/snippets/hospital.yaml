@@ -15,7 +15,8 @@ cards:
 
   # CURRENT WAITING SUMMARY
 
-  - type: custom:tailwindcss-template-card
+  - type: custom:tailwind-template-card
+    parse_jinja: true
     ignore_line_breaks: true
     content: |
       {% set entity = 'sensor.tamhospital_waitingtime' %}

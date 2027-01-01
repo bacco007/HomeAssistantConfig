@@ -1,98 +1,190 @@
 ---
 alias: "[Notifications] Updates Available"
 id: notifications_updates_available
-mode: single
-trigger:
-  - platform: time_pattern
-    hours: /3
-  - platform: state
+description: "Send a changed daily digest, notify about new HA Core/OS updates during daytime, and clear obsolete notifications."
+mode: queued
+max: 5
+
+triggers:
+  - trigger: time
+    id: daily
+    at: "07:30:00"
+
+  # Only reconciles the no-updates case; does not send a fresh digest.
+  - trigger: time_pattern
+    id: reconcile
+    hours: "/3"
+    minutes: "43"
+    seconds: "0"
+
+  - trigger: state
+    id: important
     entity_id:
       - update.home_assistant_core_update
-    to: "on"
-  - platform: state
-    entity_id:
       - update.home_assistant_operating_system_update
     to: "on"
-  # - platform: state
-  #   entity_id:
-  #     - update.hacs_update
-  #   to: "on"
-condition:
-  - condition: time
-    after: "06:00:00"
-    before: "20:00:00"
-action:
-  - service: notify.alert
-    data:
-      title: Updates Available
-      message: &update-message >-
-        {%- set invalid = ['unknown', 'unavailable', 'none', 'null', ''] %}
-        {%- set ns = namespace(updates=[]) %}
 
-        {%- for upd in states.update | selectattr('state', 'eq', 'on') %}
-          {%- set a = upd.attributes %}
+  - trigger: state
+    id: important
+    entity_id:
+      - update.home_assistant_core_update
+      - update.home_assistant_operating_system_update
+    attribute: latest_version
 
-          {%- set installed = a.get('installed_version') %}
-          {%- set latest = a.get('latest_version') %}
+  - trigger: state
+    id: reconcile
+    entity_id:
+      - update.home_assistant_core_update
+      - update.home_assistant_operating_system_update
+    to: "off"
 
-          {%- if latest is not none
-              and latest | string | lower | trim not in invalid %}
+conditions:
+  - condition: state
+    entity_id: input_boolean.ha_startup_pending
+    state: "off"
 
-            {# Docker-specific naming #}
-            {%- if a.get('display_icon') == 'mdi:docker' %}
-              {%- set display_name = a.get('display_name') %}
-              {%- set watcher = a.get('watcher') %}
+actions:
+  - variables:
+      helper: input_text.notifications_updates_fingerprint
+      trigger_id: "{{ trigger.id | default('daily') if trigger is defined else 'daily' }}"
+      update_summary: >-
+        {%- set invalid = ['unknown', 'unavailable', 'none', 'null', ''] -%}
+        {%- set ns = namespace(available=0, unavailable=0, rows=[]) -%}
+        {%- for upd in states.update | sort(attribute='entity_id') -%}
+          {%- if upd.state in ['on', 'off'] -%}
+            {%- set ns.available = ns.available + 1 -%}
+          {%- else -%}
+            {%- set ns.unavailable = ns.unavailable + 1 -%}
+          {%- endif -%}
+          {%- if upd.state == 'on' -%}
+            {%- set a = upd.attributes -%}
+            {%- if a.get('display_icon') == 'mdi:docker' -%}
+              {%- set name = a.get('display_name') -%}
+              {%- if name is none or name | string | lower | trim in invalid -%}
+                {%- set name = a.get('friendly_name') or upd.entity_id -%}
+              {%- endif -%}
+              {%- set watcher = a.get('watcher') -%}
+              {%- if watcher is not none and watcher | string | lower | trim not in invalid -%}
+                {%- set name = name ~ ' (' ~ watcher ~ ')' -%}
+              {%- endif -%}
+            {%- else -%}
+              {%- set name = a.get('title') -%}
+              {%- if name is none or name | string | lower | trim in invalid -%}
+                {%- set name = a.get('friendly_name') or upd.entity_id -%}
+              {%- endif -%}
+            {%- endif -%}
+            {%- set installed = a.get('installed_version') -%}
+            {%- set latest = a.get('latest_version') -%}
+            {%- set installed = installed if installed is not none and installed | string | lower | trim not in invalid else 'Unknown' -%}
+            {%- set latest = latest if latest is not none and latest | string | lower | trim not in invalid else 'Version not reported' -%}
+            {%- set ns.rows = ns.rows + [{
+              'entity_id': upd.entity_id,
+              'label': name ~ ': ' ~ installed ~ ' → ' ~ latest,
+              'installed': installed | string,
+              'latest': latest | string
+            }] -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {{ {'available': ns.available, 'unavailable': ns.unavailable, 'rows': ns.rows} }}
 
-              {%- set name = display_name
-                  if display_name is not none
-                  and display_name | string | lower | trim not in invalid
-                  else a.get('friendly_name', upd.entity_id) %}
+  - variables:
+      update_count: "{{ update_summary.rows | count }}"
+      fingerprint: >-
+        {{ 'u' ~ ((update_summary.rows | to_json | sha256)[:63]) }}
+      previous_fingerprint: "{{ states(helper) }}"
+      # A version change for a core/OS sensor that's not reporting an update
+      # should not trigger an ordinary update digest.
+      important_now: >-
+        {{ trigger_id == 'important' and trigger is defined
+           and trigger.entity_id is defined and is_state(trigger.entity_id, 'on') }}
 
-              {%- if watcher is not none
-                  and watcher | string | lower | trim not in invalid %}
-                {%- set name = name ~ ' (' ~ watcher ~ ')' %}
-              {%- endif %}
+  - choose:
+      # If every update sensor is unavailable, don't treat it as zero updates.
+      - conditions: "{{ update_summary.available == 0 }}"
+        sequence:
+          - stop: Update monitoring data unavailable
 
-            {# All other update entities #}
-            {%- else %}
-              {%- set title = a.get('title') %}
+      - conditions: "{{ update_count == 0 }}"
+        sequence:
+          - action: persistent_notification.dismiss
+            data:
+              notification_id: update-alert
+          - if:
+              - condition: template
+                value_template: "{{ previous_fingerprint != 'none-reported' }}"
+            then:
+              - action: notify.alert
+                data:
+                  message: clear_notification
+                  data:
+                    tag: updates_available
+              - if:
+                  - condition: template
+                    value_template: "{{ has_value(helper) }}"
+                then:
+                  - action: input_text.set_value
+                    target:
+                      entity_id: "{{ helper }}"
+                    data:
+                      value: "none-reported"
 
-              {%- set name = title
-                  if title is not none
-                  and title | string | lower | trim not in invalid
-                  else a.get('friendly_name', upd.entity_id) %}
-            {%- endif %}
+      - conditions:
+          - condition: template
+            value_template: "{{ trigger_id == 'daily' or important_now }}"
+          - condition: time
+            after: "06:00:00"
+            before: "20:00:00"
+        sequence:
+          - variables:
+              lines: "{{ update_summary.rows | map(attribute='label') | sort | list }}"
+              full_message: >-
+                {{ update_summary.rows | count }} update(s) available.
+                {% if update_summary.unavailable > 0 %}
+                  {{ update_summary.unavailable }} update sensor(s) have no usable status.
+                {% endif %}
 
-            {# Handle missing installed version #}
-            {%- set installed_text = installed
-                if installed is not none
-                and installed | string | lower | trim not in invalid
-                else 'Unknown' %}
+                {{ update_summary.rows | map(attribute='label') | sort | join('\n') }}
+              mobile_message: >-
+                {{ lines[:15] | join('\n') }}
+                {%- if lines | count > 15 %}
 
-            {%- set ns.updates = ns.updates + [
-              name ~ ': ' ~ installed_text ~ ' → ' ~ latest
-            ] %}
-
-          {%- endif %}
-        {%- endfor %}
-
-        {{ ns.updates | sort | join('\n') if ns.updates else 'No updates available' }}
-      data:
-        tag: updates_available
-        notification_id: updates_available
-        push:
-          badge: 1
-          sound: none
-          interruption-level: time-sensitive
-        presentation_options:
-          - alert
-          - badge
-        group: alerts
-        actions:
-          - title: "Pause Alert"
-            action: pause_alert_updates_available
-  - service: persistent_notification.create
-    data:
-      notification_id: update-alert
-      title: Updates Available
-      message: *update-message
+                +{{ lines | count - 15 }} more. See Home Assistant notifications.
+                {%- endif %}
+          # The HA notification is the full digest. It remains visible when
+          # the mobile notification is dismissed.
+          - action: persistent_notification.create
+            data:
+              notification_id: update-alert
+              title: "{{ update_count }} Updates Available"
+              message: "{{ full_message }}"
+          # Deduplicate mobile digest across automation reloads and restarts.
+          # If the new helper is not loaded, retain the HA digest rather than
+          # sending mobile notifications repeatedly.
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ has_value(helper) and previous_fingerprint != fingerprint }}
+            then:
+              - action: notify.alert
+                data:
+                  title: "{{ update_count }} Updates Available"
+                  message: "{{ mobile_message }}"
+                  data:
+                    tag: updates_available
+                    notification_id: updates_available
+                    push:
+                      badge: 1
+                      sound: none
+                      interruption-level: time-sensitive
+                    presentation_options:
+                      - alert
+                      - badge
+                    group: alerts
+                    actions:
+                      - title: "Dismiss"
+                        action: dismiss_updates_available
+              - action: input_text.set_value
+                target:
+                  entity_id: "{{ helper }}"
+                data:
+                  value: "{{ fingerprint }}"

@@ -1,5 +1,5 @@
 ---
-alias: "[Sonos Favourites] Play TMFM 95.5"
+alias: '[Sonos Favourites] Play TMFM 95.5'
 description: Play TMFM 95.5 on Sonos
 id: sonos_favourites_play_tmfm_95_5
 mode: single
@@ -11,6 +11,6 @@ triggers:
       - PUT
     local_only: true
 actions:
-  - action: script.sonos_play_favourite
+  - action: script.sonos_favourites_play_favourite
     data:
       favourite: TMFM 95.5

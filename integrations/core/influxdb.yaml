@@ -562,6 +562,8 @@ influxdb:
       - sensor.z2m_plug_2_energy
       - sensor.z2m_plug_3_energy
       - sensor.z2m_plug_4_energy
+      - sensor.speedtest_download
+      - sensor.speedtest_upload
 
       # Personal statistics
       - sensor.untappd_bacco007_untappd_total_badges_bacco007
@@ -571,3 +573,12 @@ influxdb:
       - sensor.untappd_bacco007_untappd_total_followings_bacco007
       - sensor.untappd_bacco007_untappd_total_friends_bacco007
       - sensor.untappd_bacco007_untappd_total_photos_bacco007
+
+      # Starlink - sampled performance metrics
+      - sensor.starlink_sample_ping
+      - sensor.starlink_sample_loss
+      - sensor.starlink_sample_signal
+      - sensor.starlink_sample_obstruction
+      - sensor.starlink_sample_power
+
+      - binary_sensor.energy_grid_outage

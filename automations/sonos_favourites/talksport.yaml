@@ -1,0 +1,16 @@
+---
+alias: '[Sonos Favourites] Play talkSPORT'
+description: Play talkSPORT on Sonos
+id: sonos_favourites_play_talksport
+mode: single
+triggers:
+  - trigger: webhook
+    webhook_id: sonos_talksport
+    allowed_methods:
+      - POST
+      - PUT
+    local_only: true
+actions:
+  - action: script.sonos_favourites_play_favourite
+    data:
+      favourite: talkSPORT

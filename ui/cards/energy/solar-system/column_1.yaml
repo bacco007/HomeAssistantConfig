@@ -1,10 +1,79 @@
 ---
 type: vertical-stack
 cards:
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.energy_diagnostic_available_percentage
+      - sensor.goodwe_grid_mode
+      - sensor.goodwe_inverter_temperature_module
+      - sensor.goodwe_meter_communication_status
+      - sensor.goodwe_meter_frequency
+      - sensor.goodwe_meter_l1_voltage
+      - sensor.goodwe_work_mode
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-reading]'
+        type: text
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const n = num(this.dataset.reading);
+          if (n === null || (this.dataset.nonnegative === 'true' && n < 0)) return '—';
+          const value = n * Number(this.dataset.factor || '1');
+          const prefix = this.dataset.prefix || '';
+          const rendered = value.toFixed(Number(this.dataset.decimals || '1'));
+          return (prefix === '$' && rendered.startsWith('-') ? '-$' + rendered.slice(1) : prefix + rendered) + (this.dataset.unit || '');
+      - selector: '[data-state]'
+        type: text
+        bind: |
+          const raw = hass.states[this.dataset.state]?.state;
+          if (typeof raw !== 'string' || !raw.trim() || ['unknown','unavailable','undefined','nan','infinity','-infinity'].includes(raw.toLowerCase())) return 'Unavailable';
+          return raw.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase());
     content: |-
-      {% macro val(e,d=1,u='',scale=1) %}{% if is_number(states(e)) %}{{ (states(e)|float / scale)|round(d) }}{{ u }}{% else %}—{% endif %}{% endmacro %}<div class="p-4"><div class="text-xs uppercase tracking-widest opacity-60">GoodWe GW9.999K-EHA-G20</div><div class="text-lg font-semibold mb-3">Inverter status</div><div class="text-2xl font-bold">{{ states("sensor.goodwe_work_mode") }}</div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Source availability</span><b>{{ val('sensor.energy_diagnostic_available_percentage',1,'%',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Grid voltage</span><b>{{ val('sensor.goodwe_meter_l1_voltage',1,' V',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Grid frequency</span><b>{{ val('sensor.goodwe_meter_frequency',2,' Hz',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Module temperature</span><b>{{ val('sensor.goodwe_inverter_temperature_module',1,' °C',1) }}</b></div></div>
+      <div class="@container p-3 min-w-0 space-y-2">
+      <div class="text-base font-semibold mb-3">GoodWe inverter status</div>
+      <button type="button" data-entity="sensor.goodwe_work_mode" aria-label="Work mode: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Work mode</div>
+      <div class="text-xl">
+      <span class="font-semibold" data-state="sensor.goodwe_work_mode">Unavailable</span></div>
+      </button>
+      <div class="grid grid-cols-2 gap-2">
+      <button type="button" data-entity="sensor.energy_diagnostic_available_percentage" aria-label="Source availability: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Source availability</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="sensor.energy_diagnostic_available_percentage" data-unit="%" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.goodwe_meter_l1_voltage" aria-label="Grid voltage: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Grid voltage</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="sensor.goodwe_meter_l1_voltage" data-unit=" V" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.goodwe_meter_frequency" aria-label="Grid frequency: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Grid frequency</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="sensor.goodwe_meter_frequency" data-unit=" Hz" data-decimals="2" data-factor="1" data-prefix="" data-nonnegative="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.goodwe_inverter_temperature_module" aria-label="Module temperature: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Module temperature</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="sensor.goodwe_inverter_temperature_module" data-unit=" °C" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="false">—</span></div>
+      </button>
+      </div>
+      <button type="button" data-entity="sensor.goodwe_grid_mode" aria-label="Grid mode: details" class="w-full flex flex-wrap justify-between items-baseline gap-2 text-left py-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;border-bottom:1px solid rgba(128,128,128,.15);color:inherit">
+      <span class="text-sm opacity-75">Grid mode</span>
+      <span class="font-semibold" data-state="sensor.goodwe_grid_mode">Unavailable</span></button>
+      <button type="button" data-entity="sensor.goodwe_meter_communication_status" aria-label="Meter communication: details" class="w-full flex flex-wrap justify-between items-baseline gap-2 text-left py-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;border-bottom:1px solid rgba(128,128,128,.15);color:inherit">
+      <span class="text-sm opacity-75">Meter communication</span>
+      <span class="font-semibold" data-state="sensor.goodwe_meter_communication_status">Unavailable</span></button>
+      </div>
   - type: entities
     title: Inverter status
     show_header_toggle: false

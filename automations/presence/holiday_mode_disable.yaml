@@ -1,19 +1,57 @@
 ---
 alias: "[Presence] Holiday Mode - Auto Disable"
 id: presence_holiday_mode_auto_disable
-trigger:
-  platform: state
-  entity_id: group.people
-  from: not_home
-  to: home
-condition:
+description: "Disable Holiday Mode when any household member is confirmed home."
+mode: single
+max_exceeded: silent
+
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.household_all_away
+    to: "off"
+
+  - trigger: state
+    entity_id: input_boolean.ha_startup_pending
+    to: "off"
+    for:
+      minutes: 2
+
+conditions:
+  - condition: state
+    entity_id: input_boolean.ha_startup_pending
+    state: "off"
+    for:
+      minutes: 2
+
+  - condition: state
+    entity_id: binary_sensor.household_all_away
+    state: "off"
+
   - condition: state
     entity_id: input_boolean.holiday_mode
     state: "on"
-action:
-  - service: input_boolean.turn_off
+
+actions:
+  - condition: state
+    entity_id: input_boolean.ha_startup_pending
+    state: "off"
+    for:
+      minutes: 2
+
+  - condition: state
+    entity_id: binary_sensor.household_all_away
+    state: "off"
+
+  - condition: state
     entity_id: input_boolean.holiday_mode
-  - service: notify.alert
+    state: "on"
+
+  - action: input_boolean.turn_off
+    target:
+      entity_id: input_boolean.holiday_mode
+
+  - action: notify.alert
+    continue_on_error: true
     data:
       message: Holiday Mode Disabled
       title: Holiday Mode Auto Disabled

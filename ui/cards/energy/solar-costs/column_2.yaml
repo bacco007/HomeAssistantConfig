@@ -1,14 +1,192 @@
 ---
 type: vertical-stack
 cards:
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - input_number.energy_zerohero_credit
+      - sensor.energy_credit_zerohero_estimated_daily
+      - sensor.energy_zerohero_hour_18
+      - sensor.energy_zerohero_hour_19
+      - sensor.energy_zerohero_hour_20
+      - sensor.time
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-reading]'
+        type: text
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const n = num(this.dataset.reading);
+          if (n === null || (this.dataset.nonnegative === 'true' && n < 0)) return '—';
+          const value = n * Number(this.dataset.factor || '1');
+          const prefix = this.dataset.prefix || '';
+          const rendered = value.toFixed(Number(this.dataset.decimals || '1'));
+          return (prefix === '$' && rendered.startsWith('-') ? '-$' + rendered.slice(1) : prefix + rendered) + (this.dataset.unit || '');
+      - selector: '[data-zero-status]'
+        type: text
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = hass.states['sensor.time']?.state;
+          const m = /^([01][0-9]|2[0-3]):([0-5][0-9])$/.exec(raw || '');
+          const mins = m ? Number(m[1])*60 + Number(m[2]) : null;
+          const hour = Number(this.dataset.hour);
+          const n = num(this.dataset.zeroStatus);
+          if (mins === null) return 'Time unavailable';
+          if (mins < hour * 60) return 'Pending';
+          if (n === null || n < 0) return 'Awaiting data';
+          if (n >= .03) return 'At / above limit';
+          return mins < (hour+1)*60 ? 'In progress' : 'Reported below limit';
+      - selector: '[data-zero-bar]'
+        type: style
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = hass.states['sensor.time']?.state;
+          const m = /^([01][0-9]|2[0-3]):([0-5][0-9])$/.exec(raw || '');
+          const mins = m ? Number(m[1])*60 + Number(m[2]) : null;
+          const n = num(this.dataset.zeroBar);
+          const hour = Number(this.dataset.hour);
+          if (mins === null || mins < hour*60 || n === null || n < 0) return 'width:0%';
+          const c = n >= .03 ? '#f87171' : mins < (hour+1)*60 ? '#fbbf24' : '#4ade80';
+          return 'width:' + Math.min(100, n/.03*100) + '%;background:' + c;
+      - selector: '[data-zero-amount]'
+        type: text
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = hass.states['sensor.time']?.state;
+          const m = /^([01][0-9]|2[0-3]):([0-5][0-9])$/.exec(raw || '');
+          const mins = m ? Number(m[1])*60 + Number(m[2]) : null;
+          const n = num(this.dataset.zeroAmount);
+          const hour = Number(this.dataset.hour);
+          return mins === null || mins < hour*60 || n === null || n < 0 ? '—' : (n*1000).toFixed(1) + ' Wh';
     content: |-
-      {% macro val(e,d=1,u='',scale=1) %}{% if is_number(states(e)) %}{{ (states(e)|float / scale)|round(d) }}{{ u }}{% else %}—{% endif %}{% endmacro %}<div class="p-4"><div class="text-xs uppercase tracking-widest opacity-60">ZeroHero</div><div class="text-lg font-semibold mb-3">Evening credit</div><div class="text-3xl font-bold">${{ val('input_number.energy_zerohero_credit',2,'',1) }}</div><div class="text-xs opacity-60 mb-3">Potential daily credit · retailer confirmation required</div>{% for h in [18,19,20] %}{% set e='sensor.energy_zerohero_hour_'~h %}<div class="flex justify-between text-sm mt-3"><span>{{h}}:00–{{h+1}}:00</span><b>{% if is_number(states(e)) %}{{(states(e)|float*1000)|round(1)}} / 30 Wh{% else %}Awaiting data{% endif %}</b></div><div class="h-2 rounded-full bg-white/10 overflow-hidden">{% if is_number(states(e)) %}<div class="h-full" style="width:{{[states(e)|float/0.03*100,100]|min}}%;background:{{'#4ade80' if states(e)|float<0.03 else '#f87171'}}"></div>{% endif %}</div>{% endfor %}<div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Estimated credit</span><b>{{ val('sensor.energy_credit_zerohero_estimated_daily',2,' AUD',1) }}</b></div></div>
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+      <div class="@container p-3 min-w-0 space-y-2">
+      <div class="text-base font-semibold mb-3">ZeroHero evening credit</div>
+      <button type="button" data-entity="input_number.energy_zerohero_credit" aria-label="Potential daily credit: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Potential daily credit</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="input_number.energy_zerohero_credit" data-unit="" data-decimals="2" data-factor="1" data-prefix="$" data-nonnegative="false">—</span></div>
+      </button>
+      <div class="grid grid-cols-1 @xs:grid-cols-3 gap-2">
+      <button type="button" data-entity="sensor.energy_zerohero_hour_18" aria-label="18:00 to 19:00: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs font-semibold">18:00–19:00</div>
+      <div class="text-lg">
+      <span data-zero-amount="sensor.energy_zerohero_hour_18" data-hour="18" class="font-semibold tabular-nums">—</span></div>
+      <div class="text-xs opacity-75" data-zero-status="sensor.energy_zerohero_hour_18" data-hour="18">Awaiting data</div>
+      <div class="h-1.5 mt-2 rounded-full overflow-hidden" style="background:rgba(128,128,128,.2)">
+      <div data-zero-bar="sensor.energy_zerohero_hour_18" data-hour="18" class="h-full" style="width:0%"></div>
+      </div>
+      </button>
+      <button type="button" data-entity="sensor.energy_zerohero_hour_19" aria-label="19:00 to 20:00: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs font-semibold">19:00–20:00</div>
+      <div class="text-lg">
+      <span data-zero-amount="sensor.energy_zerohero_hour_19" data-hour="19" class="font-semibold tabular-nums">—</span></div>
+      <div class="text-xs opacity-75" data-zero-status="sensor.energy_zerohero_hour_19" data-hour="19">Awaiting data</div>
+      <div class="h-1.5 mt-2 rounded-full overflow-hidden" style="background:rgba(128,128,128,.2)">
+      <div data-zero-bar="sensor.energy_zerohero_hour_19" data-hour="19" class="h-full" style="width:0%"></div>
+      </div>
+      </button>
+      <button type="button" data-entity="sensor.energy_zerohero_hour_20" aria-label="20:00 to 21:00: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs font-semibold">20:00–21:00</div>
+      <div class="text-lg">
+      <span data-zero-amount="sensor.energy_zerohero_hour_20" data-hour="20" class="font-semibold tabular-nums">—</span></div>
+      <div class="text-xs opacity-75" data-zero-status="sensor.energy_zerohero_hour_20" data-hour="20">Awaiting data</div>
+      <div class="h-1.5 mt-2 rounded-full overflow-hidden" style="background:rgba(128,128,128,.2)">
+      <div data-zero-bar="sensor.energy_zerohero_hour_20" data-hour="20" class="h-full" style="width:0%"></div>
+      </div>
+      </button>
+      </div>
+      <button type="button" data-entity="sensor.energy_credit_zerohero_estimated_daily" aria-label="Estimated assessed credit: details" class="w-full flex flex-wrap justify-between items-baseline gap-2 text-left px-0 py-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;border-bottom:1px solid rgba(128,128,128,.15);color:inherit">
+      <span class="text-sm opacity-75">Estimated assessed credit</span>
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="sensor.energy_credit_zerohero_estimated_daily" data-unit="" data-decimals="2" data-factor="1" data-prefix="$" data-nonnegative="false">—</span></button>
+      <div class="text-xs opacity-65 mt-2">30 Wh hourly threshold · reported readings, not confirmed eligibility. Retailer confirmation required.</div>
+      </div>
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - input_number.energy_free_limit
+      - sensor.energy_free_allowance_remaining
+      - sensor.energy_import_free_daily
+      - sensor.energy_paid_import_daily
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-reading]'
+        type: text
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const n = num(this.dataset.reading);
+          if (n === null || (this.dataset.nonnegative === 'true' && n < 0)) return '—';
+          const value = n * Number(this.dataset.factor || '1');
+          const prefix = this.dataset.prefix || '';
+          const rendered = value.toFixed(Number(this.dataset.decimals || '1'));
+          return (prefix === '$' && rendered.startsWith('-') ? '-$' + rendered.slice(1) : prefix + rendered) + (this.dataset.unit || '');
+      - selector: '[data-bar]'
+        type: style
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const n = num(this.dataset.bar);
+          const ids = (this.dataset.compare || '').split(',').filter(Boolean);
+          const max = this.dataset.limitEntity ? num(this.dataset.limitEntity) :
+            this.dataset.limit ? Number(this.dataset.limit) :
+            Math.max(0.1, ...ids.map(id => num(id)).filter(n => n !== null && n >= 0));
+          if (n === null || n < 0 || max === null || max <= 0) return 'width:0%;background:' + this.dataset.colour;
+          return 'width:' + Math.min(100, Math.max(0, n / max * 100)) + '%;background:' + this.dataset.colour;
     content: |-
-      {% macro val(e,d=1,u='',scale=1) %}{% if is_number(states(e)) %}{{ (states(e)|float / scale)|round(d) }}{{ u }}{% else %}—{% endif %}{% endmacro %}<div class="p-4"><div class="text-xs uppercase tracking-widest opacity-60">Daily allowance</div><div class="text-lg font-semibold mb-3">Free energy utilisation</div><div class="mb-3"><div class="flex justify-between text-sm"><span>Free import</span><b>{{ val('sensor.energy_import_free_daily',2,' kWh',1) }}</b></div><div class="h-2 rounded-full bg-white/10 mt-1 overflow-hidden">{% if is_number(states('sensor.energy_import_free_daily')) %}<div class="h-full rounded-full" style="background:#4ade80;width:{{ [[states('sensor.energy_import_free_daily')|float / ([states('input_number.energy_free_limit')|float(50),1]|max) * 100,0]|max,100]|min }}%"></div>{% endif %}</div></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Paid imports</span><b>{{ val('sensor.energy_paid_import_daily',2,' kWh',1) }}</b></div></div>
+      <div class="@container p-3 min-w-0 space-y-2">
+      <div class="text-base font-semibold mb-3">Free energy utilisation</div>
+      <button type="button" data-entity="sensor.energy_import_free_daily" aria-label="Free import: details" class="w-full text-left px-0 py-1 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <div class="flex justify-between gap-2 text-sm">
+      <span>Free import</span>
+      <span class="font-semibold tabular-nums" style="color:#4ade80" data-reading="sensor.energy_import_free_daily" data-unit=" kWh" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      <div class="h-2 rounded-full mt-1.5 overflow-hidden" style="background:rgba(128,128,128,.18)">
+      <div class="h-full rounded-full" data-bar="sensor.energy_import_free_daily" data-colour="#4ade80" data-limit-entity="input_number.energy_free_limit" style="width:0%;background:#4ade80"></div>
+      </div>
+      </button>
+      <button type="button" data-entity="input_number.energy_free_limit" aria-label="Daily allowance: details" class="w-full flex flex-wrap justify-between items-baseline gap-2 text-left px-0 py-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;border-bottom:1px solid rgba(128,128,128,.15);color:inherit">
+      <span class="text-sm opacity-75">Daily allowance</span>
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color)" data-reading="input_number.energy_free_limit" data-unit=" kWh" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="false">—</span></button>
+      <button type="button" data-entity="sensor.energy_free_allowance_remaining" aria-label="Remaining: details" class="w-full flex flex-wrap justify-between items-baseline gap-2 text-left px-0 py-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;border-bottom:1px solid rgba(128,128,128,.15);color:inherit">
+      <span class="text-sm opacity-75">Remaining</span>
+      <span class="font-semibold tabular-nums" style="color:#4ade80" data-reading="sensor.energy_free_allowance_remaining" data-unit=" kWh" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="false">—</span></button>
+      <button type="button" data-entity="sensor.energy_paid_import_daily" aria-label="Paid imports: details" class="w-full flex flex-wrap justify-between items-baseline gap-2 text-left px-0 py-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;border-bottom:1px solid rgba(128,128,128,.15);color:inherit">
+      <span class="text-sm opacity-75">Paid imports</span>
+      <span class="font-semibold tabular-nums" style="color:#f87171" data-reading="sensor.energy_paid_import_daily" data-unit=" kWh" data-decimals="2" data-factor="1" data-prefix="" data-nonnegative="false">—</span></button>
+      </div>
   - type: entities
     title: ZeroHero history
     show_header_toggle: false

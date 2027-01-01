@@ -1,68 +1,74 @@
 ---
-id: "influx2entity_solar365dayyield"
-alias: "InfluxDB to Entity: 365 Day Solar Yield"
-description: "InfluxDB to Entity: 365 Day Solar Yield"
+# Phase 6: reads compact daily summaries. Install only after verifying the bucket.
+id: influx2entity_solar365dayyield
+alias: 'InfluxDB to Entity: 365 Day Solar Yield'
+description: 'InfluxDB to Entity: 365 Day Solar Yield'
 mode: single
 max_exceeded: silent
-
 trigger:
-  # Wait for the existing HA startup readiness helper.
   - platform: state
     id: ready
     entity_id: input_boolean.ha_startup_pending
-    to: "off"
-
+    to: 'off'
   - platform: time
     id: scheduled
-    at: "02:52:00"
-
+    at: 02:52:00
 condition:
   - condition: state
     entity_id: input_boolean.ha_startup_pending
-    state: "off"
-
+    state: 'off'
 action:
-  # Spread the startup refreshes instead of running all queries at once.
-  - if: "{{ trigger is defined and trigger.id == 'ready' }}"
+  - if: '{{ trigger is defined and trigger.id == ''ready'' }}'
     then:
       - delay: 1080
-
   - condition: state
     entity_id: input_boolean.ha_startup_pending
-    state: "off"
-
+    state: 'off'
   - service: pyscript.influxdb2_query_to_entity
     data:
-      query: >-
-        import "timezone" option location = timezone.location(name:
-        "Australia/Sydney") from(bucket: "homeassistant")
-          |> range(start: -1y)
-          |> filter(fn: (r) => r["_measurement"] == "kWh")
-          |> filter(fn: (r) => r["entity_id"] == "sungrowsolar_daily_power_yields")
-          |> filter(fn: (r) => r["_field"] == "value")
-          |> drop(columns: ["friendly_name"])
-          |> aggregateWindow(every: 1d, fn: max, createEmpty: true)
-          |> fill(usePrevious: true)
-          |> yield(name: "max")
+      query: |
+        import "date"
+        import "timezone"
+
+        option location = timezone.location(name: "Australia/Sydney")
+        from(bucket: "homeassistant_daily")
+            |> range(start: date.truncate(t: -1y, unit: 1d))
+            |> filter(fn: (r) => r._measurement == "ha_daily" and r._field == "solar_generation")
+            |> keep(columns: ["_time", "_value"])
+            |> group()
+            |> sort(columns: ["_time"])
       entity_id: sensor.archive_solar_yield_365day
       unit_of_measurement: kWh
       friendly_name: Solar - 365 Day - Yield
-      icon: "mdi:solar-power"
+      icon: mdi:solar-power
   - service: pyscript.influxdb2_query_to_entity
     data:
-      query: >-
-        import "timezone" option location = timezone.location(name:
-                "Australia/Sydney") from(bucket: "homeassistant")
-          |> range(start: -1y)
-          |> filter(fn: (r) => r._field == "value")
-          |> filter(fn: (r) => r.entity_id == "sungrowsolar_daily_power_yields")
-          |> drop(columns: ["friendly_name"])
-          |> aggregateWindow(every: 1d, fn: max, createEmpty: true)
-          |> movingAverage(n: 7)
-          |> fill(usePrevious: true)
-          |> keep(columns: ["_time", "_value"])
-          |> sort(columns: ["_time"])
+      query: |
+        import "date"
+        import "timezone"
+
+        option location = timezone.location(name: "Australia/Sydney")
+        from(bucket: "homeassistant_daily")
+            |> range(start: date.truncate(t: -372d, unit: 1d), stop: date.add(d: 1d, to: date.truncate(t: now(), unit: 1d)))
+            |> filter(fn: (r) => r._measurement == "ha_daily" and r._field == "solar_generation")
+            |> window(every: 1d, period: 7d)
+            |> reduce(
+                identity: {n: 0, total: 0.0},
+                fn: (r, accumulator) => ({
+                    n: accumulator.n + 1,
+                    total: accumulator.total + r._value
+                })
+            )
+            |> filter(fn: (r) => r.n == 7)
+            |> map(fn: (r) => ({
+                _time: date.truncate(t: date.sub(d: 12h, from: r._stop), unit: 1d),
+                _value: r.total / 7.0
+            }))
+            |> filter(fn: (r) => r._time >= date.truncate(t: -1y, unit: 1d) and r._time < now())
+            |> keep(columns: ["_time", "_value"])
+            |> group()
+            |> sort(columns: ["_time"])
       entity_id: sensor.archive_solar_yield_365day_avg
       unit_of_measurement: kWh
       friendly_name: Solar - 365 Day - Yield - Avg
-      icon: "mdi:solar-power"
+      icon: mdi:solar-power

@@ -10,5 +10,5 @@
   "issue_tracker": "https://github.com/jimbohamez/ha_solcast_solar_enhanced/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "1.16.0"
+  "version": "1.16.1"
 }

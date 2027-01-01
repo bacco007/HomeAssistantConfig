@@ -11,7 +11,9 @@ afl_ladder:
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
     tbody tr:nth-child(8): "border-bottom:2px solid #d6aa49;"
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order+
   columns:
     - name: Order
@@ -20,13 +22,15 @@ afl_ladder:
       hidden: true
     - name: "#"
       data: entries
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: entries
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -65,44 +69,51 @@ match_results:
     tbody tr:hover: background:rgba(128,128,128,.09);
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Timestamp-
   max_rows: 10
   columns:
     - name: Timestamp
       data: events
-      modify: (()=>{const c=x.competitions?.[0]??{}; const st=c.status?.type??x.status?.type??{}; const ts=Date.parse(c.date??x.date);
+      modify:
+        (()=>{const c=x.competitions?.[0]??{}; const st=c.status?.type??x.status?.type??{}; const ts=Date.parse(c.date??x.date);
         const a=c.competitors??[]; const h=a.find(t=>t.homeAway==="home")??a[0]; const v=a.find(t=>t.homeAway==="away")??a[1];
         return st.completed===true && !["STATUS_CANCELED","STATUS_CANCELLED","STATUS_POSTPONED","STATUS_ABANDONED"].includes(st.name)
         && a.length===2 && Number.isFinite(ts)?ts:null;})()
       hidden: true
     - name: Date
       data: events
-      modify: (()=>{const c=x.competitions?.[0]??{}; const st=c.status?.type??x.status?.type??{}; const ts=Date.parse(c.date??x.date);
+      modify:
+        (()=>{const c=x.competitions?.[0]??{}; const st=c.status?.type??x.status?.type??{}; const ts=Date.parse(c.date??x.date);
         const a=c.competitors??[]; const h=a.find(t=>t.homeAway==="home")??a[0]; const v=a.find(t=>t.homeAway==="away")??a[1];
         return Number.isFinite(ts)?new Date(ts).toLocaleDateString("en-AU",{day:"2-digit",month:"short",year:"2-digit"}):"–";})()
     - name: Home
       data: events
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        c=x.competitions?.[0]??{}; const st=c.status?.type??x.status?.type??{}; const ts=Date.parse(c.date??x.date); const
-        a=c.competitors??[]; const h=a.find(t=>t.homeAway==="home")??a[0]; const v=a.find(t=>t.homeAway==="away")??a[1]; const
-        p=h??{}; const t=p.team??{}; const n=t.shortDisplayName??t.displayName??t.name??"–"; const l=t.logo??t.logos?.[0]?.href;
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        c=x.competitions?.[0]??{}; const st=c.status?.type??x.status?.type??{}; const ts=Date.parse(c.date??x.date);
+        const a=c.competitors??[]; const h=a.find(t=>t.homeAway==="home")??a[0]; const v=a.find(t=>t.homeAway==="away")??a[1];
+        const p=h??{}; const t=p.team??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const l=t.logo??t.logos?.[0]?.href;
         const im=l?`<img src="${esc(l)}" style="width:20px;height:20px;object-fit:contain">`:""; return `<span style="display:inline-flex;align-items:center;gap:5px;font-weight:${p.winner?700:400}">${esc(n)}${im}</span>`;})()
       align: right
     - name: Score
       data: events
-      modify: '(()=>{const esc=v=>String(v??"–").replace(/[&<>"'']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",''"'':"&quot;","''":"&#39;"}[c]));const
-        c=x.competitions?.[0]??{}; const st=c.status?.type??x.status?.type??{}; const ts=Date.parse(c.date??x.date); const
-        a=c.competitors??[]; const h=a.find(t=>t.homeAway==="home")??a[0]; const v=a.find(t=>t.homeAway==="away")??a[1]; const
-        score=p=>typeof p?.score==="object"?(p.score?.displayValue??p.score?.value??"–"):(p?.score??"–"); return `<b>${esc(score(h))}
-        : ${esc(score(v))}</b>`;})()'
+      modify:
+        '(()=>{const esc=v=>String(v??"–").replace(/[&<>"'']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",''"'':"&quot;","''":"&#39;"}[c]));const
+        c=x.competitions?.[0]??{}; const st=c.status?.type??x.status?.type??{}; const ts=Date.parse(c.date??x.date);
+        const a=c.competitors??[]; const h=a.find(t=>t.homeAway==="home")??a[0]; const v=a.find(t=>t.homeAway==="away")??a[1];
+        const score=p=>typeof p?.score==="object"?(p.score?.displayValue??p.score?.value??"–"):(p?.score??"–"); return
+        `<b>${esc(score(h))} : ${esc(score(v))}</b>`;})()'
       align: center
     - name: Away
       data: events
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        c=x.competitions?.[0]??{}; const st=c.status?.type??x.status?.type??{}; const ts=Date.parse(c.date??x.date); const
-        a=c.competitors??[]; const h=a.find(t=>t.homeAway==="home")??a[0]; const v=a.find(t=>t.homeAway==="away")??a[1]; const
-        p=v??{}; const t=p.team??{}; const n=t.shortDisplayName??t.displayName??t.name??"–"; const l=t.logo??t.logos?.[0]?.href;
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        c=x.competitions?.[0]??{}; const st=c.status?.type??x.status?.type??{}; const ts=Date.parse(c.date??x.date);
+        const a=c.competitors??[]; const h=a.find(t=>t.homeAway==="home")??a[0]; const v=a.find(t=>t.homeAway==="away")??a[1];
+        const p=v??{}; const t=p.team??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const l=t.logo??t.logos?.[0]?.href;
         const im=l?`<img src="${esc(l)}" style="width:20px;height:20px;object-fit:contain">`:""; return `<span style="display:inline-flex;align-items:center;gap:5px;font-weight:${p.winner?700:400}">${im}${esc(n)}</span>`;})()
       align: left
 big_bash:
@@ -117,7 +128,9 @@ big_bash:
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
     tbody tr:nth-child(4): "border-bottom:2px solid #d6aa49;"
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order+
   columns:
     - name: Order
@@ -126,13 +139,15 @@ big_bash:
       hidden: true
     - name: "#"
       data: entries
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: entries
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -175,7 +190,9 @@ sheffield_shield:
     tbody tr:hover: background:rgba(128,128,128,.09);
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order+
   columns:
     - name: Order
@@ -184,13 +201,15 @@ sheffield_shield:
       hidden: true
     - name: "#"
       data: entries
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: entries
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -225,7 +244,9 @@ football_ladder:
     tbody tr:hover: background:rgba(128,128,128,.09);
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order+
   columns:
     - name: Order
@@ -234,13 +255,15 @@ football_ladder:
       hidden: true
     - name: "#"
       data: entries
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: entries
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -280,7 +303,9 @@ nrl_ladder:
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
     tbody tr:nth-child(8): "border-bottom:2px solid #d6aa49;"
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order+
   columns:
     - name: Order
@@ -289,13 +314,15 @@ nrl_ladder:
       hidden: true
     - name: "#"
       data: entries
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: entries
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -339,7 +366,9 @@ rugby_union_ladder:
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
     tbody tr:nth-child(6): "border-bottom:2px solid #d6aa49;"
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order+
   columns:
     - name: Order
@@ -348,13 +377,15 @@ rugby_union_ladder:
       hidden: true
     - name: "#"
       data: entries
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: entries
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -399,7 +430,9 @@ nba_conference:
     tbody tr:nth-child(6): "border-bottom:2px solid #d6aa49;"
     tbody tr:nth-child(10): "border-bottom:2px solid #d6aa49;"
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order+
   columns:
     - name: Order
@@ -408,13 +441,15 @@ nba_conference:
       hidden: true
     - name: "#"
       data: entries
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: entries
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -461,7 +496,9 @@ basketball_ladder:
     tbody tr:hover: background:rgba(128,128,128,.09);
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order-
   columns:
     - name: Order
@@ -470,13 +507,15 @@ basketball_ladder:
       hidden: true
     - name: "#"
       data: entries
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: entries
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -523,7 +562,9 @@ baseball_division:
     tbody tr:hover: background:rgba(128,128,128,.09);
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order-
   columns:
     - name: Order
@@ -532,13 +573,15 @@ baseball_division:
       hidden: true
     - name: "#"
       data: entries
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: entries
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -586,7 +629,9 @@ nfl_seeding:
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
     tbody tr:nth-child(7): "border-bottom:2px solid #d6aa49;"
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order+
   columns:
     - name: Order
@@ -595,13 +640,15 @@ nfl_seeding:
       hidden: true
     - name: "#"
       data: entries
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: entries
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -644,7 +691,9 @@ nfl_division:
     tbody tr:hover: background:rgba(128,128,128,.09);
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order-
   columns:
     - name: Order
@@ -653,13 +702,15 @@ nfl_division:
       hidden: true
     - name: "#"
       data: entries
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: entries
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -703,7 +754,9 @@ nhl_division:
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
     tbody tr:nth-child(3): "border-bottom:2px solid #d6aa49;"
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order-
   columns:
     - name: Order
@@ -712,13 +765,15 @@ nhl_division:
       hidden: true
     - name: "#"
       data: entries
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: entries
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -769,7 +824,9 @@ nhl_east_atlantic_top3:
     tbody tr:hover: background:rgba(128,128,128,.09);
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order-
   columns:
     - name: Order
@@ -778,13 +835,15 @@ nhl_east_atlantic_top3:
       hidden: true
     - name: "#"
       data: east_atlantic_top
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: east_atlantic_top
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -835,7 +894,9 @@ nhl_east_metropolitan_top3:
     tbody tr:hover: background:rgba(128,128,128,.09);
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order-
   columns:
     - name: Order
@@ -844,13 +905,15 @@ nhl_east_metropolitan_top3:
       hidden: true
     - name: "#"
       data: east_metropolitan_top
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: east_metropolitan_top
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -901,7 +964,9 @@ nhl_east_wildcard:
     tbody tr:hover: background:rgba(128,128,128,.09);
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order-
   columns:
     - name: Order
@@ -910,13 +975,15 @@ nhl_east_wildcard:
       hidden: true
     - name: "#"
       data: east_wildcard
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: east_wildcard
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -967,7 +1034,9 @@ nhl_east_hunt:
     tbody tr:hover: background:rgba(128,128,128,.09);
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order-
   columns:
     - name: Order
@@ -976,13 +1045,15 @@ nhl_east_hunt:
       hidden: true
     - name: "#"
       data: east_hunt
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: east_hunt
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -1033,7 +1104,9 @@ nhl_west_central_top3:
     tbody tr:hover: background:rgba(128,128,128,.09);
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order-
   columns:
     - name: Order
@@ -1042,13 +1115,15 @@ nhl_west_central_top3:
       hidden: true
     - name: "#"
       data: west_central_top
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: west_central_top
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -1099,7 +1174,9 @@ nhl_west_pacific_top3:
     tbody tr:hover: background:rgba(128,128,128,.09);
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order-
   columns:
     - name: Order
@@ -1108,13 +1185,15 @@ nhl_west_pacific_top3:
       hidden: true
     - name: "#"
       data: west_pacific_top
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: west_pacific_top
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -1165,7 +1244,9 @@ nhl_west_wildcard:
     tbody tr:hover: background:rgba(128,128,128,.09);
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order-
   columns:
     - name: Order
@@ -1174,13 +1255,15 @@ nhl_west_wildcard:
       hidden: true
     - name: "#"
       data: west_wildcard
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: west_wildcard
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -1231,7 +1314,9 @@ nhl_west_hunt:
     tbody tr:hover: background:rgba(128,128,128,.09);
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order-
   columns:
     - name: Order
@@ -1240,13 +1325,15 @@ nhl_west_hunt:
       hidden: true
     - name: "#"
       data: west_hunt
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Team
       data: west_hunt
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
@@ -1297,7 +1384,9 @@ motorsport_drivers:
     tbody tr:hover: background:rgba(128,128,128,.09);
     tbody tr:has(.sport-fav): background:rgba(26,137,245,.16); font-weight:600;
   card_mod:
-    style: "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px; }"
+    style:
+      "ha-card { overflow-x: auto; box-shadow: none; } .card-header { font-size: 15px; padding: 10px 12px 4px;
+      }"
   sort_by: Order+
   columns:
     - name: Order
@@ -1306,17 +1395,80 @@ motorsport_drivers:
       hidden: true
     - name: "#"
       data: entries
-      modify: (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
+      modify:
+        (x.stats??[]).find(s=>s.name==="rank")?.displayValue ?? (x.stats??[]).find(s=>s.name==="playoffSeed")?.displayValue
         ?? "–"
       align: center
     - name: Driver
       data: entries
-      modify: (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
-        t=x.team??x.athlete??{}; const n=t.displayName??t.fullName??t.name??"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
+      modify:
+        (()=>{const esc=v=>String(v??"–").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const
+        t=x.team??x.athlete??{}; const n=t.displayName||t.fullName||t.name||t.shortDisplayName||"–"; const logo=t.logos?.[0]?.href??t.logo??t.flag?.href;const
         fav=__SPORT_FAVOURITES__.includes(n.toLowerCase()); const color=/^#[0-9a-f]{3,8}$/i.test(x.note?.color??"")?x.note.color:"transparent";
         return `<span class="${fav?"sport-fav":""}" title="${esc(x.note?.description??"")}" style="display:inline-flex;align-items:center;gap:6px;border-left:3px
         solid ${color};padding-left:4px;">${logo?`<img src="${esc(logo)}" style="width:20px;height:20px;object-fit:contain">`:""}${esc(n)}</span>`;})()
     - name: Pts
       data: entries
-      modify: (()=>{const s=(x.stats??[]).find(s=>s.name==="championshipPts"); return s?.displayValue || (s?.value??"–");})()
+      modify: >
+        (() => {
+          const stats = x.stats ?? [];
+          const s = stats.find(s => s.name === "championshipPts")
+            ?? stats.find(s => s.name === "points");
+
+          return s?.displayValue ?? s?.value ?? "–";
+        })()
+      align: center
+motorsport_constructors:
+  type: custom:flex-table-card
+  strict: true
+  clickable: false
+  css: {}
+  sort_by: Order+
+  columns:
+    - name: Order
+      data: entries
+      modify: >
+        (x.stats ?? []).find(s => s.name === "rank")?.value ?? 999
+      hidden: true
+
+    - name: "#"
+      data: entries
+      modify: >
+        (x.stats ?? []).find(s => s.name === "rank")?.displayValue ?? "–"
+      align: center
+
+    - name: Constructor
+      data: entries
+      modify: >
+        (() => {
+          const t = x.team ?? {};
+          const esc = v => String(v ?? "–").replace(
+            /[&<>"']/g,
+            c => ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;"
+            }[c])
+          );
+
+          const name = t.displayName || t.name || "–";
+          const colour = /^[0-9a-f]{6}$/i.test(t.color ?? "")
+            ? "#" + t.color
+            : "var(--secondary-text-color)";
+
+          return `<span class="sports-team"
+            style="border-left:4px solid ${colour};padding-left:8px;">
+            ${esc(name)}
+          </span>`;
+        })()
+
+    - name: Pts
+      data: entries
+      modify: >
+        (() => {
+          const s = (x.stats ?? []).find(s => s.name === "points");
+          return s?.displayValue ?? s?.value ?? "–";
+        })()
       align: center

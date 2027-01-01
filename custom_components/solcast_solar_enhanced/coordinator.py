@@ -649,6 +649,11 @@ class SolcastEnhancedCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # slot. Real wall-clock ``now_epoch`` is still used for energy-counter
         # delta timing and the tuning/dampening interval timers.
         period_epoch = self._snap_to_half_hour(now_epoch)
+        # A refresh in the second half of a slot (a restart, a reload, a manual
+        # refresh) snaps forward to a slot that has not finished. The store keeps
+        # the first row it gets for a slot, so writing now would lock in a partial
+        # reading and discard the complete one due at the boundary.
+        slot_complete = period_epoch <= now_epoch
 
         # Detect base integration. Note the two distinct probes: availability is a
         # config-entry question (see ``base_integration_available``), while the
@@ -775,7 +780,7 @@ class SolcastEnhancedCoordinator(DataUpdateCoordinator[CoordinatorData]):
             # rows never disagree about whether a slot exists. Only the inserts (and
             # the undampened-forecast lookups that feed them) are skipped: sensors,
             # baselines and the confidence buffers below still update every cycle.
-            write_rows = not is_empty_night_slot(
+            write_rows = slot_complete and not is_empty_night_slot(
                 zen,
                 (
                     pv_actual,
@@ -787,7 +792,9 @@ class SolcastEnhancedCoordinator(DataUpdateCoordinator[CoordinatorData]):
                     *(kw for kw, _start in site_actuals.values()),
                 ),
             )
-            if not write_rows:
+            if not slot_complete:
+                _LOGGER.debug("Slot %s is still in progress; not written", period_end)
+            elif not write_rows:
                 _LOGGER.debug("Night slot %s has nothing to record; not written", period_end)
             # Record-only slot gate (schema v2). Skipped with the row: nothing to judge at night.
             self._maybe_decay_vmodel(now_epoch)
@@ -844,7 +851,7 @@ class SolcastEnhancedCoordinator(DataUpdateCoordinator[CoordinatorData]):
             # completed daylight slot's measured-vs-forecast pair and recompute how
             # well recent output is tracking the forecast. Daylight only (a non-zero
             # estimate); night/no-forecast slots carry no signal.
-            if pv_estimate > 0:
+            if slot_complete and pv_estimate > 0:
                 self._recent_bias.append((period_epoch, round(pv_actual, 4), round(pv_estimate, 4)))
             self._confidence = compute_confidence(
                 [(a, e) for (ep, a, e) in self._recent_bias if period_epoch - ep <= RECENT_BIAS_LOOKBACK_S]
@@ -914,7 +921,7 @@ class SolcastEnhancedCoordinator(DataUpdateCoordinator[CoordinatorData]):
                 # forecast bias the same way as the property total. Needs the
                 # per-site forecast that apportionment now supplies.
                 buf = self._site_recent_bias.setdefault(site_id, deque(maxlen=16))
-                if s_est > 0:
+                if slot_complete and s_est > 0:
                     buf.append((period_epoch, round(site_kw, 4), round(s_est, 4)))
                 self._site_confidence[site_id] = compute_confidence(
                     [(a, e) for (ep, a, e) in buf if period_epoch - ep <= RECENT_BIAS_LOOKBACK_S]
@@ -3473,9 +3480,15 @@ class SolcastEnhancedCoordinator(DataUpdateCoordinator[CoordinatorData]):
         elapsed interval (``delta_kWh / hours``), making it robust to polling
         drift and to the :00/:30 reset race of boundary-windowed helpers; the
         start epoch is the previous sample time. The first reading
-        after setup/restart, a counter reset, or an out-of-band interval yields
-        ``0.0`` so it is naturally excluded from tuning/dampening (which filter
-        ``pv_actual > 0``).
+        after setup, a counter reset, a change of entity, or an out-of-band
+        interval yields ``0.0`` so it is naturally excluded from tuning/dampening
+        (which filter ``pv_actual > 0``).
+
+        The baseline records which entity it came from: baselines are keyed by
+        role, so pointing a role at another counter would otherwise book the
+        difference between the two totals as one slot's output. It also stays put
+        while the slot it opened is still running, so a restart mid-slot does not
+        cut short the reading taken at the boundary.
         """
         if not entity_id:
             return 0.0, None
@@ -3495,16 +3508,28 @@ class SolcastEnhancedCoordinator(DataUpdateCoordinator[CoordinatorData]):
         # Energy-counter mode: difference against the stored baseline.
         counter_kwh = self._to_kwh(max(0.0, raw), mode)
         prev = self._energy_baselines.get(key)
-        self._energy_baselines[key] = {"value": counter_kwh, "epoch": int(now_epoch)}
-        self._baselines_dirty = True
+        baseline = {"value": counter_kwh, "epoch": int(now_epoch), "entity": entity_id}
 
         if not isinstance(prev, dict):
+            self._set_energy_baseline(key, baseline)
             _LOGGER.debug("Energy baseline seeded for %s; first interval skipped", key)
+            return 0.0, None
+
+        # A baseline stored before the entity was recorded has none; it is taken
+        # to belong to the current entity, so an upgrade does not lose a slot.
+        if prev.get("entity", entity_id) != entity_id:
+            self._set_energy_baseline(key, baseline)
+            _LOGGER.debug("Energy counter for %s changed to another entity; interval skipped", key)
             return 0.0, None
 
         prev_epoch = int(prev.get("epoch", 0))
         dt = now_epoch - prev_epoch
         delta = counter_kwh - float(prev.get("value", 0.0))
+        slot_open_epoch = now_epoch - now_epoch % (UPDATE_INTERVAL_MINUTES * 60)
+        if slot_open_epoch <= prev_epoch <= now_epoch:
+            baseline = {**prev, "entity": entity_id}
+        if baseline != prev:
+            self._set_energy_baseline(key, baseline)
         expected = UPDATE_INTERVAL_MINUTES * 60
 
         if dt <= 0:
@@ -3518,6 +3543,11 @@ class SolcastEnhancedCoordinator(DataUpdateCoordinator[CoordinatorData]):
 
         avg_kw = delta / (dt / 3600.0)
         return max(0.0, avg_kw), prev_epoch
+
+    def _set_energy_baseline(self, key: str, baseline: dict[str, Any]) -> None:
+        """Replace one role's energy-counter baseline and mark the set for saving."""
+        self._energy_baselines[key] = baseline
+        self._baselines_dirty = True
 
     async def _save_baselines(self) -> None:
         """Persist energy-counter baselines to disk."""

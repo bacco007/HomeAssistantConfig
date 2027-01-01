@@ -1,40 +1,50 @@
 ---
 id: clear_alert
 alias: "[Notifications] Clear Alert"
-mode: parallel
+description: "Clear mobile notifications when an active alert is acknowledged."
+mode: queued
 max: 25
-trigger:
-  - platform: state
-    id: mobile
-    entity_id:
-      # - alert.weatherflow_cloud
-      # - alert.weatherflow_local
-      - alert.zigbee_network
-      - alert.test_alert
-    to:
-      - "off"
-      - "idle"
-action:
-  - service: automation.turn_off
-    target:
-      entity_id: automation.notifications_mobile_notification_cleared
-    data:
-      stop_actions: false
 
-  - service: notify.alert
+triggers:
+  # All existing Alert definitions have done_message: clear_notification,
+  # which handles resolution (idle) natively. Only handle acknowledgement here.
+  - trigger: state
+    entity_id:
+      - alert.test_alert
+      - alert.presence_mode
+      - alert.nabucasa_remoteui
+      - alert.zigbee_network
+      - alert.docker_cloudflaretunnel_alert
+      - alert.proxmox_nodesoff_alert
+      - alert.weather_high_temperature
+      - alert.air_quality
+      - alert.uv_risk
+      - alert.weather_raining
+      - alert.weather_storm_approaching
+      - alert.lightning
+      - alert.weather_low_temperature
+    from: "on"
+    to: "off"
+
+variables:
+  tag: >-
+    {%- from 'notification_alerts.jinja' import get_alert_tags -%}
+    {%- set tags = (get_alert_tags | as_function)() -%}
+    {%- set entity = trigger.entity_id if trigger is defined else '' -%}
+    {%- set ns = namespace(tag='') -%}
+    {%- for name, alert_entity in tags.items() if alert_entity == entity -%}
+      {%- set ns.tag = name -%}
+    {%- endfor -%}
+    {{ ns.tag }}
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ tag != '' and states(trigger.entity_id) == 'off' }}
+
+actions:
+  - action: notify.alert
     data:
       message: clear_notification
       data:
-        tag: "{{ trigger.entity_id.split('.')[1] }}"
-    continue_on_error: true
-
-  - if: "{{ trigger.id == 'notify.alert' }}"
-    then:
-      - service: persistent_notification.dismiss
-        data:
-          notification_id: "{{ trigger.entity_id.split('.')[1] }}"
-        continue_on_error: true
-
-  - service: automation.turn_on
-    target:
-      entity_id: automation.notifications_mobile_notification_cleared
+        tag: "{{ tag }}"

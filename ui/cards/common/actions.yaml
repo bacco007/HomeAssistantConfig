@@ -2,7 +2,6 @@
 type: custom:mod-card
 view_layout:
   grid-area: otherActions
-
 card_mod:
   style: |
     ha-card {
@@ -14,60 +13,204 @@ card_mod:
       padding: 0;
       height: auto;
     }
-
 card:
   type: custom:layout-card
   layout_type: custom:grid-layout
-
   layout:
     grid-template-columns: repeat(auto-fit, minmax(155px, 1fr))
     grid-auto-rows: minmax(58px, auto)
     grid-gap: 6px
     margin: 0
     padding: 0
-
     mediaquery:
       "(max-width: 500px)":
         grid-template-columns: repeat(2, minmax(0, 1fr))
         grid-gap: 6px
-
   cards:
-    # ──────────────────────────────────────────
-    # Alarm Clock
-    # ──────────────────────────────────────────
-
-    - type: custom:mushroom-legacy-template-card
-      primary: Alarm Clock
-      secondary: >-
-        {% if is_state('binary_sensor.alarm_tomorrow', 'on') %}
-          Tomorrow enabled
-        {% elif is_state('binary_sensor.alarm_tomorrow', 'off') %}
-          No alarm tomorrow
-        {% else %}
-          Status unavailable
-        {% endif %}
+    - type: custom:button-card
+      name: Alarm Clock
       icon: mdi:bed-clock
-      icon_color: >-
-        {% if is_state('binary_sensor.alarm_today', 'on') %}
-          red
-        {% elif is_state('binary_sensor.alarm_tomorrow', 'on') %}
-          purple
-        {% else %}
-          grey
-        {% endif %}
-      badge_icon: >-
-        {% if is_state('binary_sensor.alarm_today', 'on') %}
-          mdi:alarm
-        {% endif %}
-      badge_color: red
+      show_name: true
+      show_icon: true
+      show_label: true
+      show_state: false
+      label: |-
+        [[[
+        const tomorrow = states['binary_sensor.alarm_tomorrow']?.state;
+        return tomorrow === 'on' ? 'Tomorrow enabled' : tomorrow === 'off' ? 'No alarm tomorrow' : 'Status unavailable';
+        ]]]
+      variables:
+        badge_icon: |-
+          [[[
+          return states['binary_sensor.alarm_today']?.state === 'on' ? 'mdi:alarm' : '';
+          ]]]
+        badge_colour: "#ef5350"
+        accent: |-
+          [[[
+          if (states['binary_sensor.alarm_today']?.state === 'on') return '#ef5350';
+          if (states['binary_sensor.alarm_tomorrow']?.state === 'on') return '#ab47bc';
+          return '#9e9e9e';
+          ]]]
       entity: binary_sensor.alarm_today
-      layout: horizontal
-      fill_container: true
+      triggers_update:
+        - binary_sensor.alarm_today
+        - binary_sensor.alarm_tomorrow
       tap_action:
         action: navigate
         navigation_path: "#alarmclock"
-
-      card_mod: &action_card_style
+      hold_action:
+        action: none
+      double_tap_action:
+        action: none
+      custom_fields:
+        badge: |-
+          [[[
+          const icons = ['mdi:alarm', 'mdi:arrow-up'];
+          const id = variables.badge_icon;
+          return icons.includes(id) ? '<ha-icon icon="' + id + '" style="--mdc-icon-size:10px;width:10px;height:10px"></ha-icon>' : '';
+          ]]]
+      styles: &quick_action_styles
+        card:
+          - --qs-accent: |-
+              [[[
+              return variables.accent || '#9e9e9e';
+              ]]]
+          - --qs-tint: |-
+              [[[
+              return (variables.accent || '#9e9e9e') + '25';
+              ]]]
+          - min-height: 58px
+          - height: 100%
+          - padding: 8px 10px
+          - box-sizing: border-box
+          - border-radius: 14px
+          - border: 1px solid rgba(128,128,128,0.08)
+          - box-shadow: none
+          - overflow: hidden
+          - background: var(--ha-card-background, var(--card-background-color))
+          - transition: background 150ms ease, border-color 150ms ease, transform 150ms ease
+        grid:
+          - position: relative
+          - grid-template-areas: '"i n" "i l"'
+          - grid-template-columns: 36px minmax(0, 1fr)
+          - grid-template-rows: min-content min-content
+          - column-gap: 9px
+          - row-gap: 2px
+          - align-content: center
+          - align-items: center
+        img_cell:
+          - width: 36px
+          - height: 36px
+          - border-radius: 11px
+          - justify-self: start
+          - align-self: center
+          - background: var(--qs-tint)
+        icon:
+          - width: 19px
+          - height: 19px
+          - color: var(--qs-accent)
+        name:
+          - justify-self: stretch
+          - min-width: "0"
+          - font-family: inherit
+          - font-size: 12px
+          - font-weight: "600"
+          - line-height: "1.25"
+          - text-align: left
+          - color: var(--primary-text-color)
+          - white-space: nowrap
+          - overflow: hidden
+          - text-overflow: ellipsis
+        label:
+          - justify-self: stretch
+          - min-width: "0"
+          - font-family: inherit
+          - font-size: 10px
+          - font-weight: "400"
+          - line-height: "1.25"
+          - text-align: left
+          - color: var(--secondary-text-color)
+          - white-space: nowrap
+          - overflow: hidden
+          - text-overflow: ellipsis
+        custom_fields:
+          badge:
+            - display: |-
+                [[[
+                return variables.badge_icon ? 'flex' : 'none';
+                ]]]
+            - position: absolute
+            - top: -3px
+            - left: 24px
+            - width: 16px
+            - height: 16px
+            - border-radius: 50%
+            - background: |-
+                [[[
+                return variables.badge_colour || variables.accent || '#9e9e9e';
+                ]]]
+            - color: white
+            - align-items: center
+            - justify-content: center
+            - pointer-events: none
+            - z-index: "1"
+            - line-height: "0"
+      extra_styles: &quick_action_css |
+        @media (hover: hover) and (pointer: fine) {
+          ha-card:hover {
+            background: var(--secondary-background-color) !important;
+            border-color: rgba(128,128,128,0.20) !important;
+            transform: translateY(-1px);
+          }
+        }
+        ha-card:active {
+          transform: scale(0.98);
+        }
+        @media (prefers-reduced-motion: reduce) {
+          ha-card {
+            transition: none !important;
+          }
+          ha-card:hover, ha-card:active {
+            transform: none;
+          }
+        }
+    - type: custom:button-card
+      name: Home Assistant
+      icon: mdi:home-assistant
+      show_name: true
+      show_icon: true
+      show_label: true
+      show_state: false
+      label: System overview
+      variables:
+        badge_icon: ""
+        badge_colour: ""
+        accent: "#4fc3f7"
+      tap_action:
+        action: navigate
+        navigation_path: homeassistant
+      hold_action:
+        action: none
+      double_tap_action:
+        action: none
+      custom_fields:
+        badge: |-
+          [[[
+          const icons = ['mdi:alarm', 'mdi:arrow-up'];
+          const id = variables.badge_icon;
+          return icons.includes(id) ? '<ha-icon icon="' + id + '" style="--mdc-icon-size:10px;width:10px;height:10px"></ha-icon>' : '';
+          ]]]
+      styles: *quick_action_styles
+      extra_styles: *quick_action_css
+    - type: custom:mushroom-legacy-template-card
+      primary: Notifications
+      secondary: View notifications
+      icon: mdi:message-badge-outline
+      icon_color: grey
+      layout: horizontal
+      fill_container: true
+      tap_action: !include "/config/ui/popup/notifications.yaml"
+      card_mod: &legacy_action_style
         style:
           .: |
             ha-card {
@@ -100,88 +243,63 @@ card:
             ha-card:active {
               transform: scale(0.98);
             }
-
           mushroom-shape-icon$: |
             .shape {
               border-radius: 11px !important;
             }
-
-    # ──────────────────────────────────────────
-    # Home Assistant
-    # ──────────────────────────────────────────
-
-    - type: custom:mushroom-legacy-template-card
-      primary: Home Assistant
-      secondary: System overview
-      icon: mdi:home-assistant
-      icon_color: light-blue
-      layout: horizontal
-      fill_container: true
-      tap_action:
-        action: navigate
-        navigation_path: homeassistant
-      card_mod: *action_card_style
-
-    # ──────────────────────────────────────────
-    # Notifications
-    # ──────────────────────────────────────────
-
-    - type: custom:mushroom-legacy-template-card
-      primary: Notifications
-      secondary: View notifications
-      icon: mdi:message-badge-outline
-      icon_color: grey
-      layout: horizontal
-      fill_container: true
-      tap_action: !include /config/ui/popup/notifications.yaml
-      card_mod: *action_card_style
-
-    # ──────────────────────────────────────────
-    # Lights
-    # ──────────────────────────────────────────
-
-    - type: custom:mushroom-legacy-template-card
-      primary: Lights
-      secondary: >-
-        {% set count = states('sensor.summary_lights') | int(-1) %}
-        {% if count < 0 %}
-          Status unavailable
-        {% elif count == 0 %}
-          All lights off
-        {% elif count == 1 %}
-          1 light on
-        {% else %}
-          {{ count }} lights on
-        {% endif %}
-      icon: >-
-        {% if states('sensor.summary_lights') | int(0) > 0 %}
-          mdi:lightbulb-on
-        {% else %}
-          mdi:lightbulb-outline
-        {% endif %}
-      icon_color: >-
-        {% if states('sensor.summary_lights') | int(0) > 0 %}
-          amber
-        {% else %}
-          grey
-        {% endif %}
+    - type: custom:button-card
+      name: Lights
+      icon: |-
+        [[[
+        return variables.a_count > 0 ? 'mdi:lightbulb-on' : 'mdi:lightbulb-outline';
+        ]]]
+      show_name: true
+      show_icon: true
+      show_label: true
+      show_state: false
+      label: |-
+        [[[
+        const n = variables.a_count;
+        if (n < 0) return 'Status unavailable';
+        if (n === 0) return 'All lights off';
+        if (n === 1) return '1 light on';
+        return `${n} lights on`;
+        ]]]
+      variables:
+        badge_icon: ""
+        badge_colour: ""
+        a_count: |-
+          [[[
+            const s = entity?.state;
+            if (typeof s !== 'string' || !s.trim()) return -1;
+            const n = Number(s);
+            return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : -1;
+          ]]]
+        accent: |-
+          [[[
+          return variables.a_count > 0 ? '#ffc107' : variables.a_count === 0 ? '#9e9e9e' : '#9e9e9e';
+          ]]]
       entity: sensor.summary_lights
-      layout: horizontal
-      fill_container: true
       tap_action:
         action: navigate
         navigation_path: "#lights"
-      card_mod: *action_card_style
-
-    # ──────────────────────────────────────────
-    # Media Players
-    # ──────────────────────────────────────────
-
+      hold_action:
+        action: none
+      double_tap_action:
+        action: none
+      custom_fields:
+        badge: |-
+          [[[
+          const icons = ['mdi:alarm', 'mdi:arrow-up'];
+          const id = variables.badge_icon;
+          return icons.includes(id) ? '<ha-icon icon="' + id + '" style="--mdc-icon-size:10px;width:10px;height:10px"></ha-icon>' : '';
+          ]]]
+      styles: *quick_action_styles
+      extra_styles: *quick_action_css
     - type: custom:mushroom-legacy-template-card
       primary: Media Players
-      secondary: >-
-        {% set count = states('sensor.summary_media_players') | int(-1) %}
-        {% if count < 0 %}
+      secondary: |-
+        {% set count = states('sensor.summary_media_players') | int(-1) %} {% if count < 0 %}
           Status unavailable
         {% elif count == 0 %}
           All players idle
@@ -191,7 +309,7 @@ card:
           {{ count }} players active
         {% endif %}
       icon: mdi:play-network
-      icon_color: >-
+      icon_color: |-
         {% if states('sensor.summary_media_players') | int(0) > 0 %}
           blue
         {% else %}
@@ -200,68 +318,68 @@ card:
       entity: sensor.summary_media_players
       layout: horizontal
       fill_container: true
-      tap_action: !include /config/ui/popup/media_players.yaml
-      card_mod: *action_card_style
-
-    # ──────────────────────────────────────────
-    # Updates
-    # ──────────────────────────────────────────
-
-    - type: custom:mushroom-legacy-template-card
-      primary: Updates
-      secondary: >-
-        {% set count = states('sensor.summary_updates') | int(-1) %}
-        {% if count < 0 %}
-          Status unavailable
-        {% elif count == 0 %}
-          All up to date
-        {% elif count == 1 %}
-          1 update available
-        {% else %}
-          {{ count }} updates available
-        {% endif %}
-      icon: >-
-        {% if states('sensor.summary_updates') | int(0) > 0 %}
-          mdi:update
-        {% else %}
-          mdi:check-circle-outline
-        {% endif %}
-      icon_color: >-
-        {% if states('sensor.summary_updates') | int(0) > 0 %}
-          orange
-        {% elif has_value('sensor.summary_updates') %}
-          green
-        {% else %}
-          grey
-        {% endif %}
-      badge_icon: >-
-        {% if states('sensor.summary_updates') | int(0) > 0 %}
-          mdi:arrow-up
-        {% endif %}
-      badge_color: orange
+      tap_action: !include "/config/ui/popup/media_players.yaml"
+      card_mod: *legacy_action_style
+    - type: custom:button-card
+      name: Updates
+      icon: |-
+        [[[
+        return variables.a_count > 0 ? 'mdi:update' : variables.a_count === 0 ? 'mdi:check-circle-outline' : 'mdi:update';
+        ]]]
+      show_name: true
+      show_icon: true
+      show_label: true
+      show_state: false
+      label: |-
+        [[[
+        const n = variables.a_count;
+        if (n < 0) return 'Status unavailable';
+        if (n === 0) return 'All up to date';
+        if (n === 1) return '1 update available';
+        return `${n} updates available`;
+        ]]]
+      variables:
+        badge_icon: |-
+          [[[
+          return variables.a_count > 0 ? 'mdi:arrow-up' : '';
+          ]]]
+        badge_colour: "#fb8c00"
+        a_count: |-
+          [[[
+            const s = entity?.state;
+            if (typeof s !== 'string' || !s.trim()) return -1;
+            const n = Number(s);
+            return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : -1;
+          ]]]
+        accent: |-
+          [[[
+          return variables.a_count > 0 ? '#fb8c00' : variables.a_count === 0 ? '#66bb6a' : '#9e9e9e';
+          ]]]
       entity: sensor.summary_updates
-      layout: horizontal
-      fill_container: true
       tap_action:
         action: navigate
         navigation_path: "#updates"
-      card_mod: *action_card_style
-
-    # ──────────────────────────────────────────
-    # Currently Playing
-    # ──────────────────────────────────────────
-
+      hold_action:
+        action: none
+      double_tap_action:
+        action: none
+      custom_fields:
+        badge: |-
+          [[[
+          const icons = ['mdi:alarm', 'mdi:arrow-up'];
+          const id = variables.badge_icon;
+          return icons.includes(id) ? '<ha-icon icon="' + id + '" style="--mdc-icon-size:10px;width:10px;height:10px"></ha-icon>' : '';
+          ]]]
+      styles: *quick_action_styles
+      extra_styles: *quick_action_css
     - type: conditional
       conditions:
         - entity: media_player.currently_playing
           state: playing
-
       card:
         type: custom:mushroom-legacy-template-card
-        primary: >-
-          Now Playing - {{ state_attr('media_player.currently_playing', 'media_channel')
-             or 'None' }}
-        secondary: >-
+        primary: Now Playing
+        secondary: |-
           {{ state_attr('media_player.currently_playing', 'media_title')
              or 'Playback active' }}
         icon: mdi:play-circle-outline
@@ -269,8 +387,7 @@ card:
         entity: media_player.currently_playing
         layout: horizontal
         fill_container: true
-        tap_action: !include /config/ui/popup/currently_playing.yaml
-
+        tap_action: !include "/config/ui/popup/currently_playing.yaml"
         card_mod:
           style:
             .: |
@@ -296,7 +413,6 @@ card:
               ha-card:hover {
                 background: rgba(29,185,84,0.10);
               }
-
             mushroom-shape-icon$: |
               .shape {
                 border-radius: 11px !important;
@@ -311,11 +427,6 @@ card:
                   box-shadow: 0 0 0 4px rgba(29,185,84,0.12);
                 }
               }
-
-    # ──────────────────────────────────────────
-    # Sonos
-    # ──────────────────────────────────────────
-
     - type: custom:mushroom-legacy-template-card
       primary: Sonos
       secondary: Music & audio
@@ -323,37 +434,51 @@ card:
       icon_color: grey
       layout: horizontal
       fill_container: true
-      tap_action: !include /config/ui/popup/sonos.yaml
-      card_mod: *action_card_style
-
-    # ──────────────────────────────────────────
-    # Upcoming Sport
-    # ──────────────────────────────────────────
-
-    - type: custom:mushroom-legacy-template-card
-      primary: Upcoming Sport
-      secondary: >-
-        {% set count = states('sensor.upcoming_sport_next_24_hours') | int(-1) %}
-        {% if count < 0 %}
-          Status unavailable
-        {% elif count == 0 %}
-          No upcoming events
-        {% elif count == 1 %}
-          1 event in next 24h
-        {% else %}
-          {{ count }} events in next 24h
-        {% endif %}
+      tap_action: !include "/config/ui/popup/sonos.yaml"
+      card_mod: *legacy_action_style
+    - type: custom:button-card
+      name: Upcoming Sport
       icon: mdi:football-australian
-      icon_color: >-
-        {% if states('sensor.upcoming_sport_next_24_hours') | int(0) > 0 %}
-          green
-        {% else %}
-          grey
-        {% endif %}
+      show_name: true
+      show_icon: true
+      show_label: true
+      show_state: false
+      label: |-
+        [[[
+        const n = variables.a_count;
+        if (n < 0) return 'Status unavailable';
+        if (n === 0) return 'No upcoming events';
+        if (n === 1) return '1 event in next 24h';
+        return `${n} events in next 24h`;
+        ]]]
+      variables:
+        badge_icon: ""
+        badge_colour: ""
+        a_count: |-
+          [[[
+            const s = entity?.state;
+            if (typeof s !== 'string' || !s.trim()) return -1;
+            const n = Number(s);
+            return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : -1;
+          ]]]
+        accent: |-
+          [[[
+          return variables.a_count > 0 ? '#66bb6a' : variables.a_count === 0 ? '#9e9e9e' : '#9e9e9e';
+          ]]]
       entity: sensor.upcoming_sport_next_24_hours
-      layout: horizontal
-      fill_container: true
       tap_action:
         action: navigate
         navigation_path: "#sport24hrs"
-      card_mod: *action_card_style
+      hold_action:
+        action: none
+      double_tap_action:
+        action: none
+      custom_fields:
+        badge: |-
+          [[[
+          const icons = ['mdi:alarm', 'mdi:arrow-up'];
+          const id = variables.badge_icon;
+          return icons.includes(id) ? '<ha-icon icon="' + id + '" style="--mdc-icon-size:10px;width:10px;height:10px"></ha-icon>' : '';
+          ]]]
+      styles: *quick_action_styles
+      extra_styles: *quick_action_css

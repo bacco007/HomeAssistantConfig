@@ -15,7 +15,8 @@ cards:
         color: #38bdf8 !important;
       }
 
-  - type: custom:tailwindcss-template-card
+  - type: custom:tailwind-template-card
+    parse_jinja: true
     ignore_line_breaks: true
 
     content: |-

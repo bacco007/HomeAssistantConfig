@@ -1,32 +1,71 @@
 ---
 id: unavailable_entities_notification
 alias: "[Notifications] Unavailable Entities"
-description: "Create persistent notification if there are unavailable entities, dismiss if none."
-mode: restart
-trigger:
-  - platform: state
+description: "Update the alert if the count or list changes, including monitoring failures."
+mode: single
+max_exceeded: silent
+
+triggers:
+  - trigger: state
     entity_id: sensor.unavailable_entities
-    to: ~
-condition:
-  - condition: template
-    value_template: >
-      {{ is_number(trigger.from_state.state)
-          and is_number(trigger.to_state.state) }}
-action:
+    to: null
+
+  - trigger: state
+    entity_id: sensor.unavailable_entities
+    attribute: entity_id
+
+  - trigger: state
+    entity_id: input_boolean.ha_startup_pending
+    to: "off"
+
+conditions:
+  - condition: state
+    entity_id: input_boolean.ha_startup_pending
+    state: "off"
+
+actions:
+  # Coalesce changes during this interval, then read the latest snapshot.
+  # mode: single avoids never completing if the list changes continuously.
+  - delay: "00:02:00"
+
+  - condition: state
+    entity_id: input_boolean.ha_startup_pending
+    state: "off"
+
+  - variables:
+      count: "{{ states('sensor.unavailable_entities') | int(none) }}"
+      items: >-
+        {%- set raw = state_attr('sensor.unavailable_entities', 'entity_id') -%}
+        {{ raw | select('string') | unique | sort | list
+           if raw is iterable and raw is not string and raw is not mapping else [] }}
+
   - choose:
-      conditions:
-        - condition: numeric_state
-          entity_id: sensor.unavailable_entities
-          below: 1
-      sequence:
-        - service: persistent_notification.dismiss
-          data:
-            notification_id: unavailable_entities
+      - conditions: "{{ count is none or count < 0 }}"
+        sequence:
+          - action: persistent_notification.create
+            data:
+              title: "Entity Monitoring Unavailable"
+              message: "The entity availability monitor has no valid result. Current entity availability is unknown."
+              notification_id: unavailable_entities
+
+      - conditions: "{{ count == 0 }}"
+        sequence:
+          - action: persistent_notification.dismiss
+            data:
+              notification_id: unavailable_entities
+
     default:
-      - service: persistent_notification.create
+      - action: persistent_notification.create
         data:
-          title: "Unavailable Entities"
-          message: >
-            - {{ expand(state_attr('sensor.unavailable_entities','entity_id'))
-                  |map(attribute='entity_id')|join('\n- ') }}
+          title: "{{ count }} Unavailable Entities"
           notification_id: unavailable_entities
+          message: >-
+            {%- if items | count > 0 -%}
+              - {{ items | join('\n- ') }}
+              {%- if items | count != count %}
+
+              The monitor reported {{ count }} entities; {{ items | count }} IDs are available.
+              {%- endif -%}
+            {%- else -%}
+              The monitor reported {{ count }} unavailable entities, but the entity list is not available.
+            {%- endif -%}

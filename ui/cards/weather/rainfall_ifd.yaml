@@ -10,8 +10,394 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.rainfall_all_time_max_10m
+      - sensor.rainfall_all_time_max_120m
+      - sensor.rainfall_all_time_max_1440m
+      - sensor.rainfall_all_time_max_20m
+      - sensor.rainfall_all_time_max_30m
+      - sensor.rainfall_all_time_max_360m
+      - sensor.rainfall_all_time_max_5m
+      - sensor.rainfall_all_time_max_60m
+      - sensor.rainfall_all_time_max_720m
+      - sensor.rainfall_event_max_10m
+      - sensor.rainfall_event_max_120m
+      - sensor.rainfall_event_max_1440m
+      - sensor.rainfall_event_max_20m
+      - sensor.rainfall_event_max_30m
+      - sensor.rainfall_event_max_360m
+      - sensor.rainfall_event_max_5m
+      - sensor.rainfall_event_max_60m
+      - sensor.rainfall_event_max_720m
+      - sensor.rainfall_intensity_10m
+      - sensor.rainfall_intensity_120m
+      - sensor.rainfall_intensity_1440m
+      - sensor.rainfall_intensity_20m
+      - sensor.rainfall_intensity_30m
+      - sensor.rainfall_intensity_360m
+      - sensor.rainfall_intensity_5m
+      - sensor.rainfall_intensity_60m
+      - sensor.rainfall_intensity_720m
+      - sensor.rainfall_weekly_max_10m
+      - sensor.rainfall_weekly_max_120m
+      - sensor.rainfall_weekly_max_1440m
+      - sensor.rainfall_weekly_max_20m
+      - sensor.rainfall_weekly_max_30m
+      - sensor.rainfall_weekly_max_360m
+      - sensor.rainfall_weekly_max_5m
+      - sensor.rainfall_weekly_max_60m
+      - sensor.rainfall_weekly_max_720m
+      - sensor.rainfall_yearly_max_10m
+      - sensor.rainfall_yearly_max_120m
+      - sensor.rainfall_yearly_max_1440m
+      - sensor.rainfall_yearly_max_20m
+      - sensor.rainfall_yearly_max_30m
+      - sensor.rainfall_yearly_max_360m
+      - sensor.rainfall_yearly_max_5m
+      - sensor.rainfall_yearly_max_60m
+      - sensor.rainfall_yearly_max_720m
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-reading]'
+        type: text
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+
+          const d=this.dataset, id=d.reading, n=num(id);
+          if (!available(id)) return '—';
+          if (d.kind==='state') return raw(id).replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
+          if(n===null || (d.nonnegative==='true' && n<0)) return '—';
+          const value=n*Number(d.factor||1);
+          if(!Number.isFinite(value))return '—';
+          const u=d.unit ?? attributesFor(id).unit_of_measurement ?? '';
+          return (d.signed==='true' && value>0?'+':'')+value.toFixed(Number(d.decimals||'1'))+(u?' '+u:'');
+      - selector: '[data-frequency]'
+        type: text
+        bind: |
+          const numeric = v => {
+            if (typeof v !== 'number' && typeof v !== 'string') return null;
+            if (typeof v === 'string' && v.trim() === '') return null;
+            const n = Number(v);
+            return Number.isFinite(n) ? n : null;
+          };
+          const raw = id => hass.states[id]?.state;
+          const num = id => numeric(raw(id));
+          const available = id => {
+            const v = raw(id);
+            return typeof v === 'string' && v.trim() !== '' && !['unknown','unavailable','none','nan','infinity','-infinity','undefined'].includes(v.toLowerCase());
+          };
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const f = (v, d=1, u='') => { const n=numeric(v); return n===null ? '—' : n.toFixed(d)+u; };
+          const nn = v => { const n=numeric(v); return n===null || n<0 ? null : n; };
+          const pct = v => { const n=nn(v); return n!==null && n<=100 ? n : null; };
+
+          const id=this.dataset.frequency, n=num(id), freq=attributesFor(id).frequency;
+          return n===null || n<0 || typeof freq!=='string' ? '' : freq.replace('1 EY / 63.2% AEP','1 EY').replace('1 in 100 AEP / 1% AEP','1% AEP');
+    content: |-
+      <div class="@container p-2 min-w-0 space-y-2">
+      <div class="overflow-x-auto">
+      <table class="w-full text-xs" style="font-variant-numeric:tabular-nums;table-layout:fixed">
+      <thead>
+      <tr>
+      <th class="text-left">Window</th>
+      <th scope="col" class="text-right">Now</th>
+      <th scope="col" class="text-right">Event</th>
+      <th scope="col" class="text-right">Week</th>
+      <th scope="col" class="text-right">Year</th></tr></thead>
+      <tbody>
+      <tr style="border-top:1px solid rgba(128,128,128,.12)">
+      <th scope="row" class="py-2 text-left">5m</th>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_intensity_5m" aria-label="5m intensity details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:#60a5fa;overflow-wrap:anywhere" data-reading="sensor.rainfall_intensity_5m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_intensity_5m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_event_max_5m" aria-label="5m event_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_event_max_5m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_event_max_5m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_weekly_max_5m" aria-label="5m weekly_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_weekly_max_5m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_weekly_max_5m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_yearly_max_5m" aria-label="5m yearly_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_yearly_max_5m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_yearly_max_5m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td></tr>
+      <tr style="border-top:1px solid rgba(128,128,128,.12)">
+      <th scope="row" class="py-2 text-left">10m</th>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_intensity_10m" aria-label="10m intensity details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:#60a5fa;overflow-wrap:anywhere" data-reading="sensor.rainfall_intensity_10m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_intensity_10m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_event_max_10m" aria-label="10m event_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_event_max_10m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_event_max_10m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_weekly_max_10m" aria-label="10m weekly_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_weekly_max_10m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_weekly_max_10m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_yearly_max_10m" aria-label="10m yearly_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_yearly_max_10m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_yearly_max_10m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td></tr>
+      <tr style="border-top:1px solid rgba(128,128,128,.12)">
+      <th scope="row" class="py-2 text-left">20m</th>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_intensity_20m" aria-label="20m intensity details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:#60a5fa;overflow-wrap:anywhere" data-reading="sensor.rainfall_intensity_20m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_intensity_20m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_event_max_20m" aria-label="20m event_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_event_max_20m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_event_max_20m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_weekly_max_20m" aria-label="20m weekly_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_weekly_max_20m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_weekly_max_20m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_yearly_max_20m" aria-label="20m yearly_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_yearly_max_20m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_yearly_max_20m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td></tr>
+      <tr style="border-top:1px solid rgba(128,128,128,.12)">
+      <th scope="row" class="py-2 text-left">30m</th>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_intensity_30m" aria-label="30m intensity details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:#60a5fa;overflow-wrap:anywhere" data-reading="sensor.rainfall_intensity_30m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_intensity_30m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_event_max_30m" aria-label="30m event_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_event_max_30m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_event_max_30m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_weekly_max_30m" aria-label="30m weekly_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_weekly_max_30m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_weekly_max_30m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_yearly_max_30m" aria-label="30m yearly_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_yearly_max_30m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_yearly_max_30m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td></tr>
+      <tr style="border-top:1px solid rgba(128,128,128,.12)">
+      <th scope="row" class="py-2 text-left">1h</th>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_intensity_60m" aria-label="1h intensity details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:#60a5fa;overflow-wrap:anywhere" data-reading="sensor.rainfall_intensity_60m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_intensity_60m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_event_max_60m" aria-label="1h event_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_event_max_60m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_event_max_60m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_weekly_max_60m" aria-label="1h weekly_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_weekly_max_60m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_weekly_max_60m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_yearly_max_60m" aria-label="1h yearly_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_yearly_max_60m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_yearly_max_60m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td></tr>
+      <tr style="border-top:1px solid rgba(128,128,128,.12)">
+      <th scope="row" class="py-2 text-left">2h</th>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_intensity_120m" aria-label="2h intensity details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:#60a5fa;overflow-wrap:anywhere" data-reading="sensor.rainfall_intensity_120m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_intensity_120m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_event_max_120m" aria-label="2h event_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_event_max_120m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_event_max_120m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_weekly_max_120m" aria-label="2h weekly_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_weekly_max_120m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_weekly_max_120m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_yearly_max_120m" aria-label="2h yearly_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_yearly_max_120m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_yearly_max_120m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td></tr>
+      <tr style="border-top:1px solid rgba(128,128,128,.12)">
+      <th scope="row" class="py-2 text-left">6h</th>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_intensity_360m" aria-label="6h intensity details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:#60a5fa;overflow-wrap:anywhere" data-reading="sensor.rainfall_intensity_360m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_intensity_360m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_event_max_360m" aria-label="6h event_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_event_max_360m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_event_max_360m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_weekly_max_360m" aria-label="6h weekly_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_weekly_max_360m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_weekly_max_360m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_yearly_max_360m" aria-label="6h yearly_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_yearly_max_360m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_yearly_max_360m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td></tr>
+      <tr style="border-top:1px solid rgba(128,128,128,.12)">
+      <th scope="row" class="py-2 text-left">12h</th>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_intensity_720m" aria-label="12h intensity details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:#60a5fa;overflow-wrap:anywhere" data-reading="sensor.rainfall_intensity_720m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_intensity_720m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_event_max_720m" aria-label="12h event_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_event_max_720m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_event_max_720m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_weekly_max_720m" aria-label="12h weekly_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_weekly_max_720m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_weekly_max_720m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_yearly_max_720m" aria-label="12h yearly_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_yearly_max_720m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_yearly_max_720m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td></tr>
+      <tr style="border-top:1px solid rgba(128,128,128,.12)">
+      <th scope="row" class="py-2 text-left">24h</th>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_intensity_1440m" aria-label="24h intensity details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:#60a5fa;overflow-wrap:anywhere" data-reading="sensor.rainfall_intensity_1440m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_intensity_1440m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_event_max_1440m" aria-label="24h event_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_event_max_1440m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_event_max_1440m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_weekly_max_1440m" aria-label="24h weekly_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_weekly_max_1440m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_weekly_max_1440m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_yearly_max_1440m" aria-label="24h yearly_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_yearly_max_1440m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_yearly_max_1440m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td></tr></tbody></table></div>
+      <details  class="rounded-lg p-2" style="background:rgba(128,128,128,.06)">
+      <summary class="cursor-pointer text-sm font-medium">All-time intensity records</summary>
+      <div class="overflow-x-auto">
+      <table class="w-full text-xs" style="font-variant-numeric:tabular-nums;table-layout:fixed">
+      <thead>
+      <tr>
+      <th class="text-left">Window</th>
+      <th scope="col" class="text-right">All time</th></tr></thead>
+      <tbody>
+      <tr style="border-top:1px solid rgba(128,128,128,.12)">
+      <th scope="row" class="py-2 text-left">5m</th>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_all_time_max_5m" aria-label="5m all_time_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_all_time_max_5m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_all_time_max_5m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td></tr>
+      <tr style="border-top:1px solid rgba(128,128,128,.12)">
+      <th scope="row" class="py-2 text-left">10m</th>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_all_time_max_10m" aria-label="10m all_time_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_all_time_max_10m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_all_time_max_10m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td></tr>
+      <tr style="border-top:1px solid rgba(128,128,128,.12)">
+      <th scope="row" class="py-2 text-left">20m</th>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_all_time_max_20m" aria-label="20m all_time_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_all_time_max_20m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_all_time_max_20m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td></tr>
+      <tr style="border-top:1px solid rgba(128,128,128,.12)">
+      <th scope="row" class="py-2 text-left">30m</th>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_all_time_max_30m" aria-label="30m all_time_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_all_time_max_30m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_all_time_max_30m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td></tr>
+      <tr style="border-top:1px solid rgba(128,128,128,.12)">
+      <th scope="row" class="py-2 text-left">1h</th>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_all_time_max_60m" aria-label="1h all_time_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_all_time_max_60m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_all_time_max_60m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td></tr>
+      <tr style="border-top:1px solid rgba(128,128,128,.12)">
+      <th scope="row" class="py-2 text-left">2h</th>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_all_time_max_120m" aria-label="2h all_time_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_all_time_max_120m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_all_time_max_120m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td></tr>
+      <tr style="border-top:1px solid rgba(128,128,128,.12)">
+      <th scope="row" class="py-2 text-left">6h</th>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_all_time_max_360m" aria-label="6h all_time_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_all_time_max_360m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_all_time_max_360m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td></tr>
+      <tr style="border-top:1px solid rgba(128,128,128,.12)">
+      <th scope="row" class="py-2 text-left">12h</th>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_all_time_max_720m" aria-label="12h all_time_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_all_time_max_720m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_all_time_max_720m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td></tr>
+      <tr style="border-top:1px solid rgba(128,128,128,.12)">
+      <th scope="row" class="py-2 text-left">24h</th>
+      <td class="py-1 text-right">
+      <button type="button" data-entity="sensor.rainfall_all_time_max_1440m" aria-label="24h all_time_max details" class="w-full text-right p-0.5 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <span class="font-semibold tabular-nums" style="color:var(--primary-text-color);overflow-wrap:anywhere" data-reading="sensor.rainfall_all_time_max_1440m" data-decimals="1" data-factor="1" data-kind="number" data-nonnegative="true" data-signed="false" data-unit="">—</span>
+      <div data-frequency="sensor.rainfall_all_time_max_1440m" style="font-size:10px;overflow-wrap:anywhere;color:#fbbf24"></div>
+      </button></td></tr></tbody></table></div>
+      </details>
+      <div class="text-xs opacity-65 mt-2">mm/h · Frequency classification supplied by the IFD sensor, not a forecast. Missing rolling windows are not zero rainfall.</div>
+      </div>
     card_mod:
       style: |-
         ha-card {
@@ -19,46 +405,3 @@ cards:
           border: none !important;
           min-width: 0;
         }
-    content: |-
-      {% macro val(e, places=1, factor=1, unit=none) -%}
-        {% set n=states(e)|float(none) %}
-        {% set u=state_attr(e,'unit_of_measurement') if unit is none else unit %}
-        {% if n is not none %}{{ ('%.'~places~'f')|format(n*factor) }}{% if u %}<span class="text-xs font-normal opacity-75"> {{ u|e }}</span>{% endif %}
-        {% elif has_value(e) %}{{ states(e)|replace('_',' ')|e }}
-        {% else %}—{% endif %}
-      {%- endmacro %}
-      {% macro tile(label,e,icon,color='#60a5fa',places=1,factor=1,unit=none) -%}
-        <div class="rounded-lg p-2 min-w-0" style="background:rgba(128,128,128,.075)">
-          <div class="text-xs flex items-center gap-1" style="color:var(--secondary-text-color)"><ha-icon icon="{{ icon }}" style="--mdc-icon-size:17px;color:{{ color }};flex-shrink:0"></ha-icon>{{ label }}</div>
-          <div class="text-lg font-semibold mt-1 leading-tight" style="font-variant-numeric:tabular-nums;color:{{ color }};overflow-wrap:anywhere">{{ val(e,places,factor,unit) }}</div>
-        </div>
-      {%- endmacro %}
-      {% macro row(label,e,places=1,factor=1,unit=none) -%}
-        <div class="flex justify-between gap-2 py-1.5 text-xs" style="border-top:1px solid rgba(128,128,128,.12)"><span class="opacity-75">{{ label }}</span><span class="text-right font-medium">{{ val(e,places,factor,unit) }}</span></div>
-      {%- endmacro %}
-      {% macro clock(e,fmt='%H:%M') -%}
-        {% set d=as_datetime(states(e),none) if has_value(e) else none %}{{ as_local(d).strftime(fmt) if d is not none else '—' }}
-      {%- endmacro %}
-      {% macro dt(v,fmt='%H:%M') -%}
-        {% set d=as_datetime(v,none) %}{% if d is not none %}{{ (as_local(d) if d.tzinfo is not none else d).strftime(fmt) }}{% endif %}
-      {%- endmacro %}
-      {% macro num(v,p=0,suffix='') -%}
-        {% set n=v|float(none) %}{{ (('%.'~p~'f')|format(n))~suffix if n is not none else '—' }}
-      {%- endmacro %}
-      {% macro heading(label) -%}<div class="text-xs font-semibold mt-3 mb-1 opacity-75">{{ label }}</div>{%- endmacro %}
-      {% macro weather_icon(c) -%}
-        {{ {'sunny':'mdi:weather-sunny','clear-night':'mdi:weather-night','partlycloudy':'mdi:weather-partly-cloudy','cloudy':'mdi:weather-cloudy','rainy':'mdi:weather-rainy','pouring':'mdi:weather-pouring','lightning-rainy':'mdi:weather-lightning-rainy','lightning':'mdi:weather-lightning','fog':'mdi:weather-fog','windy':'mdi:weather-windy','hail':'mdi:weather-hail','snowy':'mdi:weather-snowy'}.get(c,'mdi:weather-cloudy') }}
-      {%- endmacro %}
-      <div class="p-2">
-      <table class="w-full text-xs" style="table-layout:fixed;font-variant-numeric:tabular-nums">
-      <thead class="opacity-65"><tr><th class="text-left">Window</th>{% for label in ['Now','Event','Week','Year'] %}<th class="text-right">{{ label }}</th>{% endfor %}</tr></thead><tbody>
-      {% for label,duration in [['5m',5],['10m',10],['20m',20],['30m',30],['1h',60],['2h',120],['6h',360],['12h',720],['24h',1440]] %}
-      <tr style="border-top:1px solid rgba(128,128,128,.1)"><td class="py-2 font-medium">{{ label }}</td>
-      {% for prefix in ['intensity','event_max','weekly_max','yearly_max'] %}
-       {% set e='sensor.rainfall_'~prefix~'_'~duration~'m' %}
-       {% set n=states(e)|float(none) %}
-       {% set frequency=state_attr(e,'frequency') %}
-       <td class="text-right py-2"><div class="font-semibold" style="color:{{ '#60a5fa' if loop.first else 'var(--primary-text-color)' }}">{{ num(n,1) }}</div>{% if n is not none and frequency is string and frequency %}<div class="opacity-75" style="font-size:10px;color:#fbbf24;overflow-wrap:anywhere">{{ frequency|replace('1 EY / 63.2% AEP','1 EY')|replace('1 in 100 AEP / 1% AEP','1% AEP')|e }}</div>{% endif %}</td>
-      {% endfor %}</tr>{% endfor %}
-      </tbody></table><div class="text-xs opacity-65 mt-2">mm/h · Frequency shown when supplied by the IFD integration. Missing rolling windows are not zero rainfall.</div>
-      </div>

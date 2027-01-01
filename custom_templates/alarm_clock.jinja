@@ -1,0 +1,32 @@
+{# Deliberately exclude title and artist; a radio station can change both. #}
+{% macro playback_signature(player, state_obj, returns) -%}
+  {%- set attrs = state_obj.attributes if state_obj is not none else {} -%}
+  {%- set content = attrs.get('media_content_id') -%}
+  {%- set channel = attrs.get('media_channel') -%}
+  {%- set members = attrs.get('group_members') -%}
+  {%- if state_obj is not none and state_obj.state == 'playing'
+      and content is string and content | trim | length > 0
+      and members is sequence and members is not string and members is not mapping
+      and members | list == [player] -%}
+    {%- do returns(([content, channel] | to_json) | sha256) -%}
+  {%- else -%}
+    {%- do returns(none) -%}
+  {%- endif -%}
+{%- endmacro %}
+
+{# Return the requested title only when it resolves uniquely in the shared script.
+   The fallback is the configured default, never an arbitrary station. #}
+{% macro alarm_favourite(items, selection, fallback, returns) -%}
+  {%- set ns = namespace(valid=[]) -%}
+  {%- if items is mapping -%}
+    {%- for media_id, title in items.items() -%}
+      {%- if media_id is string
+          and (media_id.startswith('FV:') or media_id.startswith('SQ:'))
+          and title is string and title | trim | length > 0
+          and items.values() | select('eq', title) | list | count == 1 -%}
+        {%- set ns.valid = ns.valid + [title] -%}
+      {%- endif -%}
+    {%- endfor -%}
+  {%- endif -%}
+  {%- do returns(selection if selection in ns.valid else fallback if fallback in ns.valid else none) -%}
+{%- endmacro %}

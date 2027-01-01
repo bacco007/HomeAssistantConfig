@@ -1,0 +1,41 @@
+---
+type: custom:tailwind-template-card
+parse_jinja: false
+entities:
+  - sensor.aemo_nsw_unified_forecast
+  - sensor.time
+bindings:
+  - selector: '[data-body]'
+    type: html
+    bind: |
+      return (() => {
+        const raw=id=>hass.states[id]?.state;
+        const attr=(id,k)=>hass.states[id]?.attributes?.[k];
+        const num=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&v.trim()!==''&&Number.isFinite(Number(v))?Number(v):null;
+        const n=id=>num(raw(id));
+        const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        const fmt=(v,d=1)=>v===null?'—':v.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});
+        const cents=v=>v===null?'—':fmt(v*100)+'¢/kWh';
+        const mw=v=>v===null?'—':Math.abs(v)>=1000?fmt(v/1000,2)+' GW':fmt(v,0)+' MW';
+        const pct=v=>v===null?'—':fmt(v)+'%';
+        const available=id=>!['unknown','unavailable',''].includes(String(raw(id)??''));
+        const note=v=>'<div style="color:var(--secondary-text-color);font-size:12px;line-height:1.4">'+esc(v)+'</div>';
+        const title=(v,sub='')=>'<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;margin-bottom:12px"><strong style="font-size:16px">'+esc(v)+'</strong>'+(sub?note(sub):'')+'</div>';
+        const tile=(label,value,colour='var(--primary-text-color)',sub='')=>'<div style="background:rgba(128,128,128,.07);border:1px solid var(--divider-color);border-radius:10px;padding:11px;min-width:0">'+note(label)+'<div style="font-size:23px;font-weight:700;line-height:1.35;color:'+colour+';overflow-wrap:anywhere">'+esc(value)+'</div>'+(sub?note(sub):'')+'</div>';
+        const grid=(html,min=130)=>'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,'+min+'px),1fr));gap:8px">'+html+'</div>';
+        const badge=(s,c)=>'<span style="display:inline-block;padding:5px 8px;border-radius:7px;border:1px solid '+c+'55;color:'+c+';font-size:12px;background:'+c+'10">'+esc(s)+'</span>';
+        const priceColour=p=>p===null?'var(--secondary-text-color)':p<0?'#4ade80':p>=1?'#fb7185':p>=.5?'#fbbf24':'#60a5fa';
+        const tz=hass.config?.time_zone||'Australia/Sydney';
+        const time=t=>new Intl.DateTimeFormat('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(t*1000));
+        const date=t=>new Intl.DateTimeFormat('en-AU',{timeZone:tz,weekday:'short',day:'numeric',month:'short'}).format(new Date(t*1000));
+
+        const src='sensor.aemo_nsw_unified_forecast',rows=available(src)?attr(src,'daily'):null;
+        if(!Array.isArray(rows)||!rows.length)return title('Daily outlook','AEMO')+note('No daily forecast available.');
+        const th=(v,a='right')=>'<th style="font-size:11px;text-transform:uppercase;font-weight:600;color:var(--secondary-text-color);padding:7px 4px;text-align:'+a+'">'+esc(v)+'</th>';
+        const cell=(v,c='var(--primary-text-color)')=>'<td style="text-align:right;padding:9px 4px;color:'+c+';font-variant-numeric:tabular-nums">'+esc(v)+'</td>';
+        const day=d=>{const t=String(d?.date??'');if(!/^\d{4}-\d{2}-\d{2}$/.test(t))return '—';const dt=new Date(t+'T12:00:00Z');return Number.isFinite(dt.valueOf())?new Intl.DateTimeFormat('en-AU',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short'}).format(dt):'—';};
+        let rowsHtml='';
+        for(const d of rows.slice(0,7)){const l=num(d?.minimum),h=num(d?.maximum),cover=num(d?.coverage_hours);rowsHtml+='<tr style="border-bottom:1px solid var(--divider-color)"><td style="padding:9px 4px;font-weight:600">'+esc(day(d))+'</td>'+cell(l===null?'—':fmt(l*100)+'¢',priceColour(l))+cell(h===null?'—':fmt(h*100)+'¢',priceColour(h))+cell(cover===null?'—':fmt(cover,1)+'h')+'</tr>';}
+        return title('Daily outlook','Wholesale forecast')+'<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr>'+th('Day','left')+th('Low')+th('High')+th('Coverage')+'</tr></thead><tbody>'+rowsHtml+'</tbody></table>'+ '<div style="margin-top:9px">'+note('Prices are per kWh. Today and the final forecast day may have partial coverage.')+'</div>';
+      })();
+content: <div class="p-3 min-w-0" data-body>Loading data…</div>

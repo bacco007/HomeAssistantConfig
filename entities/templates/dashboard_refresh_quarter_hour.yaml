@@ -1,0 +1,16 @@
+---
+# Low-frequency refresh signal for non-urgent dashboard freshness labels.
+triggers:
+  - trigger: homeassistant
+    event: start
+  - trigger: event
+    event_type: event_template_reloaded
+  - trigger: time_pattern
+    minutes: "/15"
+
+sensor:
+  - name: Dashboard Refresh Quarter Hour
+    unique_id: dashboard_refresh_quarter_hour
+    default_entity_id: sensor.dashboard_refresh_quarter_hour
+    device_class: timestamp
+    state: "{{ now().isoformat() }}"

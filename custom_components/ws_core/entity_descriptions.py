@@ -770,7 +770,7 @@ SENSORS: list[WSSensorDescription] = [
             )
         },
     ),
-    # Davis THW Index (Heat Index + wind cooling)
+    # Davis THW Index (heat index + wind increment)
     WSSensorDescription(
         key=KEY_THW_INDEX,
         entity_registry_enabled_default=False,
@@ -781,7 +781,7 @@ SENSORS: list[WSSensorDescription] = [
         native_unit=UNIT_TEMP_C,
         state_class=SensorStateClass.MEASUREMENT,
     ),
-    # Davis THSW Index (THW + solar radiation)
+    # Davis THSW Index (THW + sun term)
     WSSensorDescription(
         key=KEY_THSW_INDEX,
         entity_registry_enabled_default=False,

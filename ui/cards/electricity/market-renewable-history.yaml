@@ -1,0 +1,30 @@
+---
+type: vertical-stack
+cards:
+  - type: custom:bubble-card
+    card_type: separator
+    name: Renewables · 24 hours
+    icon: mdi:leaf
+    styles: ".bubble-line { background: var(--ha-card-background); opacity: 1; }"
+  - type: custom:statistics-graph-chart-card
+    height: 225
+    hours_to_show: 24
+    points_per_hour: 4
+    show_grid: false
+    show_y2_axis: false
+    entities:
+      - entity: sensor.opennem_nsw_renewable_percentage
+        name: NSW (%)
+        color: "#4ade80"
+        aggregate_func: mean
+        show_fill: false
+        show_in_legend: true
+        show_state: false
+      - entity: sensor.opennem_nem_renewable_percentage
+        name: NEM (%)
+        color: "#60a5fa"
+        aggregate_func: mean
+        show_fill: false
+        show_in_legend: true
+        show_state: false
+

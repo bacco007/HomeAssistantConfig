@@ -42,7 +42,7 @@
               {% set outcome = 'W' if p.get('winner') == true else 'L' if q.get('winner') == true else 'D' if ps | string == qs | string and ps | float(none) is not none else '' %}
               {% set pl = pt.get('logos') or [] %}
               {% set ql = qt.get('logos') or [] %}
-              {% set best.row = dict(name=team.name,opponent=nb if ma else na,team_logo=pt.get('logo') or (pl[0].get('href') if pl and pl[0] is mapping else ''),opponent_logo=qt.get('logo') or (ql[0].get('href') if ql and ql[0] is mapping else ''),score=ps,opponent_score=qs,outcome=outcome,ts=ts,league=team.league or source.title) %}
+              {% set best.row = dict(name=na if ma else nb,opponent=nb if ma else na,team_logo=pt.get('logo') or (pl[0].get('href') if pl and pl[0] is mapping else ''),opponent_logo=qt.get('logo') or (ql[0].get('href') if ql and ql[0] is mapping else ''),score=ps,opponent_score=qs,outcome=outcome,ts=ts,league=team.league or source.title) %}
               {% set best.ts = ts %}
             {% endif %}
           {% endif %}
@@ -54,8 +54,8 @@
   {% for e in team.live %}
     {% if states(e) == 'POST' %}
       {% set ts = as_timestamp(state_attr(e,'date'),none) %}
-      {% set an = state_attr(e,'team_name') %}
-      {% set bn = state_attr(e,'opponent_name') %}
+      {% set an = state_attr(e,'team_long_name') or state_attr(e,'team_name') %}
+      {% set bn = state_attr(e,'opponent_long_name') or state_attr(e,'opponent_name') %}
       {% set a = state_attr(e,'team_score') %}
       {% set b = state_attr(e,'opponent_score') %}
       {% set detail = (state_attr(e,'clock') or '') | string | lower %}
@@ -64,7 +64,7 @@
         {% set tw = state_attr(e,'team_winner') %}
         {% set ow = state_attr(e,'opponent_winner') %}
         {% set outcome = 'W' if tw == true else 'L' if ow == true else '' %}
-        {% set best.row = dict(name=team.name,opponent=bn,team_logo=state_attr(e,'team_logo'),opponent_logo=state_attr(e,'opponent_logo'),score=a,opponent_score=b,outcome=outcome,ts=ts,league=team.league or state_attr(e,'league_name') or '') %}
+        {% set best.row = dict(name=an,opponent=bn,team_logo=state_attr(e,'team_logo'),opponent_logo=state_attr(e,'opponent_logo'),score=a,opponent_score=b,outcome=outcome,ts=ts,league=team.league or state_attr(e,'league_name') or '') %}
         {% set best.ts = ts %}
       {% endif %}
     {% endif %}
@@ -89,9 +89,9 @@
         {% for s in stats if s is mapping %}
           {% set v = s.get('displayValue') if s.get('displayValue') is not none else s.get('value') %}
           {% if s.get('name') == 'rank' %}{% set m.rank = v | int(none) %}
-          {% elif s.get('name') in ['points','matchPoints'] %}{% set m.pts = v %}
-          {% elif s.get('name') in ['wins','matchesWon'] %}{% set m.wins = v %}
-          {% elif s.get('name') in ['losses','matchesLost'] %}{% set m.losses = v %}
+          {% elif s.get('name') in ['points','matchPoints'] and table.profile not in ['nba_conference','basketball_ladder','baseball_division','nfl_division'] %}{% set m.pts = v %}
+          {% elif s.get('name') in ['wins','matchesWon','gamesWon'] %}{% set m.wins = v %}
+          {% elif s.get('name') in ['losses','matchesLost','gamesLost'] %}{% set m.losses = v %}
           {% endif %}
         {% endfor %}
         {% if m.rank is not none and m.rank > 0 %}

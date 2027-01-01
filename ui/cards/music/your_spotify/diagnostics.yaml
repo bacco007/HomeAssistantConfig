@@ -1,7 +1,8 @@
 ---
 type: vertical-stack
 cards:
-  - type: custom:tailwindcss-template-card
+  - type: custom:tailwind-template-card
+    parse_jinja: true
     ignore_line_breaks: true
     content: |-
       {% set prefix = 'sensor.thomas_baxter_' %}
@@ -460,7 +461,8 @@ cards:
           - entity: sensor.thomas_baxter_cache_size
             name: Cached datasets
 
-      - type: custom:tailwindcss-template-card
+      - type: custom:tailwind-template-card
+        parse_jinja: true
         ignore_line_breaks: true
         content: |-
           {% set prefix = 'sensor.thomas_baxter_' %}

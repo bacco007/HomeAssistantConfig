@@ -1,4 +1,4 @@
-/* TBSH display panels, v8.0.0. Standalone Lovelace card, no external JS. */
+/* TBSH display panels, v8.2.3. Standalone Lovelace card, no external JS. */
 const EMPTY = "—";
 const INVALID = new Set(["", "unknown", "unavailable", "none", "null", "nan"]);
 const num = v => v == null || typeof v === "boolean" || typeof v === "object" || INVALID.has(String(v).trim().toLowerCase()) || !Number.isFinite(Number(v)) ? null : Number(v);
@@ -53,15 +53,6 @@ function sparkline(points,size,base,colour,options={}){
 }
 const mediaText=v=>str(v)!==EMPTY&&!/^\s*(?:asset\s+(?:start|stop)|ad\s+(?:start|stop)|commercial\s+break)(?:\s|:|$)/i.test(String(v))?String(v).trim():"";
 const stationKey=v=>mediaText(v).toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu," ").trim();
-const INFRA_ALIASES={
-  pvenuc_cpu:["sensor.node_pvenuc2_cpu_used_percentage","sensor.node_pvenuc2_cpu_usage"],
-  pvenuc_memory:["sensor.node_pvenuc2_memory_used_percent","sensor.node_pvenuc2_memory_usage"],
-  pvenuc_disk:["sensor.node_pvenuc2_disk_used_percent","sensor.node_pvenuc2_disk_usage"],
-  pvenuc_vms:["sensor.node_pvenuc2_running_virtual_machines"],
-  pvenuc_ct:["sensor.node_pvenuc2_running_containers"],
-  pvenuc_online:["binary_sensor.node_pvenuc2_online"],
-  pvenuc_status:["sensor.node_pvenuc2_node_status"]
-};
 function forecastGeometry(rows,size,base){
   const {w,h,font}=chartDimensions(size,base,680,240);
   const l=Math.min(w*.22,Math.ceil(font*3.6)),r=Math.min(w*.22,Math.ceil(font*3.6));
@@ -641,6 +632,19 @@ small{font-size:.65em;font-weight:550;color:var(--muted);letter-spacing:0}
 .sport .match-team>span:last-child,.sport .match-venue span{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
 .sport .match-date{align-items:flex-start;white-space:normal;line-height:1.15}
 .sport .match-date small{text-align:right;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.sport .league-row .match-date{color:var(--muted);align-items:baseline}
+.sport .league-row .match-date strong{color:var(--cyan);font-weight:750;min-width:0;overflow-wrap:anywhere}
+.sport .league-row .match-date small{flex:0 1 64%;color:var(--muted)}
+.sport .league-row .match-date small.green{color:var(--green)}
+.sport .league-event{font-size:.93em;font-weight:650;line-height:1.15;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sport .race-feature-name{font-size:1.4em;font-weight:700;line-height:1.15;overflow-wrap:anywhere}
+.sport .league-row .match-score{max-width:48%;white-space:normal;overflow-wrap:anywhere}
+.sport .league-winner{font-size:.72em;color:var(--green);flex:none}
+.sport .league-row .match-team>span[title]{min-width:0;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.sport .race-feature .match-teams{flex:0 0 auto;align-items:center}
+.sport .league-status{font-size:.9em;color:var(--muted);overflow-wrap:anywhere}
+.sport .league-row.inactive{background:rgba(0,0,0,.06)}
+.sport .league-unconfigured{padding:.8em;align-items:center;text-align:center;overflow-wrap:anywhere}
 .sport .feature-venue{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.15}
 .sport .fixture-list{display:flex;flex-direction:column;gap:.38em;flex:1;min-height:0;overflow:hidden}
 .sport .fixture-row{border:1px solid var(--line);background:rgba(0,0,0,.13);border-radius:8px;padding:.44em .55em;display:flex;flex-direction:column;justify-content:center;gap:.22em;flex:0 1 auto;min-height:0}
@@ -674,7 +678,13 @@ small{font-size:.65em;font-weight:550;color:var(--muted);letter-spacing:0}
 .infra-spark{flex:1;min-width:0;min-height:0;overflow:hidden}
 .infra-spark svg{display:block;width:100%;height:100%}
 .infra-no-history{font-size:.72em;color:var(--muted);margin:auto;text-align:center}
-.infra-internet .network-hero{flex:.7}
+.infra-internet .metrics2{flex:0 0 auto}
+.starlink-health{display:flex;align-items:center;justify-content:space-between;gap:.3em;font-size:.76em;min-width:0;flex:none}
+.starlink-health span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.starlink-health span:last-child{flex-shrink:0}
+.starlink-health span:only-child{flex-shrink:1}
+.infra-internet .pair{font-size:.78em}
+.infra-internet .metric{padding:.36em .5em}
 .infra-internet .infra-trends{flex:1;min-height:3em}
 .infra-history-status{font-size:.67em;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
 .compact .infra-trends{min-height:2em;flex-basis:2.7em}
@@ -682,6 +692,34 @@ small{font-size:.65em;font-weight:550;color:var(--muted);letter-spacing:0}
 .favorite-button .playing-marker{position:absolute;top:.32em;right:.32em;background:var(--cyan);color:var(--bg);border-radius:20px;padding:.25em;display:grid;place-items:center;z-index:1}
 .playing-marker ha-icon{--mdc-icon-size:1em}
 .station-label,.track-details .track-title{overflow-wrap:anywhere}
+.media.extra-grid{grid-template-rows:minmax(0,2.1fr) minmax(0,1fr)}
+.media-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.28em;flex:none}
+.media-counts .metric{padding:.32em .42em}.media-counts .metric .label{font-size:.72em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.media-counts .metric b{font-size:1.2em;line-height:1.2}
+.media-list-header{display:flex;justify-content:space-between;align-items:center;gap:.3em;padding:.15em 0;border-bottom:1px solid var(--line);flex:none}
+.media-list-header b{font-size:.9em}.media-list-header .muted{font-size:.72em;white-space:nowrap}
+.media-entries{display:flex;flex-direction:column;gap:.3em;flex:1;min-height:0;justify-content:flex-start;overflow:hidden}
+.media-entry{display:flex;align-items:center;gap:.45em;padding:.35em .45em;background:rgba(0,0,0,.12);border:1px solid var(--line);border-radius:8px;flex:1;min-height:0;overflow:hidden}
+.media-entry-icon{color:var(--cyan);flex:none;display:grid;place-items:center;width:1.6em}.media-entry-icon ha-icon{--mdc-icon-size:1.25em}
+.media-entry-info{display:flex;flex-direction:column;gap:.12em;flex:1;min-width:0;overflow:hidden}
+.media-entry-info b,.media-entry-info .muted{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.media-entry-info b{font-size:.96em}.media-entry-info .muted{font-size:.75em}
+.media-entry-right{font-size:.77em;font-weight:650;white-space:nowrap;flex:none;color:var(--cyan);max-width:34%;overflow:hidden;text-overflow:ellipsis}
+.media-entry-info .track{height:.28em;margin-top:.1em}
+.media-poster{height:100%;max-height:4.2em;aspect-ratio:2/3;position:relative;flex:none;display:grid;place-items:center;background:rgba(128,128,128,.12);border-radius:5px;overflow:hidden;color:var(--muted)}
+.media-poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.media-meta{font-size:.74em;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+.download-primary{display:flex;align-items:center;gap:.6em;flex:none}.download-primary ha-icon{color:var(--cyan);--mdc-icon-size:1.8em}.download-primary>div{display:flex;align-items:baseline;gap:.45em;min-width:0}.download-primary strong{font-size:1.55em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.download-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.28em;flex:1;min-height:0}
+.download-metrics .metric{padding:.3em;min-height:0}.download-metrics .metric .label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.71em}.download-metrics .metric b{font-size:1.1em}
+.portrait .media.extra-grid{grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:minmax(0,1.25fr) minmax(0,1.05fr) minmax(0,.7fr)}
+.portrait .media-library{grid-column:span 3}.portrait .media-plex{grid-column:1/-1}
+.portrait .media-download{grid-column:span 2}.portrait .download-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.portrait .media-counts{grid-template-columns:repeat(2,minmax(0,1fr))}.portrait .plex-counts{grid-template-columns:repeat(4,minmax(0,1fr))}
+.portrait .media-plex .media-entries{flex-direction:row}.portrait .media-plex .media-entry{min-width:0}
+.portrait .download-primary{gap:.2em}.portrait .download-primary>div{display:block}.portrait .download-primary strong{display:block;font-size:1.05em}
+.tiny .media-counts .metric b{font-size:1em}.tiny .media-entry-info .muted{font-size:.66em}.tiny .media-entry-icon{display:none}.tiny .media-meta{display:none}
+
 `;
 
 // Share history responses between view mounts during automatic panel rotation.
@@ -725,9 +763,11 @@ class TBSHDisplayPanel extends HTMLElement {
     if(!config.entities || typeof config.entities!=="object")throw new Error("entities mapping required");
     this._config={...config,base_path:config.base_path||"/tbsh-display",rotate_seconds:Math.max(15,Number(config.rotate_seconds)||45)};
     this._panelKeys=Object.values(config.entities).filter(v=>typeof v==="string"&&v.includes("."));
-    this._keys=[...new Set([...this._panelKeys,...this._notificationIds(config),...(config.panel==="infrastructure"?Object.values(INFRA_ALIASES).flat():[]),config.display_settings?.sun_entity||"sun.sun"])];
+    const leagueIds=config.panel==="sport"&&config.league_next_games&&typeof config.league_next_games==="object"&&!Array.isArray(config.league_next_games)
+      ?Object.values(config.league_next_games).filter(v=>typeof v==="string"&&/^sensor\.[a-z0-9_]+$/.test(v)):[];
+    this._keys=[...new Set([...this._panelKeys,...leagueIds,...this._notificationIds(config),...(config.panel==="solar"?[config.entities.backup_load||"sensor.goodwe_back_up_load"]:[]),config.display_settings?.sun_entity||"sun.sun"])];
     this._userKey=null;this._userLoaded=false;this._loadUserPrefs();
-    this._sportAuto=config.sport_rotation!==false;this._sportPage=0;this._sportPageCounts={};clearTimeout(this._sportTimer);
+    this._sportAuto=config.panel==="media"?config.media_rotation!==false:config.sport_rotation!==false;this._sportPage=0;this._sportPageCounts={};clearTimeout(this._sportTimer);
     this._noticeHtml="";if(this.noticeDialog?.open)this._closeNotices();if(this.settingsDialog?.open)this._closeSettings();
     this._lastRefs=[];this._history=null;this._lastHistory=0;this._historyError=false;this._healthHistory=null;this._healthHistoryError=false;this._lastHealthFetch=0;this._healthPending=false;this._infraHistory=null;this._infraError=false;this._infraPending=false;this._lastInfraFetch=0;this._generation++;
 
@@ -841,11 +881,11 @@ class TBSHDisplayPanel extends HTMLElement {
   }
   _armSport(){
     clearTimeout(this._sportTimer);
-    if(this._config?.panel!=="sport"||!this._navOrder().includes("sport")||!this._sportAuto||!this.isConnected||document.hidden||this.noticeDialog?.open||this.settingsDialog?.open)return;
+    if(!["sport","media"].includes(this._config?.panel)||!this._navOrder().includes(this._config.panel)||!this._sportAuto||!this.isConnected||document.hidden||this.noticeDialog?.open||this.settingsDialog?.open)return;
     this._sportTimer=setTimeout(()=>{
       if(!document.hidden&&this.isConnected&&Object.values(this._sportPageCounts||{}).some(x=>x>1)){this._sportPage=(this._sportPage||0)+1;this._update(true);}
       this._armSport();
-    },clamp(Number(this._config.sport_rotate_seconds)||12,5,120)*1000);
+    },clamp(Number(this._config.panel==="media"?this._config.media_rotate_seconds:this._config.sport_rotate_seconds)||12,5,120)*1000);
   }
   _sportSlice(key,items,limit){
     const pages=Math.max(1,Math.ceil(items.length/limit)),pos=((this._sportPage||0)%pages+pages)%pages;
@@ -901,11 +941,7 @@ class TBSHDisplayPanel extends HTMLElement {
     }
     if(changed)this._update(true);
   }
-  _entityId(k){
-    const id=this._config?.entities?.[k],states=this._hass?.states||{};
-    if(this._config?.panel!=="infrastructure"||!id?.includes("pvenuc2")||!INFRA_ALIASES[k])return id;
-    return [id,...INFRA_ALIASES[k]].find(e=>states[e]&&str(states[e].state)!==EMPTY)||id;
-  }
+  _entityId(k){return this._config?.entities?.[k];}
   _state(k){return this._hass?.states?.[this._entityId(k)];}
   _v(k){return this._state(k)?.state;}
   _n(k){return num(this._v(k));}
@@ -940,7 +976,8 @@ class TBSHDisplayPanel extends HTMLElement {
     const hero=!allowed?"":weather?'<div class="header-hero"><b>'+scaleUnit(primary,"°C",1)+'</b><span>'+esc(labelCondition(condition))+'</span></div>':solar?'<div class="header-hero"><b>'+watts(primary)+'</b><span>Solar generation</span></div>':"";
     this.screen.classList.toggle("clock-screen",key==="clock"&&allowed);
     this.screen.classList.toggle("night",this._night(now));
-    const sportSwitch=key==="sport"&&allowed?'<div class="sport-controls"><button data-sport="prev" title="Previous sports page" aria-label="Previous sports page">'+icon("mdi:chevron-left")+'</button><button data-sport="auto" class="'+(this._sportAuto?"active":"")+'" aria-label="Automatic sports paging" aria-pressed="'+!!this._sportAuto+'">'+icon(this._sportAuto?"mdi:pause":"mdi:play")+'<span class="sport-label"> '+(this._sportAuto?"Paging":"Paused")+'</span></button><button data-sport="next" title="Next sports page" aria-label="Next sports page">'+icon("mdi:chevron-right")+'</button></div>':"";
+    const pageLabel=key==="media"?"media":"sports";
+    const sportSwitch=["sport","media"].includes(key)&&allowed?'<div class="sport-controls"><button data-sport="prev" title="Previous '+pageLabel+' page" aria-label="Previous '+pageLabel+' page">'+icon("mdi:chevron-left")+'</button><button data-sport="auto" class="'+(this._sportAuto?"active":"")+'" aria-label="Automatic '+pageLabel+' paging" aria-pressed="'+!!this._sportAuto+'">'+icon(this._sportAuto?"mdi:pause":"mdi:play")+'<span class="sport-label"> '+(this._sportAuto?"Paging":"Paused")+'</span></button><button data-sport="next" title="Next '+pageLabel+' page" aria-label="Next '+pageLabel+' page">'+icon("mdi:chevron-right")+'</button></div>':"";
     const retainedSportFocus=this.shadowRoot.activeElement?.dataset?.sport;
     this.header.innerHTML='<div class="identity">'+icon(weather?weatherIcon(condition):meta[1],solar?"sunicon":"")+'<div><div class="heading">'+esc(meta[0])+'</div><div class="sub">'+esc(this._config.location||"Tamworth")+' · '+esc(meta[2])+'</div>'+'</div></div>'+hero+weatherSwitch+sportSwitch+'<div class="top-right"><div><div class="clock">'+esc(this._hour(now))+'</div><div class="date">'+esc(this._date(now,{weekday:"short",day:"numeric",month:"short",year:"numeric"}))+'</div></div></div>';
     if(retainedSportFocus)this.header.querySelector('[data-sport="'+retainedSportFocus+'"]')?.focus({preventScroll:true});
@@ -1017,11 +1054,16 @@ class TBSHDisplayPanel extends HTMLElement {
       if(inflow>10&&outflow>10)return {text:"Both directions",value:null,dir:"none"};
       return inflow>10?{text:a,value:inflow,dir:"right"}:outflow>10?{text:b,value:outflow,dir:"left"}:{text:"Idle",value:Math.max(0,inflow,outflow),dir:"none"};
     };
+    const outage=this._gridStatus(now),island=outage.active;
     const grid=directional(n("grid_import"),n("grid_export"),"Importing","Exporting");
+    // Keep measured power even if a contradictory meter reading arrives.
+    if(island&&grid.dir==="none"&&grid.value!==null)grid.text="Disconnected";
+    else if(island)grid.text="Off-grid · check readings";
+    else if(outage.unknown)grid.text+=" · status unknown";
     const batt=directional(n("discharge"),n("charge"),"Discharging","Charging");
     const node=(cls,ic,label,value,sub="")=>`<div class="flow-node ${cls}">${icon(ic)}<div class="label">${label}</div><strong>${value}</strong>${sub?`<span class="mini">${sub}</span>`:""}</div>`;
     const arrow=(dir,c,cls)=>`<div class="arrow ${cls}" aria-hidden="true"><svg viewBox="0 0 60 24"><path d="M3 12 H57" fill="none" stroke="${dir==="none"?"var(--track)":c}" stroke-width="2.8" stroke-linecap="round"/>${dir==="right"?`<path d="M46 5 L57 12 L46 19" stroke="${c}" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`:dir==="left"?`<path d="M14 5 L3 12 L14 19" stroke="${c}" fill="none" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`:""}</svg></div>`;
-    const flow=this._panel("flow","Live energy flow","Instantaneous",`
+    const flow=this._panel("flow","Live energy flow",island?pill("Off-grid","red"):outage.unknown?pill("Grid status unknown","orange"):"Instantaneous",`
       <div class="flow-labels"><span>Generation &amp; grid</span><span>Loads &amp; storage</span></div>
       <div class="flow-map">
       ${node("solar-node","mdi:solar-power","Solar",watts(n("solar")))}
@@ -1042,7 +1084,17 @@ class TBSHDisplayPanel extends HTMLElement {
       <div class="metrics2">${metric("Usable",n("usable"),"kWh",1,"green")}${metric("Headroom",n("headroom"),"kWh",1)}</div>
       ${battSub}${pair("Temperature",scaleUnit(n("battery_temp"),"°C",1))}`);
     const minute=this._mins(now),tar=str(this._v("tariff")),tarLabel=tar===EMPTY?EMPTY:tar.replace(/_/g," ").replace(/^./,c=>c.toUpperCase());
-    const tariff=this._panel("tariff","Globird tariff","Local time",`
+    const backupLoad=num(this._noticeState(this._config.entities.backup_load||"sensor.goodwe_back_up_load")?.state);
+    const tariff=island?this._panel("tariff","Backup power",pill("Grid outage","red"),`
+      <div class="tariff-main"><b class="red">Off-grid</b><span>${esc(outage.elapsed||"—")}</span></div>
+      <div class="muted">Detected ${esc(outage.detected||"—")}</div>
+      <div class="metrics2">${metric("Backup load",backupLoad===null?null:backupLoad/1000,"kW",2)}${metric("Battery",n("soc"),"%",0,"green")}</div>
+      ${pair("Battery "+batt.text.toLowerCase(),watts(batt.value))}
+      ${pair("Usable energy estimate",scaleUnit(n("usable"),"kWh",1))}
+      ${pair("Runtime without solar",scaleUnit(runtime,"h",1))}
+      <div class="muted">At current house load; uses configured reserve. Actual backup runtime varies.</div>
+      ${pair("Solar forecast remaining",scaleUnit(n("forecast_remaining"),"kWh",1))}
+      `):this._panel("tariff","Globird tariff",outage.unknown?"Grid status unknown":"Local time",`
       <div class="tariff-main"><b class="${tar==="peak"?"red":tar==="offpeak"||tar==="off_peak"?"green":"orange"}">${esc(tarLabel)}</b><span>${num(n("rate"))===null?EMPTY:`$${fmt(n("rate"),3)}<small>/kWh</small>`}</span></div>
       <div class="tariff-timeline" aria-label="Off-peak noon to 3 pm; peak 4 pm to 11 pm"><i style="width:50%;background:var(--orange)"></i><i style="width:12.5%;background:var(--green)"></i><i style="width:4.1667%;background:var(--orange)"></i><i style="width:29.1667%;background:var(--red)"></i><i style="width:4.1666%;background:var(--orange)"></i>${minute===null?"":`<span class="marker" style="left:${clamp(minute/1440*100,0,100)}%"></span>`}</div>
       <div class="tick-labels"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
@@ -1074,9 +1126,17 @@ class TBSHDisplayPanel extends HTMLElement {
   _rows(rows,empty){return '<div class="list">'+(rows.length?rows.join(""):'<div class="empty">'+esc(empty)+'</div>')+'</div>';}
   _noticeState(id){return typeof id==="string"?this._hass?.states?.[id]:undefined;}
   _noticeValid(s){return !!s&&str(s.state)!==EMPTY;}
+  _gridStatus(now){
+    const s=this._noticeState(this._config.notifications?.grid_outage||"binary_sensor.energy_grid_outage");
+    const active=s?.state==="on",unknown=!!s&&!["on","off"].includes(s.state);
+    const t=dateMs(s?.last_changed),valid=active&&Number.isFinite(t)&&t<=now;
+    const m=valid?Math.floor((now-t)/60000):null;
+    return {active,unknown,elapsed:m===null?"":m<60?m+" min":Math.floor(m/60)+"h "+String(m%60).padStart(2,"0")+"m",
+      detected:valid?this._date(t,{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}):""};
+  }
   _notificationIds(config){
     const n=config?.notifications||{};
-    return [n.bin_day,...Object.values(n.bom_warnings||{}),...(Array.isArray(n.alerts)?n.alerts.map(a=>a?.entity):[])].filter(id=>typeof id==="string"&&id.includes("."));
+    return [n.bin_day,n.grid_outage||"binary_sensor.energy_grid_outage",...Object.values(n.bom_warnings||{}),...(Array.isArray(n.alerts)?n.alerts.map(a=>a?.entity):[])].filter(id=>typeof id==="string"&&id.includes("."));
   }
   _warnings(){
     const shared=this._config.notifications?.bom_warnings;
@@ -1122,9 +1182,12 @@ class TBSHDisplayPanel extends HTMLElement {
   _notices(now){
     const options=this._config.notifications||{},w=this._warnings(),items=[];
     let missing=w.keys.length-w.known;
+    const outage=this._gridStatus(now);
+    if(outage.active)items.push({label:"Grid outage",detail:"GoodWe off-grid"+(outage.elapsed?" · detected "+outage.elapsed+" ago":""),icon:"mdi:transmission-tower-off",severity:"critical"});
+    if(outage.unknown)missing++;
     if(w.active.length)items.push({label:w.active.length+" BOM warning"+(w.active.length===1?"":"s"),detail:w.active.join(" · "),icon:"mdi:weather-lightning",severity:"critical"});
     for(const a of Array.isArray(options.alerts)?options.alerts:[]){
-      if(!a||typeof a.entity!=="string"||typeof a.label!=="string")continue;
+      if(!a||typeof a.entity!=="string"||typeof a.label!=="string"||a.entity===(options.grid_outage||"binary_sensor.energy_grid_outage"))continue;
       const s=this._noticeState(a.entity),v=s?.state,n=num(v),when=a.when||"on";
       const valid=when==="positive"?n!==null&&n>=0:["on","off"].includes(v);
       const err=a.monitor_error?s?.attributes?.error:null,hasError=!!err&&str(err)!==EMPTY;
@@ -1141,7 +1204,7 @@ class TBSHDisplayPanel extends HTMLElement {
     const {bin,items,missing}=this._notices(now),priority=items[0],offline=this._hass?.connected===false;
     const binIcons=bin.types.filter(t=>t.days!==null&&t.days===bin.days).map(t=>'<ha-icon class="bin-icon '+t.cls+'" icon="'+esc(t.icon)+'" title="'+esc(t.label)+'"></ha-icon>').join("");
     const binChip='<span class="notice-chip bin-chip '+(bin.days!==null&&bin.days<=1?"bin-soon":"")+'">'+icon("mdi:truck-cargo-container")+"<span class=\"notice-label\">Bins · "+esc(bin.short)+'</span><span class="bin-icons">'+binIcons+'</span></span>';
-    const alertChip=priority?'<span class="notice-chip '+priority.severity+'">'+icon(priority.icon)+'<span class="notice-label long-notice">'+esc(priority.label)+'</span><span class="notice-label short-notice">'+esc(priority.severity==="critical"?"Alert":"Notice")+'</span><span class="notice-count">'+(items.length>1?"+"+(items.length-1):"")+'</span></span>':offline||missing?'<span class="notice-chip warning">'+icon("mdi:alert-circle-outline")+'<span class="notice-label long-notice">Limited alert data</span><span class="notice-label short-notice">Limited</span></span>':'<span class="notice-ok">No active alerts</span>';
+    const alertChip=priority?'<span class="notice-chip '+priority.severity+'">'+icon(priority.icon)+'<span class="notice-label long-notice">'+esc(priority.label)+'</span><span class="notice-label short-notice">'+esc(priority.label==="Grid outage"?"Grid off":priority.severity==="critical"?"Alert":"Notice")+'</span><span class="notice-count">'+(items.length>1?"+"+(items.length-1):"")+'</span></span>':offline||missing?'<span class="notice-chip warning">'+icon("mdi:alert-circle-outline")+'<span class="notice-label long-notice">Limited alert data</span><span class="notice-label short-notice">Limited</span></span>':'<span class="notice-ok">No active alerts</span>';
     const summary=(offline?"Disconnected; last reported data. ":"")+'Bin day: '+bin.short+'. '+(items.length?items.length+" active notification categories. "+priority.label+".":offline||missing?"Alert coverage incomplete.":"No active configured alerts.");
     return '<i class="dot '+(status==="Connected"?"":"off")+'" title="'+esc(status)+'" aria-label="'+esc(status)+'"></i>'+(offline?'<span class="connection-message">Offline</span>':"")+'<button class="notice-button" data-action="notices" aria-label="'+esc(summary+" View notifications")+'" title="'+esc(summary)+'" aria-haspopup="dialog">'+(priority&&priority.severity!=="info"?alertChip+binChip:binChip+alertChip)+'</button>';
   }
@@ -1215,7 +1278,7 @@ class TBSHDisplayPanel extends HTMLElement {
     return this._panel("third home-outside","Outside","WeatherFlow",'<div class="home-hero">'+icon(weatherIcon(this._v("condition")))+'<div><div class="hero-number">'+scaleUnit(n("temperature"),"°C",1)+'</div><span class="muted">'+esc(labelCondition(this._v("condition")))+'</span></div></div>'+this._gridMetrics(this._m("Feels like","feels",1),this._m("Humidity","humidity",0),this._m("Wind","wind",0),this._m("Rain today","rain",1,"cyan"))+pair("Today max / min",scaleUnit(n("temp_max"),"°",1)+" / "+scaleUnit(n("temp_min"),"°",1)))+
       this._panel("third home-sun","Sun & daylight",known?pill(up?"Daylight":"Night",up?"orange":"purple"):"",'<div class="sun-events">'+event("sunrise","next_rising","Next sunrise","mdi:weather-sunset-up")+event("sunset","next_setting","Next sunset","mdi:weather-sunset-down")+'</div><div class="sun-progress"><div class="bar-label"><span>Daylight remaining</span><strong>'+this._text("daylight_time")+'</strong></div><div class="track"><div class="fill" style="width:'+(pct===null?0:clamp(pct,0,100))+'%;background:linear-gradient(90deg,var(--orange),#ffd36c)"></div></div></div>'+pair("Today's daylight",esc(daylight)))+
       this._panel("third world-panel","World clocks","Local date & time",zone("London","Europe/London")+zone("New York","America/New_York"))+
-      this._panel("third home-energy","Energy","GoodWe",'<div class="home-energy-main"><div class="battery-ring">'+ring(n("soc"),0,100,"var(--green)",scaleUnit(n("soc"),"%",0),"Battery")+'</div><div class="home-energy-readings">'+pair("Solar",watts(n("solar")))+pair("House",watts(n("house")))+pair("Grid import",watts(n("grid_import")))+pair("Grid export",watts(n("grid_export")) )+'</div></div>')+
+      this._panel("third home-energy","Energy",this._gridStatus(now).active?pill("Off-grid","red"):this._gridStatus(now).unknown?pill("Grid status unknown","orange"):"GoodWe",'<div class="home-energy-main"><div class="battery-ring">'+ring(n("soc"),0,100,"var(--green)",scaleUnit(n("soc"),"%",0),"Battery")+'</div><div class="home-energy-readings">'+pair("Solar",watts(n("solar")))+pair("House",watts(n("house")))+pair("Grid import",watts(n("grid_import")))+pair("Grid export",watts(n("grid_export")) )+'</div></div>')+
       this._panel("third home-transport","Transport","Next reported service",'<div class="transport-item">'+icon("mdi:bus")+'<div><span class="label">Brisbane St → White St</span><b>'+scaleUnit(n("bus"),"min",0)+'</b></div></div><div class="transport-item">'+icon("mdi:train")+'<div><span class="label">Tamworth → Sydney</span><b>'+(Number.isFinite(dateMs(this._v("train")))?esc(this._date(dateMs(this._v("train")),{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})):EMPTY)+'</b></div></div>')+
       this._panel("third home-local","Home & local status","Priority",this._contextHome(now))+
       this._fuelPanel()+this._homeAircraft();
@@ -1265,31 +1328,111 @@ class TBSHDisplayPanel extends HTMLElement {
   _infraTrend(k,label,colour,min,max){
     const data=this._infraHistory,ps=data?.series?.[k]||[],good=ps.filter(p=>num(p.v)!==null),avg=good.length?good.reduce((a,p)=>a+p.v,0)/good.length:null;
     const graph=sparkline(ps,this._chartSizes?.["infra_"+k],this._base,colour,{start:data?.start,end:data?.end,gap:11*60000,min,max,label:label+" recorded five-minute means over six hours"});
-    return '<div class="infra-trend"><div class="infra-trend-label"><span>'+esc(label)+'</span><b title="'+(this._infraError?"Last recorded mean; refresh failed":"Mean of recorded samples")+'">'+(avg===null?EMPTY:fmt(avg,1)+" "+esc(this._unit(k)))+'</b></div>'+(graph?'<div class="infra-spark" data-chart-size="infra_'+k+'">'+graph+'</div>':'<div class="infra-no-history">'+(this._config.history===false?"History off":this._infraError?"History unavailable":data?"Not recorded":"Loading history")+'</div>')+'</div>';
+    return '<div class="infra-trend"><div class="infra-trend-label"><span>'+esc(label)+'</span><b title="'+(this._infraError?"Last recorded mean; refresh failed":"Mean of recorded samples")+'">'+(avg===null?EMPTY:fmt(avg,1)+" "+esc(this._unit(k)||(k==="starlink_history"?this._unit("starlink"):"")))+'</b></div>'+(graph?'<div class="infra-spark" data-chart-size="infra_'+k+'">'+graph+'</div>':'<div class="infra-no-history">'+(this._config.history===false?"History off":this._infraError?"History unavailable":data?"Not recorded":"Loading history")+'</div>')+'</div>';
+  }
+  _starlinkPanel(){
+    const conn=this._v("starlink_connection"),online=this._v("starlink_connected");
+    const states={connected:"Connected",actuator_activity:"Dish adjustment",booting:"Booting",cable_test:"Cable test",inhibit_rf:"Radio inhibited",no_downlink:"No downlink",no_pings:"No ping response",no_sats:"No satellites",obstructed:"Obstructed",searching:"Searching",sky_search:"Sky search",sleeping:"Sleeping",stowed:"Stowed",thermal_shutdown:"Thermal shutdown"};
+    const known=Object.hasOwn(states,conn), mismatch=(online==="off"&&conn==="connected")||(online==="on"&&known&&conn!=="connected");
+    const label=mismatch?"Conflicting status":known?states[conn]:online==="on"?"Connected":online==="off"?"Disconnected":"Unavailable";
+    const tone=mismatch?"orange":label==="Connected"?"green":["booting","searching","sky_search","sleeping","stowed","cable_test","actuator_activity"].includes(conn)?"orange":label==="Unavailable"?"":"red";
+    const faults=[["obstructed","Obstruction"],["signal","Weak signal"],["thermal","Dish throttle"],["psu","Power supply throttle"],["shutdown","Thermal shutdown"],["ethernet","Ethernet speed"],["mast","Mast alignment"],["motors","Motors"],["location","Unexpected location"]];
+    const active=faults.filter(([k])=>this._v("starlink_fault_"+k)==="on").map(([,label])=>label);
+    const unavailable=faults.filter(([k])=>!["on","off"].includes(this._v("starlink_fault_"+k))).length;
+    const faultText=active.length?active.length+" active · "+active.slice(0,2).join(" · ")+(active.length>2?" +"+(active.length-2):""):unavailable?"No active reported":"No active faults";
+    const healthTone=active.length?"red":unavailable?"orange":"green";
+    const up=this._n("starlink_tracked_up"),down=this._n("starlink_tracked_down");
+    const tracked=up!==null&&down!==null&&up>=0&&down>=0?up+down:null;
+    const availability=tracked!==null&&tracked>0?100*up/tracked:null;
+    const sf=this._n("starlink_signal"),ob=this._n("starlink_obstruction");
+    const signalTone=sf===null?"":sf>=90?"green":sf>=70?"orange":"red";
+    const obsTone=ob===null?"":ob===0?"green":ob<5?"orange":"red";
+    return this._panel("third infra-internet","Internet · Starlink",pill(esc(label),tone),
+      this._gridMetrics(this._m("Latency","starlink",1,"cyan"),this._m("Ping loss","starlink_loss",2),
+        this._m("Signal quality","starlink_signal",1,signalTone),this._m("Obstruction","starlink_obstruction",2,obsTone),
+        this._m("Download today","download",2,"cyan"),this._m("Upload today","upload",2,"green"))+
+      '<div class="starlink-health" title="'+esc(faultText+(unavailable?" · "+unavailable+" unavailable":""))+'"><span class="'+healthTone+'">'+esc(faultText)+'</span>'+(unavailable?'<span class="orange">'+unavailable+' unavailable</span>':'')+'</div>'+
+      pair("GPS satellites / tracked availability",fmt(this._n("starlink_gps"),0)+" / "+scaleUnit(availability,"%",2))+
+      (tracked!==null?'<div class="infra-history-status">'+fmt(tracked,1)+' h connectivity history measured</div>':'')+
+      '<div class="infra-trends">'+this._infraTrend("starlink_history","Latency · 6h recorded","var(--cyan)")+'</div>');
   }
   _infrastructure(now=Date.now()){
     const n=k=>this._n(k), val=(k,d=0)=>scaleUnit(n(k),this._unit(k),d), stamp=k=>{const t=dateMs(this._v(k));return Number.isFinite(t)?esc(this._date(t,{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"})):EMPTY;};
     const state=(k)=>{const x=this._v(k),status=str(this._v(k.replace(/_online$/,"_status")));return x==="on"||status.toLowerCase()==="online"||status.toLowerCase()==="running"?pill("Online","green"):x==="off"||status.toLowerCase()==="offline"?pill("Offline","red"):pill(status===EMPTY?"Status unavailable":esc(status));};
-    const node=(k,label,ip="")=>this._panel("third infra-host",label,(ip?esc(ip):state(k+"_online"))+(this._infraError&&this._infraHistory?" · history stale":""),'<div class="summary-line">'+state(k+"_online")+pill(this._text(k+"_version"))+pill("Updates "+fmt(n(k+"_updates"),0))+'</div><div class="host-rings">'+["cpu","memory","disk"].map((x,i)=>{const v=n(k+"_"+x),colour=v===null?"var(--track)":v>=90?"var(--red)":v>=75?"var(--orange)":i===0?"var(--cyan)":i===1?"var(--purple)":"var(--green)";return ring(v,0,100,colour,scaleUnit(v,"%",0),["CPU","Memory","Disk"][i]);}).join("")+'</div><div class="host-extra">'+pair("VMs / LXCs",fmt(n(k+"_vms"),0)+" / "+fmt(n(k+"_ct"),0))+pair("Disk free",val(k+"_free",0))+pair("IO delay",val(k+"_io",1))+pair("Load · 1m",val(k+"_load",2))+pair("Failed tasks",val(k+"_failed"))+pair("Swap",val(k+"_swap",0))+'</div><div class="infra-trends">'+this._infraTrend(k+"_cpu","CPU · 6h mean","var(--cyan)",0,100)+this._infraTrend(k+"_memory","Memory · 6h mean","var(--purple)",0,100)+'</div>');
+    const node=(k,label,ip="")=>this._panel("third infra-host",label,(ip?esc(ip):state(k+"_online"))+(this._infraError&&this._infraHistory?" · history stale":""),'<div class="summary-line">'+state(k+"_online")+pill(this._text(k+"_version"))+pill("Updates "+fmt(n(k+"_updates"),0))+'</div><div class="host-rings">'+["cpu","memory","disk"].map((x,i)=>{const v=n(k+"_"+x),colour=v===null?"var(--track)":v>=90?"var(--red)":v>=75?"var(--orange)":i===0?"var(--cyan)":i===1?"var(--purple)":"var(--green)";return ring(v,0,100,colour,scaleUnit(v,"%",0),["CPU","Memory","Disk"][i]);}).join("")+'</div><div class="host-extra">'+pair("VMs / LXCs",fmt(n(k+"_vms"),0)+" / "+fmt(n(k+"_ct"),0))+(k==="pvenuc"?pair("RAM free",val(k+"_mem_free",1)):pair("Disk free",val(k+"_free",0)))+pair("IO delay",val(k+"_io",1))+pair("Load · 1m",val(k+"_load",2))+pair("Failed tasks",val(k+"_failed"))+(k==="pvenuc"?pair("Last boot",stamp(k+"_last_boot")):pair("Swap",val(k+"_swap",0)))+'</div><div class="infra-trends">'+this._infraTrend(k+"_cpu","CPU · 6h mean","var(--cyan)",0,100)+this._infraTrend(k+"_memory","Memory · 6h mean","var(--purple)",0,100)+'</div>');
     const raw=this._attr("issues","items"),issues=Array.isArray(raw)?raw:typeof raw==="string"?raw.split(","):[];
     const tunnel=(k,label)=>{const status=str(this._v(k)),healthy=status.toLowerCase()==="healthy";return pair(label,'<span class="'+(healthy?"green":status===EMPTY?"":"orange")+'">'+esc(status)+'</span>');};
     const volume=(k,label)=>{const v=n(k);return '<div class="storage-row"><div class="bar-label"><span>'+label+'</span><b>'+scaleUnit(v,"%",0)+'</b></div><div class="track"><div class="fill" style="width:'+(v===null?0:clamp(v,0,100))+'%;background:'+(v>=90?"var(--red)":v>=75?"var(--orange)":"var(--cyan)")+'"></div></div></div>';};
     return this._panel("third","Home Assistant",this._text("ha_version"),'<div class="status-hero '+(n("issues")===0?"green":n("issues")>0?"red":"")+'">'+icon(n("issues")===0?"mdi:check-circle-outline":"mdi:alert-circle-outline")+'<div><b>'+fmt(n("issues"),0)+'</b><span class="label">Integrations reporting issues</span></div></div><div class="issue-list">'+issues.slice(0,5).map(x=>pill(esc(str(x).replaceAll("_"," ")),"red")).join("")+(issues.length>5?pill("+"+(issues.length-5)+" more"):"")+'</div>'+this._gridMetrics(this._m("Integrations","ha_integrations"),this._m("Updates","ha_updates"),this._m("Database","ha_db"),metric("Uptime",n("ha_uptime"),"h",0))+pair("Last successful backup",stamp("backup")))+
-      node("pvenuc","Proxmox · pvenuc2","192.168.1.150")+node("pvetbsh","Proxmox · pveTBSH")+
+      node("pvenuc","Proxmox · pvenuc","192.168.1.150")+node("pvetbsh","Proxmox · pveTBSH")+
       this._panel("third","Network","UniFi",'<div class="network-hero">'+icon("mdi:router-network")+'<div><span class="label">Active WAN</span><strong>'+this._text("wan")+'</strong></div></div><div class="network-speed">'+this._m("Speed test ↓","speed_down",0,"cyan")+this._m("Speed test ↑","speed_up",0,"green")+'</div>'+this._gridMetrics(this._m("Live download","wan_down",0,"cyan"),this._m("Live upload","wan_up",0,"green"))+pair("Main / IoT Wi-Fi clients",fmt(n("wifi"),0)+" / "+fmt(n("iot"),0))+pair("Speed test ping",val("speed_ping",1)))+
-      this._panel("third infra-internet","Internet","Starlink",'<div class="network-hero">'+icon("mdi:satellite-variant")+'<div><span class="label">Latency</span><strong>'+val("starlink",1)+'</strong></div></div>'+this._gridMetrics(this._m("Download today","download",2,"cyan"),this._m("Upload today","upload",2,"green"),this._m("Uptime","starlink_uptime",1),this._m("Packet loss","starlink_loss",1))+pair("Speed test ping",val("speed_ping",1))+'<div class="infra-trends">'+this._infraTrend("starlink","Latency · 6h mean","var(--cyan)")+'</div>')+
+      this._starlinkPanel()+
       this._panel("third","Storage & remote access","TheCube2 · Cloudflare",volume("nas_1","Volume 1")+volume("nas_2","Volume 2")+volume("nas_4","Volume 4")+tunnel("tunnel_ha","Home Assistant")+tunnel("tunnel_lab","Homelab"));
   }
-  _media(){
+  _media(now=Date.now()){
+    this._sportPageCounts={};
     const n=k=>this._n(k),v=(k,d=0)=>scaleUnit(n(k),this._unit(k),d);
-    const hero=(ic,label,value)=>'<div class="media-hero">'+icon(ic)+'<div><span class="label">'+esc(label)+'</span><strong>'+value+'</strong></div></div>';
-    const connectivity=k=>this._v(k)==="on"?pill("Connected","green"):this._v(k)==="off"?pill("Disconnected","red"):pill("Connection unknown");
-    const arr=(k,label,count,ic)=>this._panel("third",label,connectivity(k+"_online"),hero(ic,count,v(k+"_count"))+this._gridMetrics(this._m("Queue",k+"_queue"),this._m("Wanted",k+"_wanted"),this._m("Missing",k+"_missing"),this._m("Health warnings",k+"_warnings"))+pair("Library free",v(k+"_disk",1))+pair("Version",this._text(k+"_version")));
-    return arr("sonarr","Sonarr","Series","mdi:television-classic")+arr("radarr","Radarr","Movies","mdi:movie-open-outline")+
-      this._panel("third","Plex","Playback",hero("mdi:plex","Active streams",v("plex_streams"))+this._gridMetrics(this._m("Direct play","plex_direct"),this._m("Transcodes","plex_transcodes"),this._m("Direct stream","plex_direct_stream"),this._m("Bandwidth","plex_bandwidth",1))+pair("Server",this._text("plex_online")))+
-      this._panel("third","qBittorrent",this._text("q_status"),hero("mdi:download-network","Download",v("q_down",1))+this._gridMetrics(this._m("Upload","q_up",1),this._m("Active","q_active"),this._m("Completed","q_completed"),this._m("Errors","q_errors"))+pair("Connection",this._text("q_connection")))+
-      this._panel("third","SABnzbd",this._text("sab_status"),hero("mdi:download","Download",v("sab_speed",1))+this._gridMetrics(this._m("Queue","sab_queue"),this._m("Remaining","sab_left",1),this._m("Today","sab_today",1),this._m("This month","sab_month",1))+pair("Disk free",v("sab_disk",1)))+
-      this._panel("third","JDownloader",connectivity("jd_online"),hero("mdi:cloud-download","Download",v("jd_speed",1))+this._gridMetrics(this._m("Online clients","jd_clients"),this._m("Indexers","prowlarr_count"),this._m("Indexer errors","prowlarr_errors"))+pair("Status",this._text("jd_status"))+pair("Prowlarr",connectivity("prowlarr_online")));
+    const data=this._state("media_data"),attrs=data?.attributes||{},stamp=dateMs(attrs.updated_at);
+    const fresh=!!data&&["ready","partial"].includes(data.state)&&Number.isFinite(stamp)&&stamp<=now+60000&&now-stamp<15*60000;
+    const dateLabel=x=>{if(typeof x!=="string")return "Date unavailable";if(/^\d{4}-\d{2}-\d{2}$/.test(x)){const t=Date.parse(x+"T12:00:00Z");return Number.isFinite(t)?new Intl.DateTimeFormat("en-AU",{day:"numeric",month:"short",timeZone:"UTC"}).format(t):"Date unavailable";}const t=dateMs(x);return Number.isFinite(t)?this._date(t,{day:"numeric",month:"short",...(this._day(t).slice(0,4)!==this._day(now).slice(0,4)?{year:"numeric"}:{})}):"Date unavailable";};
+    const safePoster=x=>typeof x==="string"&&/^\/local\/tbsh-display\/media-art\/[0-9a-f]{24}\.(?:jpg|png|webp)$/.test(x);
+    const status=k=>this._v(k)==="on"?pill("Connected","green"):this._v(k)==="off"?pill("Disconnected","red"):pill("Connection unknown");
+    const fallback=(app,mode)=>{
+      const k=app+"_"+mode,s=this._state(k),count=n(k);
+      const available=!!s&&str(s.state)!==EMPTY;
+      if(!available)return {ok:false,items:[],count:null,error:"Source unavailable"};
+      if(mode==="queue")return {ok:count===0,items:[],count,error:count===0?"":"Queue details require API"};
+      const raw=s.attributes?.data;
+      if(!Array.isArray(raw))return {ok:count===0,items:[],count,error:"Title details unavailable"};
+      const isTV=app==="sonarr",items=raw.slice(0,100).filter(r=>r&&typeof r==="object"&&!r.title_default&&(str(r.title)!==EMPTY||str(r.episode)!==EMPTY)).map(r=>({title:str(r.title)!==EMPTY?r.title:r.episode,detail:[r.number,str(r.title)!==EMPTY?r.episode:"Series title unavailable"].map(str).filter(s=>s!==EMPTY).join(" · "),date:r.airdate,kind:isTV?"tv":"movie"}));
+      const upcoming=mode==="upcoming"?items.filter(r=>Number.isFinite(dateMs(r.date))&&(isTV?dateMs(r.date)>=now:this._day(dateMs(r.date))>=this._day(now))).sort((a,b)=>dateMs(a.date)-dateMs(b.date)):items;
+      return {ok:true,items:upcoming,count:mode==="upcoming"?upcoming.length:count,error:"",fallback:true};
+    };
+    const source=(app,mode)=>{
+      const a=attrs[app+"_"+mode];
+      if(fresh&&a?.ok===true&&Array.isArray(a.items))return {ok:true,items:a.items.slice(0,24),count:num(a.count),error:""};
+      if(app!=="plex"){
+        const f=fallback(app,mode);
+        if(f.ok||f.count!==null)return f;
+      }
+      return {ok:false,items:[],count:null,error:fresh&&a?.error?str(a.error):"API data unavailable"};
+    };
+    const countText=s=>s.count===null?EMPTY:fmt(s.count,0);
+    const metric=(label,value,colour="")=>'<div class="metric"><span class="label">'+esc(label)+'</span><b class="'+colour+'">'+esc(value)+'</b></div>';
+    const rowsLimit=this._tiny?1:this._distance||this._compact||this._portrait?2:4;
+    const empty=(s,msg)=>'<div class="empty">'+esc(!s.ok?s.error||"Source unavailable":s.count>0?"No item details returned":msg)+'</div>';
+    const row=(r,mode,poster=false)=>{
+      const name=str(r?.title),detail=str(r?.detail),p=num(r?.progress),label=str(r?.status),eta=str(r?.eta),kind=r?.kind==="tv"?"tv":"movie",pic=poster&&safePoster(r?.poster);
+      return '<div class="media-entry">'+(poster?'<div class="media-poster">'+icon(kind==="tv"?"mdi:television-classic":"mdi:movie-outline")+(pic?'<img data-fallback alt="" loading="lazy" decoding="async" src="'+esc(r.poster)+'">':"")+'</div>':'<div class="media-entry-icon">'+icon(kind==="tv"?"mdi:television-classic":"mdi:movie-outline")+'</div>')+'<div class="media-entry-info"><b title="'+esc(name)+'">'+esc(name)+'</b>'+(detail!==EMPTY?'<span class="muted" title="'+esc(detail)+'">'+esc(detail)+'</span>':"")+(mode==="queue"?'<span class="muted">'+esc(label)+(eta!==EMPTY?' · '+esc(eta):"")+'</span>'+(p!==null?'<div class="track"><div class="fill" style="background:var(--cyan);width:'+clamp(p,0,100)+'%"></div></div>':""):"")+'</div><div class="media-entry-right">'+(mode==="queue"?(p===null?EMPTY:fmt(p,0)+"%"):esc(dateLabel(r.date)))+'</div></div>';
+    };
+    const pages=(key,groups,limit)=>{
+      const all=groups.flatMap(g=>Array.from({length:Math.max(1,Math.ceil(g.data.items.length/limit))},(_,page)=>({...g,page,pages:Math.max(1,Math.ceil(g.data.items.length/limit))})));
+      const idx=((this._sportPage||0)%all.length+all.length)%all.length,g=all[idx];
+      this._sportPageCounts[key]=all.length;
+      const rows=g.data.items.slice(g.page*limit,(g.page+1)*limit);
+      return {g,rows,mark:(idx+1)+"/"+all.length};
+    };
+    const arr=(app,label)=>{
+      const groups=[["upcoming","Upcoming"],["wanted","Wanted"],["queue","Download queue"]].map(([mode,label])=>({mode,label,data:source(app,mode)}));
+      const {g,rows,mark}=pages(app,groups,rowsLimit),full=g.data.count!==null&&g.data.count>g.data.items.length;
+      const header='<div class="media-list-header"><b>'+esc(g.label)+'</b><span class="muted">'+esc(countText(g.data))+(g.data.fallback?" · HA":"")+' · '+mark+'</span></div>';
+      return this._panel("third media-library",label,status(app+"_online"),
+        '<div class="media-counts">'+metric(app==="sonarr"?"Series":"Movies",fmt(n(app+"_count"),0),"cyan")+metric("Upcoming",countText(groups[0].data))+metric("Wanted",countText(groups[1].data),"orange")+metric("Queue",countText(groups[2].data))+'</div>'+header+
+        (rows.length?'<div class="media-entries">'+rows.map(r=>row(r,g.mode)).join("")+'</div>':empty(g.data,g.mode==="queue"?"Queue empty":g.mode==="upcoming"?"No upcoming releases":"No wanted items"))+
+        '<div class="media-meta">'+(full?'Showing '+g.data.items.length+' of '+g.data.count+' · ':"")+(g.data.fallback?"Existing HA entity · ":"")+'Free '+v(app+"_disk",1)+' · '+(n(app+"_warnings")===null?"Warnings unknown":fmt(n(app+"_warnings"),0)+" warnings")+'</div>');
+    };
+    const plexGroups=[{mode:"recent",label:"Television",data:source("plex","tv")},{mode:"recent",label:"Movies",data:source("plex","movies")}];
+    const plex=pages("plex",plexGroups,rowsLimit);
+    const streams='<div class="media-counts plex-counts">'+metric("Streams",fmt(n("plex_streams"),0),"cyan")+metric("Direct",fmt(n("plex_direct"),0))+metric("Transcode",fmt(n("plex_transcodes"),0),"orange")+metric("Mbps",fmt(n("plex_bandwidth"),1))+'</div>';
+    const plexPanel=this._panel("third media-library media-plex","Recently added to Plex",this._text("plex_online"),streams+
+      '<div class="media-list-header"><b>'+plex.g.label+'</b><span class="muted">'+plex.mark+'</span></div>'+
+      (plex.rows.length?'<div class="media-entries">'+plex.rows.map(r=>row(r,"recent",true)).join("")+'</div>':empty(plex.g.data,"No recent additions"))+
+      '<div class="media-meta">'+(fresh?"API updated "+esc(this._date(stamp,{hour:"2-digit",minute:"2-digit",hourCycle:"h23"})):"Plex details unavailable · check API sensor")+'</div>');
+    const download=(label,hint,iconName,key,metrics,footer)=>this._panel("third media-download",label,hint,'<div class="download-primary">'+icon(iconName)+'<div><span class="label">Download</span><strong>'+v(key,1)+'</strong></div></div><div class="download-metrics">'+metrics.join("")+'</div><div class="media-meta">'+footer+'</div>');
+    return arr("sonarr","Sonarr")+arr("radarr","Radarr")+plexPanel+
+      download("qBittorrent",this._text("q_status"),"mdi:download-network","q_down",[this._m("Upload","q_up",1),this._m("Active","q_active"),this._m("Completed","q_completed"),this._m("Errors","q_errors")],"Connection: "+this._text("q_connection"))+
+      download("SABnzbd",this._text("sab_status"),"mdi:download","sab_speed",[this._m("Queue","sab_queue"),this._m("Remaining","sab_left",1),this._m("Today","sab_today",1),this._m("This month","sab_month",1)],"Disk free: "+v("sab_disk",1))+
+      download("JDownloader",status("jd_online"),"mdi:cloud-download","jd_speed",[this._m("Clients","jd_clients"),this._m("Indexers","prowlarr_count"),this._m("Indexer errors","prowlarr_errors")],"Prowlarr: "+status("prowlarr_online")+" · "+this._text("jd_status"));
   }
   _sport(now){
     this._sportPageCounts={};
@@ -1306,36 +1449,141 @@ class TBSHDisplayPanel extends HTMLElement {
     };
     const days=clamp(Number(this._config.recent_results_days)||30,1,365);
     const keys=Object.keys(this._config.entities).filter(k=>k.startsWith("team_"));
-    const aliases={teamtracker_sydneyswans:"sports_radar_afl_swans",teamtracker_newcastleknights:"sports_radar_nrl_knights",teamtracker_newenglandpatriots:"sports_radar_nfl_nepatriots",teamtracker_newyorkyankees:"sports_radar_mlb_nyyankees",teamtracker_nswwaratahs:"sports_radar_rugby_waratahs"};
-    const teams=[],seenTeam=new Set();
-    const text=(...a)=>a.map(str).find(v=>v!==EMPTY)||EMPTY;
-    const valid=(s)=>{const t=dateMs(s?.attributes?.date);return s?.state==="IN"||s?.state==="PRE"&&Number.isFinite(t)&&t>=now||s?.state==="POST"&&Number.isFinite(t)&&t<=now&&now-t<=days*86400000;};
-    // Radar takes priority for the same match; a valid live legacy reading beats a non-live Radar reading.
-    for(const k of keys.sort((a,b)=>Number(this._config.entities[b].includes("sports_radar"))-Number(this._config.entities[a].includes("sports_radar")))){
-      const s=this._state(k);if(!valid(s))continue;
-      const a=s.attributes||{},t=dateMs(a.date),preferred=aliases[this._config.entities[k].split(".")[1]];
-      if(preferred){const p=this._hass.states["sensor."+preferred];if(valid(p)&&p.state===s.state&&Number.isFinite(t)&&Math.abs(dateMs(p.attributes?.date)-t)<21600000)continue;}
-      const name=text(a.team_name,a.team_long_name,a.team_abbr,a.friendly_name),opp=text(a.opponent_name,a.opponent_long_name,a.opponent_abbr);
-      const key=[name.toLowerCase(),opp.toLowerCase()].sort().join("|")+"|"+(Number.isFinite(t)?this._day(t):"live");
-      if(seenTeam.has(key))continue;seenTeam.add(key);
-      const venue=[str(a.venue),str(a.location)].filter((v,i,all)=>v!==EMPTY&&all.indexOf(v)===i).join(" · ");
-      teams.push({s:s.state,name,opp,t,score:num(a.team_score)!==null&&num(a.opponent_score)!==null?fmt(a.team_score)+" : "+fmt(a.opponent_score):EMPTY,clock:text(a.clock),venue,league:text(a.league_name,a.league),teamLogo:a.team_logo,oppLogo:a.opponent_logo});
-    }
-    const live=teams.filter(x=>x.s==="IN").sort((a,b)=>a.t-b.t),upcoming=teams.filter(x=>x.s==="PRE").sort((a,b)=>a.t-b.t),featuredPage=this._sportSlice("feature",live.length?live:upcoming.slice(0,1),1),feature=featuredPage.items[0];
-    const featureBody=feature?'<div class="feature-match"><div class="feature-date '+(feature.s==="IN"?"green":"cyan")+'">'+esc(feature.s==="IN"?"LIVE · "+feature.clock:this._date(feature.t,{weekday:"short",day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}))+'</div><div class="feature-teams"><div class="feature-team">'+this._logo(feature.teamLogo,feature.name)+'<b>'+esc(feature.name)+'</b></div><div class="feature-score">'+(feature.s==="IN"?esc(feature.score):"v")+'</div><div class="feature-team">'+this._logo(feature.oppLogo,feature.opp)+'<b>'+esc(feature.opp)+'</b></div></div><div class="feature-venue">'+icon("mdi:map-marker-outline")+' '+esc(feature.venue||"Venue unavailable")+'</div>'+(feature.league!==EMPTY?'<div class="muted">'+esc(feature.league)+'</div>':"")+'</div>':'<div class="empty">No live or upcoming team games returned</div>';
-    const games=(state)=>{
-      const all=state==="PRE"?[...live.filter(x=>x!==feature),...upcoming.filter(x=>x!==feature)]:teams.filter(x=>x.s===state).sort((a,b)=>b.t-a.t);
-      const page=this._sportSlice(state,all,this._distance?2:this._compact?2:3),rows=page.items;
-      const hint=all.length+(state==="POST"?" results · "+days+"d":" games")+(page.hint?" · "+page.hint:"");
-      const panel=body=>this._panel("third matches",state==="POST"?"Recent results":"Other games",hint,body);
-      if(!rows.length)return panel('<div class="empty">'+(state==="IN"?"No live games":state==="PRE"?"No other games returned":"No dated results in the last "+days+" days")+'</div>');
-      return panel('<div class="match-list '+(rows.length===1?'single':'many')+'">'+rows.map(x=>{
-        const date=Number.isFinite(x.t)?this._date(x.t,state==="POST"?{day:"numeric",month:"short",year:"numeric"}:{weekday:"short",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}):"Date unavailable";
-        const team=(name,logo)=>'<div class="match-team">'+this._logo(logo,name)+'<span title="'+esc(name)+'">'+esc(name)+'</span></div>';
-        return '<div class="match-row"><div class="match-date"><span>'+esc(x.s==="IN"?"LIVE · "+x.clock:date)+'</span>'+(x.league!==EMPTY?'<small>'+esc(x.league)+'</small>':"")+'</div><div class="match-body"><div class="match-teams">'+team(x.name,x.teamLogo)+team(x.opp,x.oppLogo)+'</div><div class="match-score '+(x.s==="IN"?"green":"")+'">'+(x.s==="PRE"?icon("mdi:calendar-clock"):esc(x.score))+'</div></div>'+(x.s==="PRE"?'<div class="match-venue" title="'+esc(x.venue||"Venue unavailable")+'">'+icon("mdi:map-marker-outline")+'<span>'+esc(x.venue||"Venue unavailable")+'</span></div>':"")+'</div>';
-      }).join("")+'</div>');
+    const teams=[];
+    const matchKeys=a=>{
+      const normal=v=>str(v).toLowerCase().replace(/[^a-z0-9]/g,"");
+      const names=side=>[a[side+"_name"],a[side+"_long_name"],a[side+"_abbr"]].map(normal).filter(Boolean);
+      return {id:str(a.event_id),sport:str(a.sport_path||a.sport),leagueKey:str(a.league_path||a.league),nameKeys:names("team"),oppKeys:names("opponent")};
     };
-    return this._panel("third matches",feature?.s==="IN"?"Live now":"Next match",live.length?live.length+" live"+(featuredPage.hint?" · "+featuredPage.hint:""):"My teams",featureBody)+games("PRE")+games("POST")+renderEvents("today","Today",r=>r.day<=today)+renderEvents("tomorrow","Tomorrow",r=>r.day===tomorrow)+renderEvents("later","Coming up",r=>r.day>tomorrow);
+    const overlap=(x,y)=>x.some(z=>y.includes(z));
+    const sameTeams=(a,b)=>(overlap(a.nameKeys,b.nameKeys)&&overlap(a.oppKeys,b.oppKeys))||(overlap(a.nameKeys,b.oppKeys)&&overlap(a.oppKeys,b.nameKeys));
+    const sameGame=(a,b)=>{
+      if(a.id!==EMPTY&&a.id===b.id&&a.sport!==EMPTY&&a.sport===b.sport&&a.leagueKey!==EMPTY&&a.leagueKey===b.leagueKey)return true;
+      if(!Number.isFinite(a.t)||a.t!==b.t)return false;
+      if(a.sport!==EMPTY&&b.sport!==EMPTY&&a.sport!==b.sport)return false;
+      if(a.race||b.race)return !!(a.race&&b.race&&a.event!==EMPTY&&a.event===b.event&&a.leagueKey!==EMPTY&&a.leagueKey===b.leagueKey);
+      return sameTeams(a,b);
+    };
+    const text=(...a)=>a.map(str).find(v=>v!==EMPTY)||EMPTY;
+    const makeMatch=(s,competition=null)=>{
+      const a=s.attributes||{},t=dateMs(a.date),clock=str(a.clock);
+      const timeTbc=/\b(tbd|tba|tbc)\b|to be (determined|announced|confirmed)/i.test(clock);
+      const name=competition?text(a.team_long_name,a.team_name,a.team_abbr):text(a.team_name,a.team_long_name,a.team_abbr,a.friendly_name);
+      const opp=competition?text(a.opponent_long_name,a.opponent_name,a.opponent_abbr):text(a.opponent_name,a.opponent_long_name,a.opponent_abbr);
+      const season=/pre[-_ ]?season/i.test(String(a.season||""))?"Preseason":/post[-_ ]?season|playoffs/i.test(String(a.season||""))?"Postseason":"";
+      const race=!!competition&&(/racing|motorsport/i.test(String(a.sport_path||a.sport||""))||/^(f1|formula[ -]?1|nascar.*)$/i.test(competition.trim()));
+      const rawScore=v=>str(v).match(/^(?:[+-]?infinity)$/i)?EMPTY:str(v);
+      const teamScore=rawScore(a.team_score),oppScore=rawScore(a.opponent_score);
+      const reportedScore=teamScore!==EMPTY||oppScore!==EMPTY?teamScore+" : "+oppScore:EMPTY;
+      const numericScore=num(a.team_score)!==null&&num(a.opponent_score)!==null?fmt(a.team_score)+" : "+fmt(a.opponent_score):EMPTY;
+      const won=v=>v===true||(typeof v==="string"&&v.toLowerCase()==="true");
+      return {s:s.state,name,opp,t,score:race?EMPTY:competition?reportedScore:numericScore,clock,venue:[str(a.venue),str(a.location)].filter((v,i,arr)=>v!==EMPTY&&arr.indexOf(v)===i).join(" · "),league:competition||text(a.league_name,a.league),teamLogo:a.team_logo,oppLogo:a.opponent_logo,timeTbc,season,competition:!!competition,race,event:str(a.event_name),teamWinner:won(a.team_winner),oppWinner:won(a.opponent_winner),...matchKeys(a)};
+    };
+    const cancelled=x=>/postpon|cancel|abandon/i.test(x.clock);
+    const isUpcoming=x=>x.s==="PRE"&&Number.isFinite(x.t)&&(x.t>=now||x.timeTbc&&this._day(x.t)===today);
+    const hasDetails=x=>x.name!==EMPTY&&x.opp!==EMPTY||x.race&&(x.event!==EMPTY||x.name!==EMPTY||x.opp!==EMPTY);
+    const isActive=x=>!cancelled(x)&&hasDetails(x)&&(x.s==="IN"||isUpcoming(x));
+    const isRecent=x=>x.s==="POST"&&Number.isFinite(x.t)&&x.t<=now&&now-x.t<=days*86400000;
+    // A league's last completed event is worth keeping even across the off-season.
+    // Do not treat an invalid/contradictory future POST date as a previous result.
+    const isLeagueFinal=x=>x.s==="POST"&&!cancelled(x)&&hasDetails(x)&&(!Number.isFinite(x.t)||x.t<=now);
+    // Prefer Radar when the same fixture is present in multiple favourite-team sources.
+    // Do not drop distinct fixtures merely because their start times fall on the same day.
+    for(const k of keys.sort((a,b)=>Number(this._config.entities[b].includes("sports_radar"))-Number(this._config.entities[a].includes("sports_radar")))){
+      const s=this._state(k);if(!s)continue;
+      const row=makeMatch(s);
+      if(!isActive(row)&&!isRecent(row))continue;
+      const duplicate=teams.find(x=>sameGame(x,row));
+      if(duplicate){
+        if(duplicate.s!=="IN"&&row.s==="IN")Object.assign(duplicate,row);
+      }else teams.push(row);
+    }
+    // One row per configured competition, even when the sensor has no current fixture.
+    // The featured rotation uses a separate deduplicated pool so league matches
+    // remain discoverable in the dedicated competition panel.
+    const leagueFixtures=[],leagueMatches=[],leagueMap=this._config.league_next_games;
+    const leagueConfigured=leagueMap!==undefined&&leagueMap!==null&&typeof leagueMap==="object"&&!Array.isArray(leagueMap);
+    if(leagueConfigured){
+      for(const [label,id] of Object.entries(leagueMap)){
+        if(typeof id!=="string"||!/^sensor\.[a-z0-9_]+$/.test(id)){
+          leagueFixtures.push({league:label,status:"Invalid sensor configuration"});continue;
+        }
+        const s=this._hass?.states?.[id];
+        if(!s||str(s.state)===EMPTY){leagueFixtures.push({league:label,status:s?"Sensor unavailable":"Sensor not found"});continue;}
+        const row=makeMatch(s,label);
+        if(isLeagueFinal(row)){leagueFixtures.push(row);continue;}
+        if(!isActive(row)){
+          const status=cancelled(row)?"Postponed or cancelled":row.s==="PRE"&&!Number.isFinite(row.t)?"Fixture date unavailable":row.s==="PRE"&&isUpcoming(row)?"Match details unavailable":row.s==="POST"?"Completed event details unavailable":"No upcoming or completed event returned";
+          leagueFixtures.push({league:label,status});continue;
+        }
+        const duplicate=teams.find(x=>["IN","PRE"].includes(x.s)&&sameGame(x,row))||leagueMatches.find(x=>sameGame(x,row));
+        leagueFixtures.push(duplicate?.s==="IN"&&row.s!=="IN"?{...duplicate,league:label,season:row.season}:{...row});
+        if(duplicate){
+          if(duplicate.s!=="IN"&&row.s==="IN")Object.assign(duplicate,row,{competition:!!duplicate.competition});
+          else {duplicate.league=label;if(duplicate.s==="PRE"){duplicate.timeTbc=row.timeTbc;duplicate.season=row.season;}}
+        }else leagueMatches.push(row);
+      }
+    }
+    // Keep the paged competition list in the same order as the main dashboard.
+    // Inactive rows rank last even when the source currently reports PRE/POST.
+    const leagueRank=x=>x.status?3:x.s==="IN"?0:x.s==="PRE"?1:x.s==="POST"?2:3;
+    leagueFixtures.sort((a,b)=>{
+      const rank=leagueRank(a),other=leagueRank(b);
+      if(rank!==other)return rank-other;
+      if(rank<3){
+        const missingA=!Number.isFinite(a.t),missingB=!Number.isFinite(b.t);
+        if(missingA!==missingB)return Number(missingA)-Number(missingB);
+        if(!missingA&&a.t!==b.t)return rank===2?b.t-a.t:a.t-b.t;
+      }
+      return a.league.localeCompare(b.league,"en-AU");
+    });
+    const byTime=(a,b)=>(Number.isFinite(a.t)?a.t:Infinity)-(Number.isFinite(b.t)?b.t:Infinity)||a.name.localeCompare(b.name)||a.opp.localeCompare(b.opp);
+    const live=[...teams,...leagueMatches].filter(x=>x.s==="IN").sort(byTime);
+    const upcoming=[...teams,...leagueMatches].filter(x=>x.s==="PRE").sort(byTime);
+    // Live matches appear first, then every upcoming match in chronological order.
+    // Both sets stay eligible even while another event is live.
+    const featurePool=[...live,...upcoming];
+    const featuredPage=this._sportSlice("feature",featurePool,1),feature=featuredPage.items[0];
+    const matchDate=(x,showYear=true)=>{
+      if(!Number.isFinite(x.t))return "Date unavailable";
+      const options={weekday:"short",day:"numeric",month:"short",...(showYear?{year:"numeric"}:{})};
+      return x.timeTbc?this._date(x.t,options)+" · Time TBC":this._date(x.t,{...options,hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+    };
+    const matchLeague=x=>[x.league,x.season].filter(v=>v&&v!==EMPTY).join(" · ");
+    const liveText=x=>x.clock===EMPTY?"LIVE":"LIVE · "+x.clock;
+    const teamRow=(name,logo,won=false)=>'<div class="match-team">'+this._logo(logo,name)+'<span title="'+esc(name)+'">'+esc(name)+'</span>'+(won?'<small class="league-winner">Winner</small>':"")+'</div>';
+    const raceDrivers=x=>[x.name!==EMPTY?teamRow(x.name,x.teamLogo,x.s==="POST"&&x.teamWinner):"",x.opp!==EMPTY?teamRow(x.opp,x.oppLogo,x.s==="POST"&&x.oppWinner):""].join("");
+    const featureRace=x=>'<div class="feature-match race-feature"><div class="feature-date '+(x.s==="IN"?"green":"cyan")+'">'+esc(x.s==="IN"?liveText(x):matchDate(x,true))+'</div><div class="race-feature-name">'+esc(x.event===EMPTY?x.league:x.event)+'</div><div class="match-teams">'+raceDrivers(x)+'</div><div class="feature-venue">'+icon("mdi:map-marker-outline")+' '+esc(x.venue||"Venue unavailable")+'</div><div class="muted">'+esc(matchLeague(x))+'</div></div>';
+    const featureBody=feature?feature.race?featureRace(feature):'<div class="feature-match"><div class="feature-date '+(feature.s==="IN"?"green":"cyan")+'">'+esc(feature.s==="IN"?liveText(feature):matchDate(feature,true))+'</div><div class="feature-teams"><div class="feature-team">'+this._logo(feature.teamLogo,feature.name)+'<b>'+esc(feature.name)+'</b></div><div class="feature-score">'+(feature.s==="IN"?esc(feature.score):"v")+'</div><div class="feature-team">'+this._logo(feature.oppLogo,feature.opp)+'<b>'+esc(feature.opp)+'</b></div></div><div class="feature-venue">'+icon("mdi:map-marker-outline")+' '+esc(feature.venue||"Venue unavailable")+'</div>'+(feature.league!==EMPTY?'<div class="muted">'+esc(matchLeague(feature))+'</div>':"")+'</div>':'<div class="empty">No live or upcoming games returned</div>';
+    const renderMatch=(x,leagueRow=false)=>{
+      if(x.status)return '<div class="match-row league-row inactive"><div class="match-date"><strong>'+esc(x.league)+'</strong></div><div class="league-status">'+esc(x.status)+'</div></div>';
+      const date=x.s==="POST"?(Number.isFinite(x.t)?this._date(x.t,{day:"numeric",month:"short",year:"numeric"}):"Date unavailable"):matchDate(x);
+      const status=x.s==="IN"?liveText(x):leagueRow&&x.s==="POST"?"FINAL · "+date:date;
+      const head=leagueRow?'<strong>'+esc(matchLeague(x))+'</strong><small class="'+(x.s==="IN"?"green":"")+'">'+esc(status)+'</small>':'<span>'+esc(status)+'</span>'+(x.league!==EMPTY?'<small>'+esc(matchLeague(x))+'</small>':"");
+      const venue=(x.s==="PRE"||leagueRow)?'<div class="match-venue" title="'+esc(x.venue||"Venue unavailable")+'">'+icon("mdi:map-marker-outline")+'<span>'+esc(x.venue||"Venue unavailable")+'</span></div>':"";
+      if(x.race){
+        const drivers=raceDrivers(x);
+        return '<div class="match-row league-row"><div class="match-date">'+head+'</div>'+(x.event!==EMPTY?'<div class="league-event">'+esc(x.event)+'</div>':"")+(drivers?'<div class="match-teams">'+drivers+'</div>':x.s==="POST"?'<div class="league-status">Result details unavailable</div>':"")+venue+'</div>';
+      }
+      return '<div class="match-row'+(leagueRow?' league-row':'')+'"><div class="match-date">'+head+'</div><div class="match-body"><div class="match-teams">'+teamRow(x.name,x.teamLogo,leagueRow&&x.s==="POST"&&x.teamWinner)+teamRow(x.opp,x.oppLogo,leagueRow&&x.s==="POST"&&x.oppWinner)+'</div><div class="match-score '+(x.s==="IN"?"green":"")+'">'+(x.s==="PRE"?icon("mdi:calendar-clock"):leagueRow&&x.s==="POST"&&x.score===EMPTY?'<small class="muted">Score unavailable</small>':esc(x.score))+'</div></div>'+venue+'</div>';
+    };
+    const list=rows=>'<div class="match-list '+(rows.length===1?'single':'many')+'">'+rows.map(x=>renderMatch(x)).join("")+'</div>';
+    const pageLimit=this._distance?2:this._compact?2:3;
+    const results=teams.filter(x=>x.s==="POST").sort((a,b)=>b.t-a.t),resultsPage=this._sportSlice("POST",results,pageLimit);
+    const resultsPanel=this._panel("third matches","Recent results",results.length+" results · "+days+"d"+(resultsPage.hint?" · "+resultsPage.hint:""),resultsPage.items.length?list(resultsPage.items):'<div class="empty">No dated results in the last '+days+' days</div>');
+    let competitionsPanel;
+    if(leagueFixtures.length){
+      const page=this._sportSlice("competitions",leagueFixtures,pageLimit);
+      competitionsPanel=this._panel("third matches competitions","Competition fixtures",leagueFixtures.length+" leagues"+(page.hint?" · "+page.hint:""),'<div class="match-list '+(page.items.length===1?'single':'many')+'">'+page.items.map(x=>renderMatch(x,true)).join("")+'</div>');
+    }else if(!leagueConfigured){
+      competitionsPanel=this._panel("third matches competitions","Competition fixtures","Not configured",'<div class="empty league-unconfigured">Add the league_next_games mapping to your display Sport card.</div>');
+    }else{
+      // An explicitly empty mapping disables the competition list.
+      const other=featurePool.filter(x=>x!==feature),page=this._sportSlice("PRE",other,pageLimit);
+      competitionsPanel=this._panel("third matches","Other games",other.length+" games"+(page.hint?" · "+page.hint:""),page.items.length?list(page.items):'<div class="empty">No other games returned</div>');
+    }
+    const featureHint=featurePool.length?((featuredPage.hint||'<span class="sport-page">1/1</span>')+(feature?.competition?" · League":" · My teams")+(feature?.s==="IN"?" · Live":"")):"0 games";
+    return this._panel("third matches",feature?.s==="IN"?"Live now":"Next match",featureHint,featureBody)+competitionsPanel+resultsPanel+renderEvents("today","Today",r=>r.day<=today)+renderEvents("tomorrow","Tomorrow",r=>r.day===tomorrow)+renderEvents("later","Coming up",r=>r.day>tomorrow);
   }
   _clock(now=Date.now()){
     const hhmm=this._hour(now),[h,m]=hhmm.split(":").map(Number),style=this._pref("clock_style","words");
@@ -1503,7 +1751,7 @@ class TBSHDisplayPanel extends HTMLElement {
   async _fetchInfraHistory(){
     if(!this.isConnected||document.hidden||this._config?.panel!=="infrastructure"||this._config.history===false||!this._hass?.callWS||this._hass.connected===false||this._infraPending)return;
     const now=Date.now();
-    const keys=["pvenuc_cpu","pvenuc_memory","pvetbsh_cpu","pvetbsh_memory","starlink"],mapping=Object.fromEntries(keys.map(k=>[k,this._entityId(k)]).filter(([,id])=>typeof id==="string"));
+    const keys=["pvenuc_cpu","pvenuc_memory","pvetbsh_cpu","pvetbsh_memory","starlink_history"],mapping=Object.fromEntries(keys.map(k=>[k,this._entityId(k)||(k==="starlink_history"?this._entityId("starlink"):null)]).filter(([,id])=>typeof id==="string"));
     const ids=[...new Set(Object.values(mapping))],sig=ids.join("|");
     if(!ids.length||this._infraSignature===sig&&now-(this._lastInfraFetch||0)<600000)return;
     this._infraSignature=sig;this._lastInfraFetch=now;this._infraPending=true;

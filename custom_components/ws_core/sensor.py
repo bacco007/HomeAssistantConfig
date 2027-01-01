@@ -258,12 +258,9 @@ from .sensor_status import status_text, unknown_status
 
 _LOGGER = logging.getLogger(__name__)
 
-_HEAT_NOTE = "Below 27 °C or 40% humidity this formula does not apply, so this shows the air temperature."
 # Feels-like sensors that show the air temperature when their formula does not apply.
 _FEELS_LIKE_NOTES: dict[str, str] = {
-    KEY_HEAT_INDEX: _HEAT_NOTE,
-    KEY_THW_INDEX: _HEAT_NOTE,
-    KEY_THSW_INDEX: _HEAT_NOTE,
+    KEY_HEAT_INDEX: ("Below 27 °C or 40% humidity this formula does not apply, so this shows the air temperature."),
     KEY_WIND_CHILL: (
         "Wind chill applies only at 10 °C or below with wind above 4.8 km/h, so this shows the air temperature."
     ),
@@ -1102,6 +1099,9 @@ class WSSensor(RestoreEntity, CoordinatorEntity, SensorEntity):
         if native is None and "maturity" not in attrs:
             for key, value in unknown_status(self._desc.key, self.coordinator, self.coordinator.data or {}).items():
                 attrs.setdefault(key, value)
+        elif self._desc.key in (KEY_THW_INDEX, KEY_THSW_INDEX):
+            # Defined at every temperature; kept because automations check it on all feels-like sensors
+            attrs["formula_applies"] = True
         elif self._desc.key in _FEELS_LIKE_NOTES:
             out_of_range = self._desc.key in ((self.coordinator.data or {}).get(KEY_FEELS_LIKE_AIR_TEMP) or ())
             attrs["formula_applies"] = not out_of_range

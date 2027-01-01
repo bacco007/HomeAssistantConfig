@@ -10,7 +10,6 @@ cards:
   - !include '/config/ui/cards/untappd/project_52/beer_list.yaml'
   - !include '/config/ui/cards/untappd/history/annual.yaml'
   - !include '/config/ui/cards/untappd/history/monthly.yaml'
-  - !include '/config/ui/cards/untappd/history/progression.yaml'
   - !include '/config/ui/cards/untappd/history/checkins.yaml'
   - !include '/config/ui/cards/untappd/history/unique_beers.yaml'
   - !include '/config/ui/cards/untappd/history/badges.yaml'

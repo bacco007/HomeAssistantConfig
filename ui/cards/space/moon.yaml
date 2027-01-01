@@ -10,8 +10,7 @@ cards:
         background: var(--ha-card-background);
         opacity: 1;
       }
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
     card_mod:
       style: |-
         ha-card {
@@ -19,55 +18,91 @@ cards:
           min-width: 0;
           overflow: hidden;
         }
-    content: |-
-      {% macro metric(label, value, colour='var(--primary-text-color)', detail='') %}
-        <div style="background:rgba(128,128,128,.065);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
-          <div class="text-xs opacity-70">{{ label | e }}</div>
-          <div class="text-lg font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value | e }}</div>
-          {% if detail %}<div class="text-xs opacity-70">{{ detail | e }}</div>{% endif %}
-        </div>
-      {% endmacro %}
-      {% macro val(id, suffix='', decimals=0) %}
-        {%- set s=states(id)|float(none) -%}
-        {{- ('%.*f' | format(decimals,s)) ~ suffix if s is not none else '—' -}}
-      {% endmacro %}
-      {% macro dateval(id, pattern='%a %H:%M') %}
-        {%- set d=as_datetime(states(id),none) -%}
-        {{- as_local(d).strftime(pattern) if d is not none else '—' -}}
-      {% endmacro %}
-      {% macro bar(label, value, colour='#60a5fa') %}
-        <div class="mt-2">
-          <div class="flex justify-between gap-2 text-xs"><span>{{ label | e }}</span><span class="font-semibold">{{ (value|round(0)|int|string) ~ '%' if value is not none else '—' }}</span></div>
-          <div style="height:6px;border-radius:9px;background:rgba(128,128,128,.18);margin-top:4px;overflow:hidden">
-            {% if value is not none %}<div style="height:100%;width:{{ [100,[0,value]|max]|min }}%;background:{{ colour }};border-radius:9px"></div>{% endif %}
-          </div>
-        </div>
-      {% endmacro %}
+    content: |
+      <div style="padding:8px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums"><div data-main>Waiting for data…</div></div>
+    parse_jinja: false
+    entities:
+      - sensor.astroweather_backyard_moon_constellation
+      - sensor.astroweather_backyard_moon_distance
+      - sensor.astroweather_deep_sky_darkness
+      - sensor.astroweather_moon_next_full_moon
+      - sensor.astroweather_moon_next_new_moon
+      - sensor.astroweather_moon_next_rising
+      - sensor.astroweather_moon_next_setting
+      - sensor.astroweather_moon_phase
+      - sensor.astroweather_sun_next_rising_astronomical
+      - sensor.astroweather_sun_next_setting_astronomical
+      - sensor.moon
+      - sensor.tbsmarthome_sun_astronomical_night
+    bindings:
+      - selector: '[data-main]'
+        type: html
+        bind: |
+          const raw = id => hass.states[id]?.state;
+          const attributesFor = id => hass.states[id]?.attributes || {};
+          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+          const available = id => usable(raw(id));
+          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+          const countFmt = v => fmt(count(v));
+          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+          const reading = (id,places=1,kind='number') => {
+            if(!available(id))return '—';
+            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+            if(kind==='state')return title(v);
+            if(kind==='version')return String(v);
+            if(kind==='count')return countFmt(v);
+            if(n===null)return '—';
+            return fmt(n,places)+(usable(unit)?' '+unit:'');
+          };
+          const timestamp = v => {
+            if(!usable(v))return null;
+            const num=numeric(v);
+            if(num!==null)return num>0&&num<8.64e15?(num<1e11?num*1000:num):null;
+            const t=typeof v==='string'?Date.parse(v):NaN;return Number.isFinite(t)&&t>0?t:null;
+          };
+          const localTime = (v,year=false) => {
+            const t=timestamp(v); if(t===null)return '—';
+            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+          };
+          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
 
-      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
-      {% set p='sensor.astroweather_' %}
-      {% set phase=states('sensor.moon') %}
-      {% set phases=['new_moon','waxing_crescent','first_quarter','waxing_gibbous','full_moon','waning_gibbous','last_quarter','waning_crescent'] %}
-      {% set moon_icon='mdi:moon-'~phase|replace('_','-') if phase in phases else 'mdi:moon-waning-crescent' %}
-      <div class="flex items-center gap-3 rounded-lg p-3" style="background:rgba(167,139,250,.09)">
-        <ha-icon icon="{{ moon_icon }}" style="color:#c4b5fd;--mdc-icon-size:42px"></ha-icon>
-        <div class="flex-1"><div class="text-sm opacity-75">{{ phase|replace('_',' ')|title|e if phase in phases else 'Moon phase unavailable' }}</div>
-        <div class="text-2xl font-semibold">{{ val(p~'moon_phase','%',1) }}</div><div class="text-xs opacity-60">Illumination</div></div>
-      </div>
-      <div class="grid grid-cols-2 gap-2 mt-2">
-        {{ metric('Next moonrise',dateval(p~'moon_next_rising')) }}
-        {{ metric('Next moonset',dateval(p~'moon_next_setting')) }}
-        {{ metric('Distance',val(p~'backyard_moon_distance',' km')) }}
-        {{ metric('Constellation',states(p~'backyard_moon_constellation') if has_value(p~'backyard_moon_constellation') else '—') }}
-        {{ metric('Next new moon',dateval(p~'moon_next_new_moon','%d %b %H:%M')) }}
-        {{ metric('Next full moon',dateval(p~'moon_next_full_moon','%d %b %H:%M')) }}
-      </div>
-      <div class="text-sm font-semibold mt-3 mb-2">Astronomical darkness</div>
-      <div class="grid grid-cols-2 gap-2">
-        {{ metric('Next astronomical dusk',dateval(p~'sun_next_setting_astronomical')) }}
-        {{ metric('Next astronomical dawn',dateval(p~'sun_next_rising_astronomical')) }}
-        {{ metric('Astronomical night',val('sensor.tbsmarthome_sun_astronomical_night',' h',1)) }}
-        {% set seconds=states(p~'deep_sky_darkness')|float(none) %}
-        {{ metric('Deep-sky darkness',('%0.1f h'|format(seconds/3600)) if seconds is not none else '—') }}
-      </div>
-      </div>
+          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+
+          const tz=hass.config?.time_zone||'Australia/Sydney';
+          const day = v => {const t=timestamp(v);if(t===null)return '';try{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(t).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;}catch{return '';}};
+          const hm = v => {const t=timestamp(v);if(t===null)return '—';try{return new Intl.DateTimeFormat('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t);}catch{return '—';}};
+          const list = (id,k) => {const a=get(id,k);return Array.isArray(a)?a.filter(object):null;};
+          const first = (...v) => v.find(usable)??'—';
+          const joined = (...v) => v.filter(usable).join(' · ');
+          const valueUnit = (v,u,d=0) => numeric(v)===null?'—':fmt(v,d)+(u?' '+u:'');
+          const val = (id,u,d=0) => valueUnit(raw(id),attributesFor(id).unit_of_measurement||u,d);
+          const textRow = (label,details,right='',colour=BLUE) => box('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(label)+'</strong>'+ (details?note(details):'')+'</div><strong style="text-align:right;min-width:0;overflow-wrap:anywhere;color:'+colour+'">'+esc(right)+'</strong></div>');
+          const linkOk = v => typeof v==='string'&&/^https?:\/\//i.test(v);
+
+          const phase=raw('sensor.moon'),illum=percent(raw('sensor.astroweather_moon_phase')),dark=nn(raw('sensor.astroweather_deep_sky_darkness'));
+          return box('<div style="display:flex;align-items:center;gap:10px"><ha-icon icon="'+(['new_moon','waxing_crescent','first_quarter','waxing_gibbous','full_moon','waning_gibbous','last_quarter','waning_crescent'].includes(phase)?'mdi:moon-'+phase.replaceAll('_','-'):'mdi:moon-waning-crescent')+'" style="--mdc-icon-size:36px;color:'+PURPLE+'"></ha-icon><div><strong>'+esc(['new_moon','waxing_crescent','first_quarter','waxing_gibbous','full_moon','waning_gibbous','last_quarter','waning_crescent'].includes(phase)?title(phase):'Moon phase unavailable')+'</strong>'+note(illum===null?'Illumination unavailable':fmt(illum,1)+'% illuminated')+'</div></div>')+grid([
+          tile('Next moonrise',localTime(raw('sensor.astroweather_moon_next_rising'))),tile('Next moonset',localTime(raw('sensor.astroweather_moon_next_setting'))),tile('Distance',val('sensor.astroweather_backyard_moon_distance','km')),tile('Constellation',first(raw('sensor.astroweather_backyard_moon_constellation'))),tile('Next new moon',localTime(raw('sensor.astroweather_moon_next_new_moon'))),tile('Next full moon',localTime(raw('sensor.astroweather_moon_next_full_moon')))])+heading('Dark sky')+grid([tile('Next astronomical dusk',localTime(raw('sensor.astroweather_sun_next_setting_astronomical'))),tile('Next astronomical dawn',localTime(raw('sensor.astroweather_sun_next_rising_astronomical'))),tile('Astronomical night',val('sensor.tbsmarthome_sun_astronomical_night','h',1)),tile('Deep-sky darkness',valueUnit(dark===null?null:dark/3600,'h',1))]);

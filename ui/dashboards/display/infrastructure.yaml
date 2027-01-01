@@ -12,7 +12,7 @@ cards:
     rotate_seconds: 45
     display_settings: !include /config/ui/dashboards/display/common/display_settings.yaml
     notifications: !include /config/ui/dashboards/display/common/notifications.yaml
-  # Six hours of 5-minute Recorder means; no raw state history.
+    # Six hours of 5-minute Recorder means; no raw state history.
     history: true
     entities:
       issues: sensor.integrations_with_issues
@@ -27,26 +27,26 @@ cards:
       starlink: sensor.starlink_ping
       download: sensor.starlink_download_daily
       upload: sensor.starlink_upload_daily
-      pvenuc_status: sensor.node_pvenuc2_status
-      pvenuc_cpu: sensor.node_pvenuc2_cpu_used
-      pvenuc_memory: sensor.node_pvenuc2_memory_used_percentage
-      pvenuc_disk: sensor.node_pvenuc2_disk_used_percentage
-      pvenuc_vms: sensor.node_pvenuc2_virtual_machines_running
+      pvenuc_status: sensor.node_pvenuc_status_2
+      pvenuc_cpu: sensor.node_pvenuc_cpu_used_2
+      pvenuc_memory: sensor.node_pvenuc_memory_used_percentage_2
+      pvenuc_disk: sensor.node_pvenuc_disk_used_percentage_2
+      pvenuc_vms: sensor.node_pvenuc_virtual_machines_running_2
       pvetbsh_status: sensor.node_pvetbsh_status
       pvetbsh_cpu: sensor.node_pvetbsh_cpu_used
       pvetbsh_memory: sensor.node_pvetbsh_memory_used_percentage
       pvetbsh_disk: sensor.node_pvetbsh_disk_used_percentage
       pvetbsh_vms: sensor.node_pvetbsh_virtual_machines_running
       backup: sensor.backup_last_successful_automatic_backup
-      pvenuc_version: sensor.node_pvenuc2_version
-      pvenuc_updates: sensor.node_pvenuc2_total_updates
-      pvenuc_ct: sensor.node_pvenuc2_containers_running
-      pvenuc_free: sensor.node_pvenuc2_disk_free
-      pvenuc_load: sensor.node_pvenuc2_load_average_1_min
-      pvenuc_io: sensor.node_pvenuc2_io_delay
-      pvenuc_failed: sensor.node_pvenuc2_failed_tasks
-      pvenuc_swap: sensor.node_pvenuc2_swap_used_percentage
-      pvenuc_online: binary_sensor.node_pvenuc2_status
+      pvenuc_version: sensor.node_pvenuc_version_2
+      pvenuc_updates: sensor.node_pvenuc_total_updates_2
+      pvenuc_ct: sensor.node_pvenuc_containers_running_2
+      pvenuc_mem_free: sensor.node_pvenuc_memory_free_2
+      pvenuc_load: sensor.node_pvenuc_load_average_1_min_2
+      pvenuc_io: sensor.node_pvenuc_io_delay_2
+      pvenuc_failed: sensor.node_pvenuc_failed_tasks_2
+      pvenuc_last_boot: sensor.node_pvenuc_last_boot
+      pvenuc_online: binary_sensor.node_pvenuc_status_2
       pvetbsh_version: sensor.node_pvetbsh_version
       pvetbsh_updates: sensor.node_pvetbsh_total_updates
       pvetbsh_ct: sensor.node_pvetbsh_containers_running
@@ -68,3 +68,21 @@ cards:
       nas_1: sensor.thecube2_volume_1_volume_used
       nas_2: sensor.thecube2_volume_2_volume_used
       nas_4: sensor.thecube2_volume_4_volume_used
+      # Live dish telemetry and sparse recorded snapshots.
+      starlink_history: sensor.starlink_sample_ping
+      starlink_connection: sensor.starlink_roof_connection_state
+      starlink_connected: binary_sensor.starlink_connectivity
+      starlink_signal: sensor.starlink_roof_signal_quality
+      starlink_obstruction: sensor.starlink_roof_obstruction
+      starlink_gps: sensor.starlink_roof_gps_satellites
+      starlink_tracked_up: sensor.starlink_connectivity_connected
+      starlink_tracked_down: sensor.starlink_connectivity_disconnected
+      starlink_fault_obstructed: binary_sensor.starlink_obstructed
+      starlink_fault_signal: binary_sensor.starlink_roof_signal_lower_than_predicted
+      starlink_fault_thermal: binary_sensor.starlink_thermal_throttle
+      starlink_fault_psu: binary_sensor.starlink_roof_power_supply_thermal_throttle
+      starlink_fault_shutdown: binary_sensor.starlink_roof_thermal_shutdown
+      starlink_fault_ethernet: binary_sensor.starlink_ethernet_speeds
+      starlink_fault_mast: binary_sensor.starlink_mast_near_vertical
+      starlink_fault_motors: binary_sensor.starlink_motors_stuck
+      starlink_fault_location: binary_sensor.starlink_unexpected_location

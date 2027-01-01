@@ -1,10 +1,90 @@
 ---
 type: vertical-stack
 cards:
-  - type: custom:tailwindcss-template-card
-    ignore_line_breaks: true
+  - type: custom:tailwind-template-card
+    parse_jinja: false
+    entities:
+      - sensor.energy_battery_daily_minutes_above_90
+      - sensor.energy_battery_daily_minutes_below_20
+      - sensor.energy_battery_daily_soc_average
+      - sensor.energy_battery_daily_soc_maximum
+      - sensor.energy_battery_daily_soc_minimum
+    actions:
+      - selector: '[data-entity]'
+        type: click
+        call: moreInfo(this.dataset.entity)
+    bindings:
+      - selector: '[data-reading]'
+        type: text
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const n = num(this.dataset.reading);
+          if (n === null || (this.dataset.nonnegative === 'true' && n < 0)) return '—';
+          const value = n * Number(this.dataset.factor || '1');
+          const prefix = this.dataset.prefix || '';
+          const rendered = value.toFixed(Number(this.dataset.decimals || '1'));
+          return (prefix === '$' && rendered.startsWith('-') ? '-$' + rendered.slice(1) : prefix + rendered) + (this.dataset.unit || '');
+      - selector: '[data-bar]'
+        type: style
+        bind: |
+          const num = id => {
+            const raw = hass.states[id]?.state;
+            if (typeof raw !== 'string' || raw.trim() === '') return null;
+            const n = Number(raw);
+            return Number.isFinite(n) ? n : null;
+          };
+          const n = num(this.dataset.bar);
+          const ids = (this.dataset.compare || '').split(',').filter(Boolean);
+          const max = this.dataset.limitEntity ? num(this.dataset.limitEntity) :
+            this.dataset.limit ? Number(this.dataset.limit) :
+            Math.max(0.1, ...ids.map(id => num(id)).filter(n => n !== null && n >= 0));
+          if (n === null || n < 0 || max === null || max <= 0) return 'width:0%;background:' + this.dataset.colour;
+          return 'width:' + Math.min(100, Math.max(0, n / max * 100)) + '%;background:' + this.dataset.colour;
     content: |-
-      {% macro val(e,d=1,u='',scale=1) %}{% if is_number(states(e)) %}{{ (states(e)|float / scale)|round(d) }}{{ u }}{% else %}—{% endif %}{% endmacro %}<div class="p-4"><div class="text-xs uppercase tracking-widest opacity-60">Utilisation</div><div class="text-lg font-semibold mb-3">Daily SOC range</div><div class="mb-3"><div class="flex justify-between text-sm"><span>Minimum</span><b>{{ val('sensor.energy_battery_daily_soc_minimum',2,'%',1) }}</b></div><div class="h-2 rounded-full bg-white/10 mt-1 overflow-hidden">{% if is_number(states('sensor.energy_battery_daily_soc_minimum')) %}<div class="h-full rounded-full" style="background:#4ade80;width:{{ [[states('sensor.energy_battery_daily_soc_minimum')|float / (100) * 100,0]|max,100]|min }}%"></div>{% endif %}</div></div><div class="mb-3"><div class="flex justify-between text-sm"><span>Average</span><b>{{ val('sensor.energy_battery_daily_soc_average',2,'%',1) }}</b></div><div class="h-2 rounded-full bg-white/10 mt-1 overflow-hidden">{% if is_number(states('sensor.energy_battery_daily_soc_average')) %}<div class="h-full rounded-full" style="background:#4ade80;width:{{ [[states('sensor.energy_battery_daily_soc_average')|float / (100) * 100,0]|max,100]|min }}%"></div>{% endif %}</div></div><div class="mb-3"><div class="flex justify-between text-sm"><span>Maximum</span><b>{{ val('sensor.energy_battery_daily_soc_maximum',2,'%',1) }}</b></div><div class="h-2 rounded-full bg-white/10 mt-1 overflow-hidden">{% if is_number(states('sensor.energy_battery_daily_soc_maximum')) %}<div class="h-full rounded-full" style="background:#4ade80;width:{{ [[states('sensor.energy_battery_daily_soc_maximum')|float / (100) * 100,0]|max,100]|min }}%"></div>{% endif %}</div></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Minutes above 90%</span><b>{{ val('sensor.energy_battery_daily_minutes_above_90',0,' min',1) }}</b></div><div class="flex justify-between py-2 border-b border-white/10"><span class="opacity-70">Minutes below 20%</span><b>{{ val('sensor.energy_battery_daily_minutes_below_20',0,' min',1) }}</b></div></div>
+      <div class="@container p-3 min-w-0 space-y-2">
+      <div class="text-base font-semibold mb-3">Daily SOC range</div>
+      <button type="button" data-entity="sensor.energy_battery_daily_soc_minimum" aria-label="Minimum: details" class="w-full text-left px-0 py-1 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <div class="flex justify-between gap-2 text-sm">
+      <span>Minimum</span>
+      <span class="font-semibold tabular-nums" style="color:#60a5fa" data-reading="sensor.energy_battery_daily_soc_minimum" data-unit="%" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      <div class="h-2 rounded-full mt-1.5 overflow-hidden" style="background:rgba(128,128,128,.18)">
+      <div class="h-full rounded-full" data-bar="sensor.energy_battery_daily_soc_minimum" data-colour="#60a5fa" data-limit="100" style="width:0%;background:#60a5fa"></div>
+      </div>
+      </button>
+      <button type="button" data-entity="sensor.energy_battery_daily_soc_average" aria-label="Average: details" class="w-full text-left px-0 py-1 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <div class="flex justify-between gap-2 text-sm">
+      <span>Average</span>
+      <span class="font-semibold tabular-nums" style="color:#4ade80" data-reading="sensor.energy_battery_daily_soc_average" data-unit="%" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      <div class="h-2 rounded-full mt-1.5 overflow-hidden" style="background:rgba(128,128,128,.18)">
+      <div class="h-full rounded-full" data-bar="sensor.energy_battery_daily_soc_average" data-colour="#4ade80" data-limit="100" style="width:0%;background:#4ade80"></div>
+      </div>
+      </button>
+      <button type="button" data-entity="sensor.energy_battery_daily_soc_maximum" aria-label="Maximum: details" class="w-full text-left px-0 py-1 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:none;color:inherit">
+      <div class="flex justify-between gap-2 text-sm">
+      <span>Maximum</span>
+      <span class="font-semibold tabular-nums" style="color:#a78bfa" data-reading="sensor.energy_battery_daily_soc_maximum" data-unit="%" data-decimals="1" data-factor="1" data-prefix="" data-nonnegative="true">—</span></div>
+      <div class="h-2 rounded-full mt-1.5 overflow-hidden" style="background:rgba(128,128,128,.18)">
+      <div class="h-full rounded-full" data-bar="sensor.energy_battery_daily_soc_maximum" data-colour="#a78bfa" data-limit="100" style="width:0%;background:#a78bfa"></div>
+      </div>
+      </button>
+      <div class="grid grid-cols-2 gap-2">
+      <button type="button" data-entity="sensor.energy_battery_daily_minutes_above_90" aria-label="Minutes above 90%: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Minutes above 90%</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:#4ade80" data-reading="sensor.energy_battery_daily_minutes_above_90" data-unit=" min" data-decimals="0" data-factor="1" data-prefix="" data-nonnegative="false">—</span></div>
+      </button>
+      <button type="button" data-entity="sensor.energy_battery_daily_minutes_below_20" aria-label="Minutes below 20%: details" class="w-full text-left rounded-lg p-2 min-w-0 focus-visible:outline cursor-pointer" style="border:0;background:rgba(128,128,128,.08);color:inherit">
+      <div class="text-xs opacity-75">Minutes below 20%</div>
+      <div class="text-lg leading-tight mt-1">
+      <span class="font-semibold tabular-nums" style="color:#fbbf24" data-reading="sensor.energy_battery_daily_minutes_below_20" data-unit=" min" data-decimals="0" data-factor="1" data-prefix="" data-nonnegative="false">—</span></div>
+      </button>
+      </div>
+      </div>
   - type: entities
     title: Daily utilisation
     show_header_toggle: false
@@ -28,10 +108,10 @@ cards:
       - entity: sensor.energy_battery_soc_midnight
         name: Midnight
       - entity: sensor.energy_battery_soc_free_start
-        name: "12:00"
+        name: '12:00'
       - entity: sensor.energy_battery_soc_free_end
-        name: "15:00"
+        name: '15:00'
       - entity: sensor.energy_battery_soc_peak_start
-        name: "16:00"
+        name: '16:00'
       - entity: sensor.energy_battery_soc_evening_end
-        name: "21:00"
+        name: '21:00'

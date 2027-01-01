@@ -1,14 +1,95 @@
 ---
 alias: "[HA DB] Purge Orphaned Entities from Database"
-description: Purge Orphaned Entities from Database
+description: >-
+  Manually purge history for explicitly selected entities that are
+  still reported as orphaned. Irreversible; review the entity IDs,
+  verify their integrations are not temporarily missing, and back up
+  Recorder before confirming.
 icon: mdi:delete-sweep
+mode: single
+max_exceeded: silent
+
+fields:
+  entity_ids:
+    name: Reviewed orphan entity IDs
+    description: Enter exact entity IDs, separated by spaces, commas or new lines.
+    required: true
+    selector:
+      text:
+        multiline: true
+  confirm_purge:
+    name: Confirm permanent history deletion
+    description: Remove all Recorder state history for the specified entities.
+    required: true
+    default: false
+    selector:
+      boolean:
+
 sequence:
+  - variables:
+      requested: >-
+        {{ entity_ids.replace(',', ' ').split() | unique | list
+           if entity_ids is defined and entity_ids is string
+           else [] }}
+
+  - if:
+      - condition: template
+        value_template: >-
+          {{ confirm_purge | default(false) is not sameas true
+             or requested | count == 0
+             or requested | count > 50
+             or requested | select('match', '^[a-z0-9_]+[.][a-z0-9_]+$')
+                | list | count != requested | count }}
+    then:
+      - stop: "Select 1–50 exact entity IDs and explicitly confirm the purge."
+        error: true
+
+  - condition: state
+    entity_id: input_boolean.ha_startup_pending
+    state: "off"
+    for:
+      minutes: 5
+
+  # Fresh read-only check. Do not trust a previously cached audit.
   - action: homeassistant.list_orphaned_database_entities
     response_variable: orphaned
+
+  - if:
+      - condition: template
+        value_template: >-
+          {{ not (orphaned is mapping
+             and orphaned.get('count') is integer
+             and orphaned.get('count') >= 0
+             and orphaned.get('entities') is sequence
+             and orphaned.get('entities') is not string
+             and orphaned.get('entities') is not mapping
+             and orphaned.get('count') == orphaned.get('entities') | count) }}
+    then:
+      - stop: "The orphan audit returned invalid data; no history was purged."
+        error: true
+
+  - variables:
+      rejected: >-
+        {%- set ns = namespace(items=[]) -%}
+        {%- for entity in requested -%}
+          {%- if entity not in orphaned.entities or states[entity] is not none -%}
+            {%- set ns.items = ns.items + [entity] -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {{- ns.items -}}
+
+  - if:
+      - condition: template
+        value_template: "{{ rejected | count > 0 }}"
+    then:
+      - stop: >-
+          No history purged. Selected entities are no longer missing:
+          {{ rejected | join(', ') }}
+        error: true
+
+  # Only exact, non-empty, explicitly approved IDs reach this action.
   - action: recorder.purge_entities
     target:
-      entity_id: |
-        {{ orphaned.entities }}
+      entity_id: "{{ requested }}"
     data:
       keep_days: 0
-mode: single

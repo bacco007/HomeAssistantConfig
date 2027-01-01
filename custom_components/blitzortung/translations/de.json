@@ -1,0 +1,165 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "W\u00e4hle die Art der Konfiguration f\u00fcr die Blitzortung-Integration.\n\nDie Daten f\u00fcr diese Integration liefert ein \u00f6ffentlicher MQTT-Server, der eigens f\u00fcr dieses Projekt betrieben wird. Sein Betrieb kostet jeden Monat Geld. Wenn du die Integration n\u00fctzlich findest, unterst\u00fctze bitte den Betrieb des Servers unter [buymeacoffee.com/emrk]({donate_url}).",
+        "data": {
+          "config_type": "Art der Konfiguration"
+        },
+        "data_description": {
+          "config_type": "Die Integration kann mit festen Koordinaten arbeiten oder einer Standort-Entit\u00e4t folgen."
+        }
+      },
+      "entity": {
+        "data": {
+          "location_entity": "Standort-Entit\u00e4t"
+        },
+        "data_description": {
+          "location_entity": "Die Entit\u00e4t vom Typ `device_tracker`, `person` oder `zone`, deren Standort die Integration verwendet."
+        }
+      },
+      "coordinates": {
+        "data": {
+          "name": "Name der Integrationsinstanz",
+          "location": "Standort"
+        },
+        "data_description": {
+          "name": "Der Name, den die Integration f\u00fcr diese Konfiguration verwendet.",
+          "location": "Der Standort, f\u00fcr den Blitze erfasst werden."
+        }
+      },
+      "reconfigure": {
+        "description": "Konfiguration f\u00fcr {name} aktualisieren.",
+        "data": {
+          "location": "Standort"
+        },
+        "data_description": {
+          "location": "Der Standort, f\u00fcr den Blitze erfasst werden."
+        }
+      }
+    },
+    "error": {
+      "entity_without_unique_id": "Die ausgew\u00e4hlte Entit\u00e4t hat keine eindeutige ID. Bitte verwende eine andere Entit\u00e4t.",
+      "entity_without_coordinates": "Die ausgew\u00e4hlte Entit\u00e4t liefert keine Koordinaten."
+    },
+    "abort": {
+      "already_configured": "Der Dienst ist bereits konfiguriert",
+      "reconfigure_successful": "Die Neukonfiguration war erfolgreich",
+      "reconfigure_not_supported": "Eintr\u00e4ge, die auf einer Entit\u00e4t beruhen, k\u00f6nnen nicht neu konfiguriert werden."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Blitzortung-Optionen",
+        "data": {
+          "radius": "Erfassungsradius f\u00fcr Blitze",
+          "time_window": "Zeitfenster",
+          "max_tracked_lightnings": "Maximale Anzahl an Blitzen"
+        },
+        "data_description": {
+          "radius": "Radius des Kreises, in dem Blitze erfasst werden.",
+          "time_window": "Wie lange erfasste Blitze erhalten bleiben, in Minuten.",
+          "max_tracked_lightnings": "Maximale Anzahl der verfolgten Blitze. Bei 0 werden keine Entit\u00e4ten f\u00fcr einzelne Blitzeinschl\u00e4ge angelegt (die Sensoren funktionieren weiterhin)."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "mqtt_connect_not_ready": {
+      "message": "Verbindung zum MQTT-Server von Blitzortung fehlgeschlagen: {error}"
+    },
+    "no_coordinates_from_entity": {
+      "message": "Die Entit\u00e4t {location_entity} liefert keine Koordinaten."
+    }
+  },
+  "selector": {
+    "config_type": {
+      "options": {
+        "entity": "Standort-Entit\u00e4t",
+        "coordinates": "Koordinaten"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "azimuth": {
+        "name": "Blitz-Azimut",
+        "state_attributes": {
+          "lat": {
+            "name": "Breitengrad"
+          },
+          "lon": {
+            "name": "L\u00e4ngengrad"
+          }
+        }
+      },
+      "counter": {
+        "name": "Blitzz\u00e4hler"
+      },
+      "distance": {
+        "name": "Blitzentfernung",
+        "state_attributes": {
+          "lat": {
+            "name": "Breitengrad"
+          },
+          "lon": {
+            "name": "L\u00e4ngengrad"
+          }
+        }
+      }
+    }
+  },
+  "issues": {
+    "max_tracked_lightnings_warning": {
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "Eine gro\u00dfe Anzahl verfolgter Blitze ({tracked_lightnings}) kann zu h\u00f6herem Speicherverbrauch, einer instabilen Oberfl\u00e4che oder unkontrolliertem Wachstum der Datenbank f\u00fchren.\n\nW\u00e4hle, ob du die Anzahl der verfolgten Blitze verringern oder das Problem ignorieren m\u00f6chtest. Du kannst die Anzahl auch selbst in den Optionen des Eintrags \u00e4ndern.",
+            "menu_options": {
+              "confirm": "Auf {max_tracked_lightnings} verringern",
+              "ignore": "Ignorieren"
+            }
+          }
+        },
+        "abort": {
+          "issue_ignored": "Problem wird ignoriert",
+          "entry_not_found": "Der Konfigurationseintrag existiert nicht mehr."
+        }
+      },
+      "title": "{name}: gro\u00dfe Anzahl verfolgter Blitze"
+    },
+    "radius_max_warning": {
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "description": "Der eingestellte Erfassungsradius f\u00fcr Blitze ({radius}) \u00fcberschreitet das Maximum von {radius_max}. Die Daten f\u00fcr diese Integration liefert ein \u00f6ffentlicher MQTT-Server, dessen Betriebskosten mit der Fl\u00e4che steigen, die jeder Benutzer abonniert. Damit der Dienst dauerhaft bestehen kann, wurde der maximale Radius auf {radius_max} gesenkt.\n\nSende das Formular ab, um den Radius auf {radius_max} zu verringern, oder \u00e4ndere ihn selbst in den Optionen des Eintrags. Dieses Problem kann nicht ignoriert werden und erscheint nach jedem Neustart erneut, bis der Radius h\u00f6chstens {radius_max} betr\u00e4gt.\n\nWenn du dich an den Serverkosten beteiligen m\u00f6chtest, kannst du das Projekt unter [buymeacoffee.com/emrk]({donate_url}) unterst\u00fctzen.",
+            "submit": "Radius verringern"
+          }
+        },
+        "abort": {
+          "entry_not_found": "Der Konfigurationseintrag existiert nicht mehr."
+        }
+      },
+      "title": "{name}: gro\u00dfer Erfassungsradius f\u00fcr Blitze"
+    },
+    "time_window_max_warning": {
+      "fix_flow": {
+        "step": {
+          "init": {
+            "description": "Ein gro\u00dfes Zeitfenster ({time_window}) kann zu h\u00f6herem Speicherverbrauch, einer instabilen Oberfl\u00e4che oder unkontrolliertem Wachstum der Datenbank f\u00fchren.\n\nW\u00e4hle, ob du das Zeitfenster verkleinern oder das Problem ignorieren m\u00f6chtest. Du kannst das Zeitfenster auch selbst in den Optionen des Eintrags \u00e4ndern.",
+            "menu_options": {
+              "confirm": "Auf {time_window_max} verringern",
+              "ignore": "Ignorieren"
+            }
+          }
+        },
+        "abort": {
+          "issue_ignored": "Problem wird ignoriert",
+          "entry_not_found": "Der Konfigurationseintrag existiert nicht mehr."
+        }
+      },
+      "title": "{name}: gro\u00dfes Zeitfenster"
+    }
+  }
+}

@@ -1,6 +1,7 @@
 ---
 # Station labels are matched to sensor.sonos_favorites.items (case insensitive).
 # Images are existing local assets, not bundled.
+'92.9': /local/radioicons/92_9_Tamworth.png
 92.9 Tamworth: /local/radioicons/92_9_Tamworth.png
 ABC New England North West: /local/radioicons/abc_new_england_north_west.png
 ABC News: /local/radioicons/abc_news.png
@@ -9,6 +10,7 @@ ABC Radio Sydney: /local/radioicons/abc_radio_sydney.png
 ABC Sport: /local/radioicons/abc_sport.png
 BBC World Service News: /local/radioicons/bbc_world_service_news.png
 Chris Moyles Platinum Hour Radio X: /local/radioicons/chris_moyles_platinum_hour_radio_x.png
+Coles Radio: /local/radioicons/coles_radio.png
 Double J Sydney: /local/radioicons/double_j_sydney.png
 GOLD 104.3: /local/radioicons/gold_104_3.png
 Nova 90s: /local/radioicons/nova_90s.png
@@ -23,7 +25,9 @@ Radio X 90s: /local/radioicons/radio_x_90s.png
 Radio X Chilled: /local/radioicons/radio_x_chilled.png
 Radio X Classic Rock: /local/radioicons/radio_x_classic_rock.png
 Sky Sports Radio: /local/radioicons/sky_sports_radio.png
+talkSPORT: /local/radioicons/talksport.png
 Tamworth's 88.9FM: /local/radioicons/tamworth_s_88_9fm.png
+Test: /local/radioicons/playlists.png
 TMFM 95.5: /local/radioicons/tmfm_95_5.png
 triple j (New South Wales): /local/radioicons/triple_j_new_south_wales.png
 Triple J Hottest: /local/radioicons/triple_j_hottest.png

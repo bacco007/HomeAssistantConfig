@@ -1,0 +1,7 @@
+---
+# Clear on HA startup: playback ownership cannot be verified while HA was offline.
+alarm_playback_session:
+  name: "[Alarm Clock] Playback Session"
+  icon: mdi:timer-check-outline
+  min: 0
+  max: 255

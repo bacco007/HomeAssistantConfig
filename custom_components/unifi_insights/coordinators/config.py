@@ -62,12 +62,10 @@ from .config_sections import (
     async_fetch_site_firewall,
     async_fetch_site_internet_activity,
     async_fetch_site_modern_internet_activity,
+    async_fetch_site_network_config,
     async_fetch_site_routes,
     async_fetch_site_rule_section,
     async_fetch_site_vouchers,
-    async_fetch_site_vpn_clients,
-    async_fetch_site_vpns,
-    async_fetch_site_wan_configs,
     async_fetch_site_wifi_and_links,
     async_gather_reads,
     async_update_site_internet_activity,
@@ -821,9 +819,7 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
             vouchers,
             _,
             routes,
-            vpn_clients,
-            vpns,
-            wan,
+            network_config,
             *rules,
         ) = await async_gather_reads(
             async_fetch_site_wifi_and_links(
@@ -847,28 +843,14 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
                 outcomes=states["policy_based_routes"].outcomes,
                 semaphore=sem,
             ),
-            async_fetch_site_vpn_clients(
+            async_fetch_site_network_config(
                 client,
                 self._model_to_dict,
-                site_id,
-                legacy_name,
-                semaphore=sem,
-            ),
-            async_fetch_site_vpns(
-                client,
                 site_id,
                 legacy_name,
                 legacy_mapping_failed=legacy_mapping_failed,
                 prior_site_vpns=self.data.get("site_vpns", {}).get(site_id, {}),
-                semaphore=sem,
-            ),
-            async_fetch_site_wan_configs(
-                client,
-                self._model_to_dict,
-                site_id,
-                legacy_name,
-                prior=self.data.get("wan_configs", {}).get(site_id, {}),
-                legacy_mapping_failed=legacy_mapping_failed,
+                prior_wan_configs=self.data.get("wan_configs", {}).get(site_id, {}),
                 semaphore=sem,
             ),
             *(
@@ -895,9 +877,9 @@ class UnifiInsightsConfigCoordinator(UnifiInsightsBaseCoordinator):
             "vouchers": vouchers,
             "internet_activity_status": statuses[site_id],
             "policy_based_routes": routes,
-            "vpn_clients": vpn_clients,
-            "site_vpns": vpns,
-            "wan_configs": wan,
+            "vpn_clients": network_config.vpn_clients,
+            "site_vpns": network_config.site_vpns,
+            "wan_configs": network_config.wan_configs,
             **dict(zip(_RULE_SECTIONS, rules, strict=True)),
         }
         if site_id in activity:

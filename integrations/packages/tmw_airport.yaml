@@ -441,9 +441,41 @@ template:
         device_class: timestamp
 
         availability: >
-          {{ next_departure.get('boarding') is not none }}
+          {{ next_departure is defined
+            and next_departure is mapping
+            and as_datetime(next_departure.get('boarding'), none) is not none }}
 
-        state: "{{ next_departure.get('boarding') }}"
+        state: >
+          {% set boarding = next_departure.get('boarding')
+            if next_departure is defined and next_departure is mapping
+            else none %}
+          {% set dt = as_datetime(boarding, none) %}
+          {{ dt.isoformat() if dt is not none else none }}
+
+      - name: "Tamworth Airport Next Departure Boarding Estimated"
+        unique_id: tamworth_airport_next_departure_boarding_estimated
+        icon: mdi:account-arrow-right
+        device_class: timestamp
+
+        availability: >
+          {{ as_datetime(
+              state_attr('sensor.tamworth_airport_next_departure', 'estimated')
+              or state_attr('sensor.tamworth_airport_next_departure', 'scheduled'),
+              none
+            ) is not none }}
+
+        state: >
+          {% set departure = as_datetime(
+              state_attr('sensor.tamworth_airport_next_departure', 'estimated')
+              or state_attr('sensor.tamworth_airport_next_departure', 'scheduled'),
+              none
+            ) %}
+          {{ (departure - timedelta(minutes=20)).isoformat()
+            if departure is not none else none }}
+
+        attributes:
+          estimate_offset_minutes: 20
+          source: "Calculated from departure time"
 
       #########################################################################
       # Dedicated Next Arrival Delay

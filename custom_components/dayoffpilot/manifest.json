@@ -1,0 +1,12 @@
+{
+  "domain": "dayoffpilot",
+  "name": "Day Off Pilot",
+  "codeowners": ["@dayoffpilot"],
+  "config_flow": true,
+  "documentation": "https://github.com/dayoffpilot/homeassistant-school-holidays",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/dayoffpilot/homeassistant-school-holidays/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}

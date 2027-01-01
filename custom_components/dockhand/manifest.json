@@ -3,6 +3,7 @@
   "name": "Dockhand",
   "after_dependencies": [
     "frontend",
+    "hassio",
     "http"
   ],
   "categories": [
@@ -25,5 +26,5 @@
   ],
   "quality_scale": "platinum",
   "requirements": [],
-  "version": "2.3.0"
+  "version": "2.3.1"
 }

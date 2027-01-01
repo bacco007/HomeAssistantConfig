@@ -56,7 +56,7 @@ from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import DockhandConfigEntry
-from .const import CONF_API_URL, CONF_ENABLE_RUNTIME_CONTROLS, DOMAIN
+from .const import CONF_ENABLE_RUNTIME_CONTROLS, DOMAIN
 from .coordinator import DockhandFastCoordinator, DockhandSlowCoordinator
 from .entity_defaults import enabling_chosen
 from .helpers import (
@@ -98,7 +98,7 @@ async def async_setup_entry(
 
     fast = data.fast_coordinator
     slow = data.slow_coordinator
-    base_url: str = entry.data.get(CONF_API_URL, "")
+    base_url = entry.runtime_data.link_url
 
     known_ids = entry.runtime_data.known_entity_ids
     pending_readd_ids = entry.runtime_data.pending_readd_entity_ids
@@ -287,13 +287,13 @@ class DockhandContainerMemoryLimitNumber(_BaseRuntimeControlNumber):
             self._cancel_safety_check = None
 
     @callback
+    @override
     def async_entity_id_changed(self, old_entity_id: str) -> None:
         # Nothing here is keyed on entity_id, so a rename can happen in
         # place (HA 2026.11+) instead of removing and re-adding the entity,
         # which defining async_will_remove_from_hass otherwise forces. Only
-        # ever called by HA versions that have this method, which is also
-        # why mypy (checking against an older one) can't see it yet.
-        super().async_entity_id_changed(old_entity_id)  # type: ignore[misc, unused-ignore]
+        # ever called by HA versions that have this method.
+        super().async_entity_id_changed(old_entity_id)
 
     @property
     @override

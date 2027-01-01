@@ -5,7 +5,7 @@ sensor:
   device_class: data_size
   state_class: measurement
   unit_of_measurement: "MiB"
-  scan_interval: 900
+  scan_interval: 3600
   command_timeout: 60
 
   command: >-

@@ -93,8 +93,8 @@ cards:
     animate_graph: false
     state_layout: horizontal
     entities:
-      - entity: sensor.starlink_ping
-        name: Starlink
+      - entity: sensor.starlink_sample_ping
+        name: Starlink (5-min samples)
         aggregate_func: avg
         color: "#fbbf24"
         decimals: 1
