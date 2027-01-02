@@ -72,12 +72,12 @@ cards:
       {% endmacro %}
 
       {% macro metric(icon, label, value, colour) %}
-        <div class="rounded-xl p-3"
+        <div class="rounded-md p-2"
              style="background:rgba(128,128,128,0.08)">
-          <div class="flex items-center gap-2 mb-2">
+          <div class="flex items-center gap-1.5 mb-1">
             <ha-icon icon="{{ icon }}"
               style="color:{{ colour }};
-                     --mdc-icon-size:20px">
+                     --mdc-icon-size:16px">
             </ha-icon>
             <span class="text-xs opacity-60">{{ label }}</span>
           </div>
@@ -88,23 +88,23 @@ cards:
         </div>
       {% endmacro %}
 
-      <div class="p-4">
+      <div class="p-2">
 
         <!-- Overall health -->
 
-        <div class="flex items-center gap-3 mb-5">
-          <div class="flex items-center justify-center rounded-xl"
-               style="width:48px;
-                      height:48px;
+        <div class="flex items-center gap-2 mb-2">
+          <div class="flex items-center justify-center rounded-md"
+               style="width:36px;
+                      height:36px;
                       background:{{ health_colour }}20">
             <ha-icon icon="{{ health_icon }}"
               style="color:{{ health_colour }};
-                     --mdc-icon-size:28px">
+                     --mdc-icon-size:22px">
             </ha-icon>
           </div>
 
           <div class="flex-1">
-            <div class="text-lg font-bold">
+            <div class="text-base font-bold">
               Your Spotify
             </div>
             <div class="text-sm"
@@ -123,7 +123,7 @@ cards:
 
         <!-- Health indicators -->
 
-        <div class="grid grid-cols-2 gap-2">
+        <div class="grid grid-cols-2 gap-1.5">
 
           {{ metric(
             'mdi:cloud-check-outline',
@@ -171,15 +171,14 @@ cards:
 
         <!-- Update statistics -->
 
-        <div class="grid grid-cols-3 gap-2 rounded-xl
-                    py-4 px-2 mt-3"
+        <div class="grid grid-cols-3 gap-1.5 rounded-md py-2 px-2 mt-1"
              style="background:rgba(128,128,128,0.06)">
 
           <div class="text-center">
             <ha-icon icon="mdi:update"
               style="--mdc-icon-size:18px;opacity:0.5">
             </ha-icon>
-            <div class="text-lg font-bold mt-1">
+            <div class="text-base font-bold mt-1">
               {% set timestamp = as_timestamp(last_update, none) %}
               {% if timestamp is not none %}
                 {{ age_text(
@@ -199,7 +198,7 @@ cards:
             <ha-icon icon="mdi:database-clock-outline"
               style="--mdc-icon-size:18px;opacity:0.5">
             </ha-icon>
-            <div class="text-lg font-bold mt-1">
+            <div class="text-base font-bold mt-1">
               {{ age_text(cache_age) }}
             </div>
             <div class="text-xs opacity-50">
@@ -212,7 +211,7 @@ cards:
             <ha-icon icon="mdi:database-outline"
               style="--mdc-icon-size:18px;opacity:0.5">
             </ha-icon>
-            <div class="text-lg font-bold mt-1">
+            <div class="text-base font-bold mt-1">
               {{ cache_size if has_value(prefix ~ 'cache_size') else '—' }}
             </div>
             <div class="text-xs opacity-50">
@@ -313,10 +312,10 @@ cards:
 
         <!-- Dataset availability -->
 
-        <div class="mt-5 pt-4"
+        <div class="mt-2 pt-2"
              style="border-top:1px solid rgba(128,128,128,0.15)">
 
-          <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center justify-between mb-1">
             <div class="text-sm font-semibold">
               Dataset availability
             </div>
@@ -329,7 +328,7 @@ cards:
 
           <!-- Availability progress bar -->
 
-          <div class="rounded-full overflow-hidden mb-4"
+          <div class="rounded-full overflow-hidden mb-2"
                style="height:5px;
                       background:rgba(128,128,128,0.15)">
             <div class="rounded-full"
@@ -381,8 +380,7 @@ cards:
 
           <!-- Legend -->
 
-          <div class="flex flex-wrap items-center
-                      justify-center gap-3 mt-4">
+          <div class="flex flex-wrap items-center justify-center gap-2 mt-2">
 
             {% for label, colour, icon in [
               ('Current', green, 'mdi:check'),
@@ -407,9 +405,6 @@ cards:
           </div>
         </div>
       </div>
-
-  # Compact refresh action
-
   - type: custom:mushroom-legacy-template-card
     entity: button.thomas_baxter_refresh_listening_stats
     primary: Refresh listening statistics
@@ -427,9 +422,6 @@ cards:
       action: none
     double_tap_action:
       action: none
-
-  # Expandable technical diagnostics
-
   - type: custom:expander-card
     title: Technical diagnostics
     expanded: false
@@ -460,7 +452,6 @@ cards:
             name: Cache age
           - entity: sensor.thomas_baxter_cache_size
             name: Cached datasets
-
       - type: custom:tailwind-template-card
         parse_jinja: true
         ignore_line_breaks: true

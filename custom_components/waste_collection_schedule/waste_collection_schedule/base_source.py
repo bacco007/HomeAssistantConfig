@@ -121,6 +121,8 @@ class BaseSource(ABC, Generic[ParserType, TransformerType]):
     # empty result means the input didn't resolve (so the UI shows a clear error
     # rather than a silently-empty calendar). Leave False for sources that may
     # legitimately have no collections in the current window.
+    # Either way, SourceShell keeps upcoming collections of the previous fetch
+    # when a new one is empty.
     RAISE_ON_EMPTY: bool = False
 
     # When True, SourceShell keeps the rest of the current year from the previous
@@ -262,6 +264,11 @@ class BaseSource(ABC, Generic[ParserType, TransformerType]):
                 options["http_version"] = CurlHttpVersion.V1_1
             self._session = _cffi_requests.Session(**options)
         return self._session
+
+    @property
+    def logger(self) -> logging.Logger:
+        """Get logger as if the source module had called logging.getLogger(__name__)."""
+        return logging.getLogger(self.__class__.__module__)
 
     # --- Pipeline orchestration ---
 

@@ -1,5 +1,6 @@
 ---
 type: custom:statistics-graph-chart-card
+height: 180
 title: Weekly listening · recent 90 days
 group_by: week
 hours_to_show: 2160

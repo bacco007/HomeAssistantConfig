@@ -1,5 +1,6 @@
 ---
 type: custom:statistics-graph-chart-card
+height: 180
 title: Monthly listening · plays / hours
 group_by: month
 hours_to_show: 17520

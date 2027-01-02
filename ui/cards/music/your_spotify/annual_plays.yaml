@@ -1,5 +1,6 @@
 ---
 type: custom:statistics-graph-chart-card
+height: 180
 title: Annual listening · plays / hours
 group_by: year
 hours_to_show: 140256

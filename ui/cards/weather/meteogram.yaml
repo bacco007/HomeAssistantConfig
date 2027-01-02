@@ -3,81 +3,373 @@ type: vertical-stack
 cards:
   - type: custom:bubble-card
     card_type: separator
-    name: Meteogram · next 24 hours
+    name: Meteogram · previous 4 days
     icon: mdi:chart-line
     styles: |-
       .bubble-line {
         background: var(--ha-card-background);
         opacity: 1;
       }
-  - type: custom:apexcharts-card
-    graph_span: 24h
-    span:
-      start: hour
-    header:
-      show: false
-    update_interval: 5min
-    yaxis:
-      - id: temp
-        decimals: 0
-        apex_config:
-          title:
-            text: °C
-      - id: rain
-        min: 0
-        max: 100
-        opposite: true
-        decimals: 0
-        apex_config:
-          title:
-            text: '%'
-    apex_config:
-      chart:
-        height: 170
-        animations:
-          enabled: false
-        toolbar:
-          show: false
-      legend:
-        show: true
-      grid:
-        show: false
-      stroke:
-        curve: straight
-    series:
-      - entity: sensor.weather_forecasts
-        name: Temperature
-        type: line
-        yaxis_id: temp
-        color: '#f87171'
-        stroke_width: 2
+  - type: custom:statistics-graph-chart-card
+    card_shadow: false
+    card_border: false
+    show_tooltip_total: false
+    show_y2_axis: true
+    show_y_axis_label: true
+    show_x_ticks: true
+    show_y_ticks: true
+    animate_graph: false
+    brush_zoom: false
+    auto_scale_points: false
+    height: 260
+    hours_to_show: 96
+    group_by: hour
+    min_bound_range: 5
+    lower_bound_secondary: 0
+    upper_bound_secondary: 100
+    y_axis_decimals: 0
+    y_axis_label: Temp. [°C]
+    y2_axis_label: Humidity [%]
+    y_axis_font_opacity: 1
+    y_axis_color: "#ffffff"
+    x_axis_font_opacity: 1
+    x_axis_date_color: "#ffffff"
+    x_axis_interval: 6h
+    x_axis_datetime_format: HH:mm
+    datetime_format: DD MMM HH:mm
+    x_grid_style: dashed
+    x_grid_opacity: 0
+    y_grid_style: dotted
+    y_grid_opacity: 0.3
+    state_layout: horizontal
+    show_legend: false
+    entities:
+      - entity: sensor.weather_temperature
+        name: Max / min temp.
+        tooltip_name: Temperature
         unit: °C
-        data_generator: |-
-          const rows = entity.attributes.weatherflow_forecast_brisbane_st_hourly;
-          if (!Array.isArray(rows)) return [];
-          const start = Date.now();
-          const end = start + 24 * 3600 * 1000;
-          return rows.slice(0, 48).flatMap(r => {
-            const t = Date.parse(r?.datetime);
-            const v = r?.temperature;
-            if (!Number.isFinite(t) || t < start || t >= end || v == null || v === '' || typeof v === 'boolean' || !Number.isFinite(Number(v))) return [];
-            return [[t, Number(v)]];
-          }).sort((a, b) => a[0] - b[0]);
+        graph_type: line
+        aggregate_func: mean
+        show_state: true
+        primary_state_as: max
+        show_second_state_as: min
+        show_trend_icon: false
+        name_size: 11px
+        state_size: 16px
+        name_position: below
+        decimals: 1
+        show_average: true
+        show_extrema: always
+        show_range_band: true
+        extrema_font_size: 12
+        extrema_bg_opacity: 0.5
+        extrema_show_timestamp: false
+        show_fill: false
+        gradient: false
+        smooth: false
+        line_width: 3
+        z_index: 4
+        color: "#7bc043"
+        color_thresholds:
+          enabled: true
+          direction: vertical
+          transition: smooth
+          values:
+            - value: 0
+              color: "#0392cf"
+            - value: 10
+              color: "#7bc043"
+            - value: 20
+              color: "#fdf498"
+            - value: 30
+              color: "#f37736"
+            - value: 40
+              color: "#ee4035"
+      - entity: sensor.weather_feels_like_temperature
+        name: Max feels like
+        tooltip_name: Feels like
+        unit: °C
+        aggregate_func: mean
+        color: "#b0bec5"
+        line_style: dashed
+        line_width: 1.5
+        show_fill: false
+        show_extrema: never
+        show_state: true
+        primary_state_as: max
+        show_trend_icon: false
+        name_size: 11px
+        state_size: 16px
+        name_position: below
+        decimals: 1
+        z_index: 3
+      - entity: sensor.weather_humidity
+        name: Avg. humidity
+        tooltip_name: Humidity
+        unit: "%"
+        graph_type: line
+        y_axis: secondary
+        aggregate_func: mean
+        color: "#5eead4"
+        line_width: 1.5
+        line_style: dashed
+        show_line: true
+        show_fill: true
+        fill_opacity: 0.08
+        gradient: true
+        show_extrema: never
+        show_state: true
+        primary_state_as: avg
+        show_trend_icon: false
+        name_size: 11px
+        state_size: 16px
+        name_position: below
+        decimals: 0
+        z_index: 2
+      - entity: sensor.ws_rain_total
+        name: Total rainfall
+        tooltip_name: Hourly rainfall
+        unit: mm
+        graph_type: bar
+        data_source: statistics
+        aggregate_func: change
+        y_axis: independent
+        lower_bound: 0
+        upper_bound: ~5
+        color: "#60a5fa"
+        fill_opacity: 0.75
+        gradient: false
+        show_extrema: never
+        show_state: true
+        primary_state_as: sum
+        show_trend_icon: false
+        name_size: 11px
+        state_size: 16px
+        name_position: below
+        decimals: 1
+        z_index: 1
+      - entity: sensor.weather_uv_index
+        name: Peak UV
+        tooltip_name: UV index
+        graph_type: bar
+        y_axis: independent
+        lower_bound: 0
+        upper_bound: ~12
+        aggregate_func: max
+        show_state: true
+        primary_state_as: max
+        show_trend_icon: false
+        name_size: 11px
+        state_size: 16px
+        name_position: below
+        decimals: 1
+        color: "#ff8200"
+        fill_opacity: 0.35
+        gradient: false
+        show_extrema: never
+        z_index: 0
+        color_thresholds:
+          enabled: true
+          values:
+            - value: 0
+              color: "#97d700"
+            - value: 3
+              color: "#fce300"
+            - value: 6
+              color: "#ff8200"
+            - value: 8
+              color: "#ef3340"
+            - value: 11
+              color: "#9063cd"
+    card_mod:
+      style: |
+        ha-card {
+          background: transparent !important;
+          border: none !important;
+          box-shadow: none !important;
+        }
+  - type: custom:bubble-card
+    card_type: separator
+    name: Meteogram · next 4 days
+    icon: mdi:chart-line
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
+  - type: custom:statistics-graph-chart-card
+    card_shadow: false
+    card_border: false
+    show_tooltip_total: false
+    show_y2_axis: true
+    show_y_axis_label: true
+    show_x_ticks: true
+    show_y_ticks: true
+    animate_graph: false
+    brush_zoom: false
+    auto_scale_points: false
+    tooltip_match_axis: false
+    tooltip_order: default
+    height: 260
+    graph_start: sensor.time
+    graph_span: 96h
+    show_full_period: true
+    group_by: hour
+    show_now_line: false
+    min_bound_range: 5
+    lower_bound_secondary: 0
+    upper_bound_secondary: 100
+    y_axis_decimals: 0
+    y_axis_label: Temp. [°C]
+    y2_axis_label: Humidity / Rain [%]
+    y_axis_font_opacity: 1
+    y_axis_color: "#ffffff"
+    x_axis_font_opacity: 1
+    x_axis_date_color: "#ffffff"
+    x_axis_interval: 6h
+    x_axis_datetime_format: HH:mm
+    datetime_format: DD MMM HH:mm
+    x_grid_style: dashed
+    x_grid_opacity: 0
+    y_grid_style: dotted
+    y_grid_opacity: 0.3
+    state_layout: horizontal
+    show_legend: false
+    entities:
       - entity: sensor.weather_forecasts
-        name: Rain chance
-        type: column
-        yaxis_id: rain
-        color: '#60a5fa'
-        opacity: 0.55
-        unit: '%'
-        data_generator: |-
-          const rows = entity.attributes.weatherflow_forecast_brisbane_st_hourly;
-          if (!Array.isArray(rows)) return [];
-          const start = Date.now();
-          const end = start + 24 * 3600 * 1000;
-          return rows.slice(0, 48).flatMap(r => {
-            const t = Date.parse(r?.datetime);
-            const v = r?.precipitation_probability;
-            if (!Number.isFinite(t) || t < start || t >= end || v == null || v === '' || typeof v === 'boolean' || !Number.isFinite(Number(v))) return [];
-            return [[t, Number(v)]];
-          }).sort((a, b) => a[0] - b[0]);
+        data_attribute: bom_hourly
+        data_time_field: datetime
+        data_time_unit: iso
+        data_value_field: temperature
+        name: Max / min temp.
+        tooltip_name: Temperature
+        unit: °C
+        graph_type: line
+        show_state: true
+        primary_state_as: max
+        show_second_state_as: min
+        show_trend_icon: false
+        name_size: 11px
+        state_size: 16px
+        name_position: below
+        decimals: 0
+        show_average: true
+        show_extrema: always
+        extrema_font_size: 12
+        extrema_bg_opacity: 0.5
+        extrema_show_timestamp: false
+        show_fill: false
+        gradient: false
+        smooth: false
+        line_width: 3
+        z_index: 3
+        color: "#7bc043"
+        color_thresholds:
+          enabled: true
+          direction: vertical
+          transition: smooth
+          values:
+            - value: 0
+              color: "#0392cf"
+            - value: 10
+              color: "#7bc043"
+            - value: 20
+              color: "#fdf498"
+            - value: 30
+              color: "#f37736"
+            - value: 40
+              color: "#ee4035"
+      - entity: sensor.weather_forecasts
+        data_attribute: bom_hourly
+        data_time_field: datetime
+        data_time_unit: iso
+        data_value_field: precipitation_probability
+        name: Peak rain chance
+        tooltip_name: Rain chance
+        unit: "%"
+        graph_type: bar
+        y_axis: secondary
+        show_state: true
+        primary_state_as: max
+        show_trend_icon: false
+        name_size: 11px
+        state_size: 16px
+        name_position: below
+        decimals: 0
+        color: "#60a5fa"
+        fill_opacity: 0.55
+        gradient: false
+        show_extrema: never
+        z_index: 1
+      - entity: sensor.weather_forecasts
+        data_attribute: bom_hourly
+        data_time_field: datetime
+        data_time_unit: iso
+        data_value_field: humidity
+        name: Avg. humidity
+        tooltip_name: Humidity
+        unit: "%"
+        graph_type: line
+        y_axis: secondary
+        show_state: true
+        primary_state_as: avg
+        show_trend_icon: false
+        name_size: 11px
+        state_size: 16px
+        name_position: below
+        decimals: 0
+        color: "#5eead4"
+        line_width: 1.5
+        line_style: dashed
+        show_line: true
+        show_fill: true
+        fill_opacity: 0.08
+        gradient: true
+        show_extrema: never
+        z_index: 2
+      - entity: sensor.weather_forecasts
+        data_attribute: bom_hourly
+        data_time_field: datetime
+        data_time_unit: iso
+        data_value_field: uv_index
+        name: Peak UV
+        tooltip_name: UV index
+        graph_type: bar
+        y_axis: independent
+        lower_bound: 0
+        upper_bound: ~12
+        show_state: true
+        primary_state_as: max
+        show_trend_icon: false
+        name_size: 11px
+        state_size: 16px
+        name_position: below
+        decimals: 0
+        color: "#ff8200"
+        fill_opacity: 0.4
+        gradient: false
+        show_extrema: never
+        aggregate_func: max
+        z_index: 0
+        color_thresholds:
+          enabled: true
+          values:
+            - value: 0
+              color: "#97d700"
+            - value: 3
+              color: "#fce300"
+            - value: 6
+              color: "#ff8200"
+            - value: 8
+              color: "#ef3340"
+            - value: 11
+              color: "#9063cd"
+    card_mod:
+      style: |
+        ha-card {
+          background: transparent !important;
+          border: none !important;
+          box-shadow: none !important;
+        }
+grid_options:
+  columns: full

@@ -3,57 +3,16 @@ type: custom:tailwind-template-card
 parse_jinja: true
 ignore_line_breaks: true
 card_mod:
-  style: |-
-    ha-card { box-shadow: none !important; min-width: 0; overflow: hidden; }
+  style: 'ha-card { box-shadow: none !important; min-width: 0; overflow: hidden; }'
 content: |-
-  {% macro value(e, digits=none) -%}
-    {%- set s=states(e) -%}
-    {%- set u=state_attr(e,'unit_of_measurement') or '' -%}
-    {%- if s in ['unknown','unavailable','none','None',''] -%}—
-    {%- elif digits is not none and s|float(none) is not none -%}
-      {{- '%.*f'|format(digits,s|float) }}{{ ' '~u if u else '' }}
-    {%- else -%}
-      {{- s|replace('_',' ')|truncate(80,true,'…')|e }}{{ ' '~u|e if u else '' }}
-    {%- endif -%}
-  {%- endmacro %}
-  {% macro metric(label,e,colour='var(--primary-text-color)',digits=none) %}
-    <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
-      <div class="text-xs opacity-70">{{ label|e }}</div>
-      <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value(e,digits) }}</div>
+  {% macro textmetric(label,text,colour='var(--primary-text-color)') -%}
+    <div style="min-width:0;padding:5px 2px;border-bottom:1px solid rgba(128,128,128,.13)">
+      <div style="font-size:11px;line-height:1.3;color:var(--secondary-text-color)">{{ label|e }}</div>
+      <div style="font-size:15px;line-height:1.3;font-weight:600;color:{{ 'var(--secondary-text-color)' if text|string == '—' else colour }};font-variant-numeric:tabular-nums;overflow-wrap:anywhere">{{ text|e }}</div>
     </div>
-  {% endmacro %}
-  {% macro textmetric(label,text,colour='var(--primary-text-color)') %}
-    <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
-      <div class="text-xs opacity-70">{{ label|e }}</div>
-      <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ text|e }}</div>
-    </div>
-  {% endmacro %}
-  {% macro status(label,e,on,off,good='on') %}
-    {% set s=states(e) %}
-    <div class="flex justify-between items-center gap-2 py-1.5" style="border-bottom:1px solid rgba(128,128,128,.12)">
-      <span class="text-sm">{{ label|e }}</span>
-      <span class="text-xs font-semibold" style="color:{{ '#4ade80' if s==good else '#fbbf24' if s in ['on','off'] else 'var(--secondary-text-color)' }}">{{ on|e if s=='on' else off|e if s=='off' else 'Unavailable' }}</span>
-    </div>
-  {% endmacro %}
-  {% macro bar(label,e,colour='#60a5fa') %}
-    {% set n=states(e)|float(none) %}
-    <div class="mt-2">
-      <div class="flex justify-between text-xs"><span>{{ label|e }}</span><span class="font-semibold">{{ value(e,0) }}</span></div>
-      <div style="height:6px;background:rgba(128,128,128,.17);border-radius:8px;overflow:hidden;margin-top:4px">
-      {% if n is not none %}<div style="height:100%;width:{{ [100,[0,n]|max]|min }}%;background:{{ colour }}"></div>{% endif %}
-      </div>
-    </div>
-  {% endmacro %}
-  {% macro date(e) -%}
-    {%- set d=as_datetime(states(e),none) -%}
-    {{- as_local(d).strftime('%d %b %Y · %H:%M') if d is not none else '—' -}}
-  {%- endmacro %}
-  {% macro uptime(e) -%}
-    {%- set s=states(e)|int(none) -%}
-    {{- (s//86400)~'d '~((s%86400)//3600)~'h' if s is not none and s>=0 else '—' -}}
   {%- endmacro %}
 
-  <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+  <div style="padding:8px 12px;min-width:0;overflow-wrap:anywhere">
   {% set batteries=[('iPhone','sensor.tbiphone17promax_battery_level'),('iPad','sensor.ipad_battery_level'),('Kiosker','sensor.kiosker_2824a57d_battery'),('AWTRIX','sensor.90380cb86b5c_work_room_battery'),('MYGGSPRAY','sensor.myggspray_wrlss_mtn_sensor_battery_2'),('TIMMERFLOTTE','sensor.timmerflotte_temp_hmd_sensor_battery')] %}
   {% set checks=[('Office AC filter','binary_sensor.thomas_s_smart_ac_filter_clean_required'),('Dyson filter','binary_sensor.dyson_sz2_au_kka0995a_filter_replacement'),('Dyson motor','binary_sensor.dyson_sz2_au_kka0995a_fault_motor'),('Dyson power supply','binary_sensor.dyson_sz2_au_kka0995a_fault_power_supply'),('Dyson system','binary_sensor.dyson_sz2_au_kka0995a_fault_system'),('Dyson temperature sensor','binary_sensor.dyson_sz2_au_kka0995a_fault_temperature_sensor'),('Dyson Wi-Fi','binary_sensor.dyson_sz2_au_kka0995a_fault_wifi_connection')] %}
   {% set updates=[('Dyson','update.dyson_sz2_au_kka0995a_firmware_update'),('Sensibo','update.thomas_s_smart_ac_update_available'),('Weatherman','update.weatherman_dashboard_firmware'),('ALPSTUGA','update.alpstuga_air_quality_monitor_firmware'),('Eve Rack','update.eve_energy_rack'),('Eve Server','update.eve_energy_server'),('MYGGSPRAY','update.myggspray_wrlss_mtn_sensor_firmware_2'),('TIMMERFLOTTE','update.timmerflotte_temp_hmd_sensor_firmware'),('Synology','update.thecube2_dsm_update')] %}
@@ -77,11 +36,11 @@ content: |-
   {% for label,e in reps %}
    {% if not has_value(e) %}{% set ns.missing=ns.missing+[label] %}{% endif %}
   {% endfor %}
-  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-   {{ textmetric('Reporting',((reps|count)-(ns.missing|count))~' / '~(reps|count),'#4ade80') }}
-   {{ textmetric('Checks active',ns.warnings|count if ns.check_known else '—','#fbbf24') }}
-   {{ textmetric('Low batteries',ns.low|count if ns.battery_known else '—','#fbbf24') }}
-   {{ textmetric('Updates',ns.updates|count if ns.update_known else '—','#7eb5e8') }}
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));gap:4px 14px">
+   {{ textmetric('Reporting',((reps|count)-(ns.missing|count))~' / '~(reps|count),'#fbbf24' if ns.missing else '#4ade80') }}
+   {{ textmetric('Checks active',ns.warnings|count if ns.check_known else '—','#fbbf24' if ns.warnings else 'var(--primary-text-color)') }}
+   {{ textmetric('Low batteries',ns.low|count if ns.battery_known else '—','#fbbf24' if ns.low else 'var(--primary-text-color)') }}
+   {{ textmetric('Updates',ns.updates|count if ns.update_known else '—','#7eb5e8' if ns.updates else 'var(--primary-text-color)') }}
   </div>
   {% for title,items,col in [('Maintenance',ns.warnings,'#fbbf24'),('Low batteries',ns.low,'#fbbf24'),('Updates',ns.updates,'#7eb5e8'),('No state reported',ns.missing,'var(--secondary-text-color)')] %}
    {% if items %}

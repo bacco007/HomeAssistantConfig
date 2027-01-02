@@ -12,29 +12,33 @@ cards:
       }
   - type: media-control
     entity: media_player.bedroom_symfonisk
-  - type: entities
-    show_header_toggle: false
-    state_color: true
-    entities:
-      - entity: number.bedroom_symfonisk_bass
-        name: Bass
-      - entity: number.bedroom_symfonisk_treble
-        name: Treble
-      - entity: number.bedroom_symfonisk_balance
-        name: Balance
-      - entity: switch.bedroom_symfonisk_loudness
-        name: Loudness
-      - entity: switch.bedroom_symfonisk_crossfade
-        name: Crossfade
-      - entity: switch.bedroom_symfonisk_status_light
-        name: Status light
-      - entity: switch.bedroom_symfonisk_touch_controls
-        name: Touch controls
-      - entity: switch.bedroom_symfonisk_tv_autoplay
-        name: TV autoplay
-      - entity: switch.bedroom_symfonisk_ungroup_on_autoplay
-        name: Ungroup on autoplay
-    card_mod:
-      style: |-
-        #states > * { margin: 0 !important; }
-        ha-card { box-shadow: none !important; }
+  - type: custom:expander-card
+    title: Sound & speaker settings
+    expanded: false
+    cards:
+      - type: entities
+        show_header_toggle: false
+        state_color: true
+        entities:
+          - entity: number.bedroom_symfonisk_bass
+            name: Bass
+          - entity: number.bedroom_symfonisk_treble
+            name: Treble
+          - entity: number.bedroom_symfonisk_balance
+            name: Balance
+          - entity: switch.bedroom_symfonisk_loudness
+            name: Loudness
+          - entity: switch.bedroom_symfonisk_crossfade
+            name: Crossfade
+          - entity: switch.bedroom_symfonisk_status_light
+            name: Status light
+          - entity: switch.bedroom_symfonisk_touch_controls
+            name: Touch controls
+          - entity: switch.bedroom_symfonisk_tv_autoplay
+            name: TV autoplay
+          - entity: switch.bedroom_symfonisk_ungroup_on_autoplay
+            name: Ungroup on autoplay
+        card_mod:
+          style: |-
+            #states > * { margin: 0 !important; }
+            ha-card { box-shadow: none !important; }

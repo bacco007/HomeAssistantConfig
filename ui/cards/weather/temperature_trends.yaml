@@ -11,74 +11,178 @@ cards:
         opacity: 1;
       }
   - type: custom:statistics-graph-chart-card
-    card_header: Temperature · 48 hours
+    card_header: Temperature comparison · 48 hours
+    card_header_size: 15px
+    card_shadow: false
+    card_border: false
     hours_to_show: 48
     group_by: hour
     height: 180
-    show_grid: false
-    show_y2_axis: false
-    show_now_line: false
     animate_graph: false
+    brush_zoom: false
+    show_now_line: true
+    show_grid: true
+    show_legend: false
+    show_y2_axis: false
+    show_y_axis_label: true
+    show_x_ticks: true
+    show_y_ticks: true
+    show_tooltip_total: false
+    tooltip_match_axis: false
+    tooltip_order: default
+    y_axis_label: Temp. [°C]
+    y_axis_decimals: 0
+    y_axis_font_opacity: 1
+    y_axis_color: '#ffffff'
+    x_axis_font_opacity: 1
+    x_axis_date_color: '#ffffff'
+    x_axis_interval: 6h
+    x_axis_datetime_format: HH:mm
+    datetime_format: DD MMM HH:mm
+    x_grid_opacity: 0
+    y_grid_style: dotted
+    y_grid_opacity: 0.3
     state_layout: horizontal
+    min_bound_range: 5
     entities:
       - entity: sensor.st_00056115_temperature
-        name: Home
-        aggregate_func: avg
-        color: '#60a5fa'
-        decimals: 1
-        show_state: false
-        show_trend_icon: false
-        show_in_legend: true
-        legend_stats:
-          - min
-          - avg
-          - max
-      - entity: sensor.tamworth_airport_temp
-        name: Airport
+        name: Home · hourly mean
         aggregate_func: avg
         color: '#fbbf24'
         decimals: 1
-        show_state: false
+        gradient: false
+        show_state: true
+        primary_state_as: avg
+        show_second_state_as: max
         show_trend_icon: false
-        show_in_legend: true
-        legend_stats:
-          - min
-          - avg
-          - max
-    annotations: []
+        show_color_dot: true
+        name_size: 11px
+        state_size: 16px
+        name_position: below
+        show_extrema: always
+        graph_type: line
+        smooth: false
+        line_width: 2.5
+        show_fill: false
+        show_extrema_min: false
+        extrema_font_size: 12
+        extrema_bg_opacity: 0.5
+        extrema_show_timestamp: false
+      - entity: sensor.tamworth_airport_temp
+        name: Airport · hourly mean
+        aggregate_func: avg
+        color: '#60a5fa'
+        decimals: 1
+        gradient: false
+        show_state: true
+        primary_state_as: avg
+        show_second_state_as: max
+        show_trend_icon: false
+        show_color_dot: true
+        name_size: 11px
+        state_size: 16px
+        name_position: below
+        show_extrema: never
+        graph_type: line
+        smooth: false
+        line_width: 2
+        show_fill: false
+        line_style: dashed
+    card_mod:
+      style: |
+        ha-card {
+          background: transparent !important;
+          border: none !important;
+          box-shadow: none !important;
+        }
   - type: custom:statistics-graph-chart-card
     card_header: Local daily extremes · 30 days
+    card_header_size: 15px
+    card_shadow: false
+    card_border: false
     hours_to_show: 720
     group_by: date
-    height: 165
-    show_grid: false
-    show_y2_axis: false
-    show_now_line: false
+    height: 180
     animate_graph: false
+    brush_zoom: false
+    show_now_line: false
+    show_grid: true
+    show_legend: false
+    show_y2_axis: false
+    show_y_axis_label: true
+    show_x_ticks: true
+    show_y_ticks: true
+    show_tooltip_total: false
+    tooltip_match_axis: false
+    tooltip_order: default
+    y_axis_label: Temp. [°C]
+    y_axis_decimals: 0
+    y_axis_font_opacity: 1
+    y_axis_color: '#ffffff'
+    x_axis_font_opacity: 1
+    x_axis_date_color: '#ffffff'
+    x_axis_interval: 7d
+    x_axis_datetime_format: DD MMM
+    datetime_format: DD MMM
+    x_grid_opacity: 0
+    y_grid_style: dotted
+    y_grid_opacity: 0.3
     state_layout: horizontal
+    min_bound_range: 5
     entities:
       - entity: sensor.st_00056115_temperature
-        name: Max
+        name: Daily highs
         aggregate_func: max
         color: '#f87171'
         decimals: 1
-        show_state: false
+        gradient: false
+        show_state: true
+        primary_state_as: max
+        show_second_state_as: avg
         show_trend_icon: false
-        show_in_legend: true
-        legend_stats:
-          - min
-          - avg
-          - max
+        show_color_dot: true
+        name_size: 11px
+        state_size: 16px
+        name_position: below
+        show_extrema: always
+        graph_type: line
+        smooth: false
+        line_width: 2.5
+        show_fill: false
+        show_points: true
+        show_extrema_min: false
+        extrema_font_size: 12
+        extrema_bg_opacity: 0.5
+        extrema_show_timestamp: false
       - entity: sensor.st_00056115_temperature
-        name: Min
+        name: Daily lows
         aggregate_func: min
         color: '#60a5fa'
         decimals: 1
-        show_state: false
+        gradient: false
+        show_state: true
+        primary_state_as: min
+        show_second_state_as: avg
         show_trend_icon: false
-        show_in_legend: true
-        legend_stats:
-          - min
-          - avg
-          - max
-    annotations: []
+        show_color_dot: true
+        name_size: 11px
+        state_size: 16px
+        name_position: below
+        show_extrema: always
+        graph_type: line
+        smooth: false
+        line_width: 2.5
+        show_fill: false
+        show_points: true
+        show_extrema_min: true
+        extrema_font_size: 12
+        extrema_bg_opacity: 0.5
+        extrema_show_timestamp: false
+        show_extrema_max: false
+    card_mod:
+      style: |
+        ha-card {
+          background: transparent !important;
+          border: none !important;
+          box-shadow: none !important;
+        }

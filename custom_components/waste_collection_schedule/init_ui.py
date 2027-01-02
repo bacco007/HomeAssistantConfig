@@ -69,7 +69,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         customize[waste_type] = Customize(
             waste_type=waste_type,
             alias=c.get(const.CONF_ALIAS),
-            show=c.get(const.CONF_SHOW, True),
+            show=c.get(const.CONF_SHOW),
             icon=c.get(const.CONF_ICON),
             picture=c.get(const.CONF_PICTURE),
             color=c.get(const.CONF_COLOR),
@@ -550,7 +550,7 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) ->
         if config_entry.version < 3:
             await _migrate_registry_unique_ids(hass, config_entry, old_registry_base)
 
-        from .sensor_migration import async_migrate_sensors
+        from .sensor_migration import async_migrate_sensors, migrate_legacy_customize
 
         options = (
             await async_migrate_sensors(
@@ -559,6 +559,10 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) ->
             if config_entry.version < 4
             else dict(config_entry.options)
         )
+        if config_entry.version < 4 or (
+            config_entry.version == 4 and config_entry.minor_version < 2
+        ):
+            migrate_legacy_customize(hass, config_entry, options, new_data.get("name"))
         hass.config_entries.async_update_entry(
             config_entry,
             options=options,

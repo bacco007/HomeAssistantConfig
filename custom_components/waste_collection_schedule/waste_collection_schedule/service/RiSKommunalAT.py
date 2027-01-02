@@ -3,18 +3,18 @@
 Many small Austrian municipalities publish their waste-collection calendar on the
 RiSKommunal platform. They all expose the same building blocks:
 
-* an HTML calendar page at ``/system/web/kalender.aspx`` which renders either as a
-  table (``ris_table`` / ``td_kal`` cells) or as a list (``list_style`` div with
-  ``h2`` dates), and
+* an HTML calendar page at ``/system/web/kalender.aspx`` which renders as a
+  table (``ris_table`` / ``td_kal`` cells), a list (``list_style`` div with
+  ``h2`` dates), or a JavaScript month grid (``ej.isJSON([...])``), and
 * an ICS feed at ``/system/web/CalendarService.ashx`` (used by a few sources that
   rely on hard-coded or scraped calendar IDs).
 
-This module provides a single base class, :class:`RiSKommunalSource`, so that an
-individual municipality source shrinks to a declaration of ``BASE_URL``,
-``ICON_MAP`` and (where the calendar needs them) a few query parameters. The base
-class auto-detects the table vs. list rendering, handles pagination with loop
-detection, resolves address-based ``typids`` from the embedded ``strassenArr``
-JavaScript array, and offers helpers for the ICS feed.
+This module provides the pipeline components (:class:`RiSKommunalRetriever`,
+:class:`RiSKommunalParser`, :class:`RiSKommunalMultiIcsRetriever`, and
+:class:`RiSKommunalMultiIcsParser`), :func:`address_selection`, and
+:func:`ical_download_link`. :class:`RiSKommunalSource` remains as the internal
+helper holding the HTML row-extraction and address-picker parsing methods used
+by :class:`RiSKommunalParser` and :func:`address_selection`.
 """
 
 from __future__ import annotations
@@ -24,19 +24,17 @@ import json
 import re
 from collections.abc import Iterable, Iterator
 from datetime import date, datetime, timedelta
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING
 from urllib.parse import urljoin
 
 import requests
 from bs4 import BeautifulSoup, Tag
 
-from waste_collection_schedule import Collection  # type: ignore[attr-defined]
 from waste_collection_schedule.exceptions import (
     SourceArgumentNotFoundWithSuggestions,
 )
 from waste_collection_schedule.parsers import IcsParser, Parser
 from waste_collection_schedule.retrievers import RetrieverFunc
-from waste_collection_schedule.service.ICS import ICS  # type: ignore[attr-defined]
 
 if TYPE_CHECKING:
     from waste_collection_schedule.base_source import BaseSource
@@ -65,40 +63,19 @@ HEADERS = {"User-Agent": "Mozilla/5.0"}
 
 
 class RiSKommunalSource:
-    """Base class for RiSKommunal-based waste-collection sources.
+    """Internal parsing helper for RiSKommunal calendar HTML and address pickers.
 
-    Subclasses set class attributes:
-
-    * ``BASE_URL`` (required): municipality root URL, e.g. ``https://www.koppl.at``.
-    * ``ICON_MAP``: mapping of waste-type string -> ``Icons`` member.
-    * ``QUERY_PARAMS``: extra query parameters for ``kalender.aspx`` (dict).
-    * ``VDATUM_TODAY``: if True, add ``vdatum`` = today to the request.
-    * ``MAX_PAGES``: pagination upper bound (default 50).
-    * ``SELECTION_URL``: page carrying the street dropdown + ``strassenArr`` array
-      (only needed for address-based sources).
-
-    Address-/zone-based sources override ``__init__`` to expose their config-flow
-    parameters and pass them to :meth:`__init__` of this class.
+    Used by :class:`RiSKommunalParser` for table, list, and month-grid row
+    extraction, and by :func:`address_selection` for parsing the street
+    dropdown and ``strassenArr`` JavaScript array.
     """
-
-    BASE_URL: str = ""
-    ICON_MAP: ClassVar[dict] = {}
-    QUERY_PARAMS: ClassVar[dict] = {}
-    VDATUM_TODAY: bool = False
-    MAX_PAGES: int = 50
-    SELECTION_URL: str | None = None
-    RAISE_ON_EMPTY: bool = False
-    LOOKAHEAD_DAYS: int | None = None
 
     def __init__(
         self,
-        strasse: str | None = None,
-        hausnummer: str | int | None = None,
         zone: str | None = None,
         zones: Iterable[str] | None = None,
+        strip_parens: bool = True,
     ):
-        self._strasse = str(strasse).strip() if strasse is not None else None
-        self._hausnummer = str(hausnummer).strip() if hausnummer is not None else None
         self._zone = str(zone).strip() if zone is not None else None
         # Every zone this install publishes, when the source knows them. The
         # third table column ("Kalendertyp") names the calendar a row belongs
@@ -108,103 +85,11 @@ class RiSKommunalSource:
         # So "no zone chosen" must mean "all the zones this source declares",
         # not "every row on the page", or the non-waste calendars come too.
         self._zones = {z.strip() for z in zones} if zones else None
+        self._strip_parens = strip_parens
 
     # ------------------------------------------------------------------ #
-    # Public fetch (HTML path)
+    # HTML calendar parsing
     # ------------------------------------------------------------------ #
-    def fetch(self) -> list[Collection]:
-        session = requests.Session()
-
-        typids = None
-        if self._strasse is not None:
-            typids = self._resolve_typids(session)
-
-        entries = self._fetch_html(session, typids)
-        if not entries and self.RAISE_ON_EMPTY:
-            raise ValueError("Could not find any collection events.")
-        return entries
-
-    # ------------------------------------------------------------------ #
-    # HTML calendar
-    # ------------------------------------------------------------------ #
-    def _calendar_url(self) -> str:
-        return self.BASE_URL.rstrip("/") + CALENDAR_PATH
-
-    def _get_page(
-        self, session: requests.Session, page: int, typids: str | None
-    ) -> BeautifulSoup:
-        params = dict(self.QUERY_PARAMS)
-        if self.VDATUM_TODAY or self.LOOKAHEAD_DAYS is not None:
-            params["vdatum"] = date.today().strftime("%d.%m.%Y")
-        if self.LOOKAHEAD_DAYS is not None:
-            params["bdatum"] = self._end_date().strftime("%d.%m.%Y")
-        if typids is not None:
-            params["typids"] = typids
-        params["page"] = page
-
-        r = session.get(
-            self._calendar_url(), params=params, headers=HEADERS, timeout=30
-        )
-        r.raise_for_status()
-        r.encoding = r.apparent_encoding or "utf-8"
-        self._last_html = r.text
-        return BeautifulSoup(r.text, "html.parser")
-
-    def _end_date(self) -> date:
-        return date.today() + timedelta(days=self.LOOKAHEAD_DAYS or 0)
-
-    def _fetch_html(
-        self, session: requests.Session, typids: str | None
-    ) -> list[Collection]:
-        entries: list[Collection] = []
-        seen: set[tuple[str, str]] = set()
-        seen_first: set[tuple[str, str]] = set()
-        end_date = self._end_date() if self.LOOKAHEAD_DAYS is not None else None
-
-        for page in range(self.MAX_PAGES):
-            soup = self._get_page(session, page, typids)
-
-            rows = self._parse_table(soup)
-            list_mode = rows is None
-            if list_mode:
-                rows = self._parse_list(soup)
-            if not rows:
-                # Third rendering: the JavaScript month grid, one page only.
-                rows = self._parse_grid(getattr(self, "_last_html", ""))
-                if rows:
-                    list_mode = True
-
-            if not rows:
-                break
-
-            first_key = (rows[0][0].isoformat(), rows[0][1])
-            if first_key in seen_first:
-                break
-            seen_first.add(first_key)
-
-            for collection_date, waste_type in rows:
-                if end_date is not None and collection_date > end_date:
-                    continue
-                key = (collection_date.isoformat(), waste_type)
-                if key in seen:
-                    continue
-                seen.add(key)
-                entries.append(
-                    Collection(
-                        date=collection_date,
-                        t=waste_type,
-                        icon=self._icon(waste_type),
-                    )
-                )
-
-            # The list rendering is never paginated.
-            if list_mode:
-                break
-            # Stop once the page has run past the requested look-ahead window.
-            if end_date is not None and rows[-1][0] > end_date:
-                break
-
-        return sorted(entries, key=lambda c: c.date)
 
     def _parse_table(self, soup: BeautifulSoup) -> list[tuple[date, str]] | None:
         """Parse the table rendering.
@@ -252,7 +137,11 @@ class RiSKommunalSource:
                 if anchor
                 else tds[1].get_text(" ", strip=True)
             )
-            waste_type = re.sub(r"\s*\(.*\)\s*$", "", raw).strip()
+            waste_type = (
+                re.sub(r"\s*\(.*\)\s*$", "", raw).strip()
+                if self._strip_parens
+                else raw.strip()
+            )
             if not waste_type:
                 continue
 
@@ -380,42 +269,8 @@ class RiSKommunalSource:
         return li.get_text(" ", strip=True)
 
     # ------------------------------------------------------------------ #
-    # Address resolution (strassenArr -> typids)
+    # Address-picker parsing
     # ------------------------------------------------------------------ #
-    def _resolve_typids(self, session: requests.Session) -> str:
-        url = self.SELECTION_URL or self._calendar_url()
-        r = session.get(url, headers=HEADERS, timeout=30)
-        r.raise_for_status()
-        r.encoding = r.apparent_encoding or "utf-8"
-        html = r.text
-
-        street_map = self._parse_street_dropdown(html)
-        street_id = None
-        target = (self._strasse or "").casefold().replace(" ", "")
-        for name, sid in street_map.items():
-            if name.casefold().replace(" ", "") == target:
-                street_id = sid
-                break
-        if street_id is None:
-            raise SourceArgumentNotFoundWithSuggestions(
-                "strasse", self._strasse, sorted(street_map)
-            )
-
-        house = (self._hausnummer or "").casefold()
-        labels: list[str] = []
-        for entry in self._parse_strassen_arr(html):
-            if entry[0] != street_id:
-                continue
-            for hnr in entry[1]:
-                label = str(hnr[1])
-                labels.append(label)
-                if label.casefold() == house:
-                    return hnr[2]
-            break
-
-        raise SourceArgumentNotFoundWithSuggestions(
-            "hausnummer", self._hausnummer, labels
-        )
 
     @staticmethod
     def _parse_street_dropdown(html: str) -> dict[str, int]:
@@ -462,65 +317,6 @@ class RiSKommunalSource:
             raise ValueError("Could not parse strassenArr (unbalanced brackets)")
 
         return ast.literal_eval(html[start:end])
-
-    # ------------------------------------------------------------------ #
-    # ICS feed helpers
-    # ------------------------------------------------------------------ #
-    def _ics_url(self, gnr: str, do: str, sprache: str = "1") -> str:
-        params = {"aqn": ICS_AQN, "sprache": sprache, "gnr": gnr, "do": do}
-        query = "&".join(f"{k}={v}" for k, v in params.items())
-        return self.BASE_URL.rstrip("/") + ICS_PATH + "?" + query
-
-    def parse_ics_url(self, url: str, cookies=None) -> list[tuple[date, str]]:
-        """Fetch one ICS URL and return its ``(date, title)`` entries.
-
-        Optional ``cookies`` are passed per request (no session persistence) for
-        installs that gate the iCal download behind a selection cookie.
-        """
-        r = requests.get(url, headers=HEADERS, cookies=cookies, timeout=60)
-        r.raise_for_status()
-        r.encoding = r.apparent_encoding or "utf-8"
-        return ICS().convert(r.text)
-
-    def parse_ics_urls(self, urls: list[str], cookies=None) -> list[Collection]:
-        """Fetch several ICS URLs, using each event's own title as the waste type."""
-        entries: list[Collection] = []
-        for url in urls:
-            for d, title in self.parse_ics_url(url, cookies=cookies):
-                waste_type = title.strip()
-                entries.append(
-                    Collection(date=d, t=waste_type, icon=self._icon(waste_type))
-                )
-        return entries
-
-    def fetch_ics(self, gnr: str, do_ids: list[str]) -> list[Collection]:
-        """Fetch ICS feeds for the given ``do`` ids; waste type from the event."""
-        return self.parse_ics_urls([self._ics_url(gnr, do) for do in do_ids])
-
-    def fetch_ics_by_label(
-        self, gnr: str, calendars: dict[str, str]
-    ) -> list[Collection]:
-        """Fetch ICS feeds for ``{waste_type: do}``; label by the dict key."""
-        entries: list[Collection] = []
-        for waste_type, do in calendars.items():
-            for d, _title in self.parse_ics_url(self._ics_url(gnr, do)):
-                entries.append(
-                    Collection(date=d, t=waste_type, icon=self._icon(waste_type))
-                )
-        return entries
-
-    # ------------------------------------------------------------------ #
-    # Icons
-    # ------------------------------------------------------------------ #
-    def _icon(self, waste_type: str):
-        icon = self.ICON_MAP.get(waste_type)
-        if icon is not None:
-            return icon
-        lowered = waste_type.casefold()
-        for key, value in self.ICON_MAP.items():
-            if key.casefold() in lowered:
-                return value
-        return None
 
 
 # --------------------------------------------------------------------------- #
@@ -691,37 +487,14 @@ class RiSKommunalRetriever(RetrieverFunc):
         r = session.get(url, headers=HEADERS, timeout=self.timeout)
         r.raise_for_status()
         r.encoding = r.apparent_encoding or "utf-8"
-        html = r.text
-
-        street_map = RiSKommunalSource._parse_street_dropdown(html)
-        target = str(strasse or "").casefold().replace(" ", "")
-        street_id = next(
-            (
-                sid
-                for name, sid in street_map.items()
-                if name.casefold().replace(" ", "") == target
-            ),
-            None,
+        _street_id, _address_id, typids = address_selection(
+            r.text,
+            str(strasse or ""),
+            str(hausnummer or ""),
+            street_argument=self.strasse_param or "strasse",
+            house_argument=self.hausnummer_param or "hausnummer",
         )
-        if street_id is None:
-            raise SourceArgumentNotFoundWithSuggestions(
-                self.strasse_param or "strasse", strasse, sorted(street_map)
-            )
-
-        house = str(hausnummer or "").casefold()
-        labels: list[str] = []
-        for entry in RiSKommunalSource._parse_strassen_arr(html):
-            if entry[0] != street_id:
-                continue
-            for hnr in entry[1]:
-                label = str(hnr[1])
-                labels.append(label)
-                if label.casefold() == house:
-                    return hnr[2]
-            break
-        raise SourceArgumentNotFoundWithSuggestions(
-            self.hausnummer_param or "hausnummer", hausnummer, labels
-        )
+        return typids
 
 
 def address_selection(
@@ -834,6 +607,11 @@ class RiSKommunalParser(Parser[Iterator["tuple[date, str]"]]):
             need this client-side cut so results match the legacy
             ``LOOKAHEAD_DAYS`` sources exactly. ``None`` (the default)
             preserves the current behaviour exactly.
+        strip_parens: If ``True`` (the default), strip trailing parenthesised
+            text from table-row labels (matching legacy behaviour). Set to
+            ``False`` when the parenthesised suffix distinguishes distinct
+            waste series (e.g. ``Restmüll (120 bis 240 l)`` vs
+            ``Restmüll (770 bis 1100 l)`` in Purkersdorf).
     """
 
     def __init__(
@@ -842,11 +620,13 @@ class RiSKommunalParser(Parser[Iterator["tuple[date, str]"]]):
         zones: Iterable[str] | None = None,
         paginate_list: bool = False,
         lookahead_days: int | None = None,
+        strip_parens: bool = True,
     ):
         self.zone_param = zone_param
         self.zones = list(zones) if zones else None
         self.paginate_list = paginate_list
         self.lookahead_days = lookahead_days
+        self.strip_parens = strip_parens
 
     def __call__(
         self, pages: Iterable[str], source: BaseSource | None = None
@@ -854,7 +634,9 @@ class RiSKommunalParser(Parser[Iterator["tuple[date, str]"]]):
         zone = None
         if source is not None and self.zone_param:
             zone = source.params.get(self.zone_param)
-        extractor = RiSKommunalSource(zone=zone, zones=self.zones)
+        extractor = RiSKommunalSource(
+            zone=zone, zones=self.zones, strip_parens=self.strip_parens
+        )
         end_date = (
             date.today() + timedelta(days=self.lookahead_days)
             if self.lookahead_days is not None

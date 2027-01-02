@@ -1079,26 +1079,89 @@ cards:
           box-sizing: border-box;
         }
   - type: custom:statistics-graph-chart-card
-    card_header: Air quality · 72 hours
-    hours_to_show: 72
+    card_header: Air quality · previous 4 days
+    card_header_size: 15px
+    card_shadow: false
+    card_border: false
+    hours_to_show: 96
     group_by: hour
     height: 180
-    show_grid: false
-    show_y2_axis: false
-    show_now_line: false
     animate_graph: false
+    brush_zoom: false
+    show_now_line: true
+    show_grid: true
+    show_legend: false
+    show_y_axis_label: true
+    show_x_ticks: true
+    show_y_ticks: true
+    show_tooltip_total: false
+    tooltip_match_axis: false
+    tooltip_order: default
+    lower_bound: 0
+    upper_bound: ~50
+    y_axis_label: AQI
+    y_axis_decimals: 0
+    y_axis_font_opacity: 1
+    y_axis_color: '#ffffff'
+    x_axis_font_opacity: 1
+    x_axis_date_color: '#ffffff'
+    x_axis_interval: 6h
+    x_axis_datetime_format: HH:mm
+    datetime_format: DD MMM HH:mm
+    x_grid_opacity: 0
+    y_grid_style: dotted
+    y_grid_opacity: 0.3
     state_layout: horizontal
     entities:
       - entity: sensor.waqi_tamworth_north_west_slopes
-        name: Hourly maximum AQI
+        name: Peak / mean hourly max AQI
         aggregate_func: max
-        color: '#60a5fa'
+        color: '#4ade80'
         decimals: 0
-        show_state: false
+        line_width: 3
+        gradient: false
+        show_fill: true
+        fill_opacity: 0.12
+        show_average: true
+        show_state: true
+        primary_state_as: max
+        show_second_state_as: avg
         show_trend_icon: false
-        show_in_legend: true
-        legend_stats:
-          - min
-          - avg
-          - max
-    annotations: []
+        show_color_dot: true
+        show_extrema: always
+        show_extrema_min: false
+        extrema_show_timestamp: false
+        extrema_font_size: 12
+        extrema_bg_opacity: 0.5
+        name_size: 11px
+        state_size: 16px
+        name_position: below
+        color_thresholds:
+          enabled: true
+          values:
+            - value: 0
+              color: '#4ade80'
+            - value: 51
+              color: '#fbbf24'
+            - value: 101
+              color: '#fb923c'
+            - value: 151
+              color: '#f87171'
+            - value: 201
+              color: '#c084fc'
+            - value: 301
+              color: '#be647b'
+          direction: vertical
+          transition: hard
+        rise_fall_colors:
+          enabled: false
+    card_mod:
+      style: |
+        ha-card {
+          background: transparent !important;
+          border: none !important;
+          box-shadow: none !important;
+        }
+    grid_options:
+      columns: full
+      rows: auto

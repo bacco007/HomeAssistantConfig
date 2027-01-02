@@ -16,10 +16,11 @@ downloads the box's newest "Hulladéknaptár <year>". The shared
 or area; this module only picks the block and adds the weekly general waste.
 
 Kecskemét has a table of its districts instead, read by
-``service.KecskemetCalendar``. ``service.DtkhTownCalendar`` reads the towns that
-print several weekdays into one table; it gives their printed dates only, without
-the general waste. A town whose calendar cannot be read for sure is reported as not
-supported: Szeged links a calendar per postcode and has a source of its own
+``service.KecskemetCalendar``. ``service.DtkhTownCalendar`` reads the towns whose
+table is not one per weekday or area: those that print several weekdays into one
+(printed dates only), Mórahalom and Vecsés. Where the general waste day cannot be
+told from the calendar, the household adds it to the district: "Kedd (szerda)". A
+town whose calendar cannot be read for sure is reported as not supported: Szeged links a calendar per postcode and has a source of its own
 (``szegedihulladek_hu``).
 """
 
@@ -50,6 +51,7 @@ from waste_collection_schedule.parsers import (
 from waste_collection_schedule.preprocessors import GridBlock, PdfRoundMonthGrid
 from waste_collection_schedule.service import DtkhTownCalendar as towns
 from waste_collection_schedule.service import KecskemetCalendar as kecskemet
+from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.transformers import ICSTransformer
 
 GENERAL = "Vegyes hulladék"
@@ -221,13 +223,10 @@ def _select(blocks: list[GridBlock], params: dict) -> GridBlock:
     )
 
 
-def _text_lines(layout: PdfWordLayout, page: int) -> list[str]:
-    """The page's printed lines, top to bottom (fragments at one height joined)."""
+def _join_lines(fragments: list[PdfTextFragment]) -> list[str]:
+    """Fragments as printed lines, top to bottom (those at one height joined)."""
     lines: list[list[PdfTextFragment]] = []
-    for line in sorted(
-        (line for line in layout.lines if line.page == page),
-        key=lambda line: (-line.y, line.x),
-    ):
+    for line in sorted(fragments, key=lambda line: (-line.y, line.x)):
         if lines and abs(lines[-1][0].y - line.y) < 2:
             lines[-1].append(line)
         else:
@@ -237,36 +236,190 @@ def _text_lines(layout: PdfWordLayout, page: int) -> list[str]:
     ]
 
 
-def _general_weekdays(layout: PdfWordLayout) -> set[int]:
-    """Weekdays printed with "Vegyes hulladékgyűjtési nap:".
+def _text_lines(layout: PdfWordLayout, page: int) -> list[str]:
+    return _join_lines([line for line in layout.lines if line.page == page])
 
-    The days may share the label's line or follow on the next ones
-    ("hétfő, kedd, szerda," / "csütörtök, péntek"); a line that also names an
-    area ("Belterület SZERDA") makes the day depend on the address, so none
-    is taken.
-    """
+
+_GENERAL_LABEL = "vegyes hulladekgyujtesi nap"
+
+
+def _general_note_lines(layout: PdfWordLayout, depth: int) -> list[str]:
+    """The printed lines of the general waste note, ``depth`` points below its label."""
     for page in sorted({line.page for line in layout.lines}):
         lines = [line for line in layout.lines if line.page == page]
-        for label in lines:
-            if not lookups.normalize_loose(label.text).startswith(
-                "vegyes hulladekgyujtesi nap"
-            ):
-                continue
-            days: set[int] = set()
-            for line in lines:
-                text = label.text.split(":", 1)[-1] if line is label else line.text
-                if not -16 < line.y - label.y < 4 or (
-                    line is not label and line.x < label.x - 40
-                ):
-                    continue
-                names = [name for name in re.split(r"[,\s]+", text) if name]
-                found = [recurrence.weekday(name) for name in names]
-                if names and all(day is not None for day in found):
-                    days.update(day for day in found if day is not None)
-                elif line is not label and any(day is not None for day in found):
-                    return set()
-            return days
+        labels = [
+            line
+            for line in lines
+            if lookups.normalize_loose(line.text).startswith(_GENERAL_LABEL)
+        ]
+        if not labels:
+            continue
+        # The note's column: the other texts beside the table stand far right.
+        note = [
+            line
+            for line in lines
+            if any(
+                -depth < line.y - label.y < 4 and -100 < line.x - label.x < 200
+                for label in labels
+            )
+        ]
+        return [
+            re.sub(r"(?i)vegyes hulladékgyűjtési nap", "", text).strip(" •:")
+            for text in _join_lines(note)
+        ]
+    return []
+
+
+def _general_notes(layout: PdfWordLayout) -> dict[str, set[int]]:
+    """The weekdays of "Vegyes hulladékgyűjtési nap:", by the area named.
+
+    The days share the label's line or follow below it ("hétfő, kedd, szerda," /
+    "csütörtök, péntek"), under the key "". A line naming an area ("Dömsöd üdülő
+    - Hétfő", "belterület: CSÜTÖRTÖK") has them under that name. A line with a
+    weekday in a rule ("páros hét hétfő") is left out; without named areas it
+    makes the whole note unreadable.
+    """
+    notes: dict[str, set[int]] = {}
+    unread = False
+    for text in _general_note_lines(layout, 60):
+        names = [name for name in re.split(r"[,\s]+", text) if name]
+        found = [recurrence.weekday(name) for name in names]
+        area = re.fullmatch(r"(.+?)(?::|\s-)\s*(\w+)", text)
+        if names and all(day is not None for day in found):
+            notes.setdefault("", set()).update(d for d in found if d is not None)
+        elif area and (day := recurrence.weekday(area[2])) is not None:
+            notes.setdefault(lookups.normalize_loose(area[1]), set()).add(day)
+        elif any(day is not None for day in found):
+            unread = True
+    return {} if unread and set(notes) <= {""} else notes
+
+
+_GENERAL_RULE = re.compile(
+    r"(?:minden hónap (?P<nth>\w+)|(?P<parity>páros|páratlan) hét) (?P<day>\w+)",
+    re.IGNORECASE,
+)
+_ORDINALS = {"elso": 1, "masodik": 2, "harmadik": 3, "negyedik": 4, "utolso": -1}
+
+
+def _general_rule_dates(
+    layout: PdfWordLayout, year: int, params: dict
+) -> list[datetime.date]:
+    """The general waste days of an area the note gives a rule for.
+
+    "külterület: PÁROS HÉT PÉNTEK", "külterület: MINDEN HÓNAP UTOLSÓ SZERDA" and
+    "Ásotthalom külterület: III.-IV. körzet páros hét hétfő" have the area before
+    the rule, "Minden hónap első szerda: Bordány dűlő, Mező dűlő" after it.
+    ``district`` is the area as printed, with or without the settlement's name.
+    """
+    city = lookups.normalize_loose(params.get("city") or "")
+    wanted = lookups.normalize_loose(str(params.get("district") or ""))
+    if not wanted:
+        return []
+    for text in _general_note_lines(layout, 80):
+        rule = _GENERAL_RULE.search(text)
+        day = recurrence.weekday(rule["day"]) if rule else None
+        if rule is None or day is None:
+            continue
+        before = text[: rule.start()].strip(" :-")
+        areas = [before] if before else text[rule.end() :].strip(" :").split(",")
+        if pair := re.search(r"[IVX]+\.\s*-\s*[IVX]+\. körzet$", before):
+            areas.append(pair[0])
+        if not {wanted, f"{city} {wanted}"} & {
+            lookups.normalize_loose(area) for area in areas
+        }:
+            continue
+        dates = _weekly(year, day)
+        if rule["parity"]:
+            odd = rule["parity"].lower() == "páratlan"
+            return [date for date in dates if date.isocalendar().week % 2 == odd]
+        nth = _ORDINALS.get(lookups.normalize_loose(rule["nth"]))
+        if nth is None:
+            return []
+        months = [[d for d in dates if d.month == month] for month in range(1, 13)]
+        return [month[nth - 1 if nth > 0 else nth] for month in months]
+    return []
+
+
+def _general_weekdays(layout: PdfWordLayout, params: dict) -> set[int]:
+    """The household's mixed-waste weekdays, none if its area is not told.
+
+    Where the note names areas, ``district`` names one ("üdülő", "kertváros",
+    "belterület"); empty or a weekday, it is the one named as the settlement.
+    """
+    notes = _general_notes(layout)
+    if set(notes) <= {""}:
+        return notes.get("", set())
+    city = lookups.normalize_loose(params.get("city") or "")
+    district = str(params.get("district") or "")
+    wanted = lookups.normalize_loose(district)
+    if not wanted or recurrence.weekday(district) is not None:
+        wanted = city
+    for key in (wanted, f"{city} {wanted}"):
+        if key in notes:
+            return set(notes[key])
     return set()
+
+
+_GENERAL_DAYS = re.compile(r"(.*?)\s*\(([^()]+)\)")
+# The towns whose reader takes the brackets itself or gives general waste anyway.
+_OWN_GENERAL_DAYS = {_KECSKEMET, "gyal", "morahalom", "vecses"}
+
+
+def _split_general_days(params: dict) -> tuple[dict, set[int]]:
+    """ "Kedd (szerda)": the district, and the general waste days in the brackets."""
+    bracket = _GENERAL_DAYS.fullmatch(str(params.get("district") or "").strip())
+    city = lookups.normalize_loose(params.get("city") or "")
+    if not bracket or city in _OWN_GENERAL_DAYS:
+        return params, set()
+    found = [recurrence.weekday(name) for name in re.split(r"[,\s]+", bracket[2])]
+    days = {day for day in found if day is not None}
+    if None in found:  # a bracket of the area's name
+        return params, set()
+    return {**params, "district": bracket[1] or None}, days
+
+
+def _check_general_days(layout: PdfWordLayout, days: set[int], params: dict) -> None:
+    """Refuse a general waste day the calendar does not print for the settlement."""
+    printed = _general_notes(layout).get("", set())
+    if not printed or days <= printed:
+        return
+    names = recurrence.weekday_names("hu")
+    raise SourceArgumentNotFoundWithSuggestions(
+        "district",
+        params.get("district"),
+        [
+            f"{_split_general_days(params)[0]['district'] or ''} ({names[day]})".strip()
+            for day in sorted(printed)
+        ],
+    )
+
+
+def _day_change(layout: PdfWordLayout) -> tuple[datetime.date, int, int] | None:
+    """ "2027. évi február hónaptól a kommunális ... keddi napról pénteki napra"."""
+    for line in layout.lines:
+        change = re.search(
+            r"(20\d\d)\. évi (\w+) hónaptól a kommunális hulladékszállítás napja "
+            r"(\w+)i napról (\w+)i napra",
+            line.text,
+        )
+        if not change:
+            continue
+        month = recurrence.month(change[2])
+        old, new = recurrence.weekday(change[3]), recurrence.weekday(change[4])
+        if month is not None and old is not None and new is not None:
+            return datetime.date(int(change[1]), month, 1), old, new
+    return None
+
+
+def _general_dates(layout: PdfWordLayout, year: int, weekday: int) -> list:
+    """Every week of the year on ``weekday``, or on the day before a change."""
+    change = _day_change(layout)
+    if change is None or change[2] != weekday:
+        return _weekly(year, weekday)
+    since, old, _new = change
+    return [date for date in _weekly(year, old) if date < since] + [
+        date for date in _weekly(year, weekday) if date >= since
+    ]
 
 
 def _tree_weeks(layout: PdfWordLayout) -> list[tuple[datetime.date, datetime.date]]:
@@ -377,13 +530,19 @@ def _weekly(year: int, weekday: int) -> list[datetime.date]:
 def _rows(
     layouts: list[Any], source: BaseSource | None = None
 ) -> Iterator[tuple[datetime.date, str]]:
-    params = source.params if source else {}
+    asked = source.params if source else {}
+    params, general_days = _split_general_days(asked)
+    if general_days:
+        _check_general_days(layouts[0], general_days, asked)
     try:
         town = towns.town_rows(layouts[0], params)
     except ValueError as error:
         raise _not_supported(params) from error
     if town is not None:
         yield from town
+        for day in sorted(general_days):
+            dates = _general_dates(layouts[0], town[0][0].year, day)
+            yield from ((date, GENERAL) for date in dates)
         return
     if lookups.normalize_loose(params.get("city") or "") == _KECSKEMET:
         yield from kecskemet.read_kecskemet(layouts[0].words, params.get("district"))
@@ -391,8 +550,18 @@ def _rows(
     blocks = _GRID(layouts, source)
     if any(len(_weekday_rows(block)) > 1 for block in blocks):
         raise _not_supported(params)
-    block = _select(blocks, params)
     layout = layouts[0]
+    # Where the note lists several days and no table is per weekday (Szekszárd),
+    # a weekday as district names the mixed-waste day, not a table.
+    day = recurrence.weekday(str(params.get("district") or ""))
+    days = _general_notes(layout).get("", set())
+    by_weekday = any(
+        recurrence.weekday(_block_name(b).split(" ")[0]) is not None for b in blocks
+    )
+    chosen = params
+    if day in days and len(days) > 1 and not by_weekday:
+        chosen = {**params, "district": None}
+    block = _select(blocks, chosen)
     # One round of one block runs on one weekday. Rows of several weekdays
     # read into one block (a town that prints its weekdays inside the table)
     # would give the household another weekday's dates.
@@ -413,19 +582,28 @@ def _rows(
         (date, label) for date, label in block.rows if label not in (GREEN, TREE)
     )
 
-    general = _general_weekdays(layout)
-    if weekday is not None:
+    general = general_days or _general_weekdays(layout, params)
+    if weekday is not None and not general_days:
         general &= {weekday}
-    if len(general) == 1:
-        yield from ((date, GENERAL) for date in _weekly(block.year, general.pop()))
+    if len(general) == 1 or general_days:
+        for day in sorted(general):
+            dates = _general_dates(layout, block.year, day)
+            yield from ((date, GENERAL) for date in dates)
+    elif not general:
+        dates = _general_rule_dates(layout, block.year, params)
+        yield from ((date, GENERAL) for date in dates)
 
     # Where a street list assigns green waste to a weekday by street, the
     # green rows come from that weekday's block, not the general waste day's.
     entries = _street_entries(layout)
     green_block = block
+    trees = [date for date, label in block.rows if label == TREE]
     if entries:
         street = params.get("street")
         if not street:
+            # The tree days with one date for the whole town need no street.
+            printed = towns.tree_dates(layout, None)
+            yield from ((date, TREE) for date in sorted({*trees, *printed}))
             return
         green = _green_weekday(entries, street)
         green_block = next(
@@ -439,12 +617,12 @@ def _rows(
     greens = [date for date, label in green_block.rows if label == GREEN]
     yield from ((date, GREEN) for date in greens)
     # A tree collection on a green-waste day is one collection (Nyárlőrinc).
-    trees = [date for date, label in block.rows if label == TREE]
-    yield from ((date, TREE) for date in trees if date not in greens)
+    green_day = recurrence.weekday(_block_name(green_block).split(" ")[0])
+    printed = towns.tree_dates(layout, green_day if green_day is not None else weekday)
+    yield from ((date, TREE) for date in sorted({*trees, *printed} - set(greens)))
 
     # Towns without a "fenyőgyűjtés" row print the Christmas-tree weeks as
     # text; the trees go out on the green-waste day of those weeks.
-    green_day = recurrence.weekday(_block_name(green_block).split(" ")[0])
     if green_day is None or trees:
         return
     for start, end in _tree_weeks(layout):
@@ -490,10 +668,13 @@ class Source(BaseSource):
         },
         "Dunapataj Szelid": {"city": "Dunapataj", "district": "Szelid, hétfő"},
         "Gyal": {"city": "Gyál", "street": "Ady E. u."},
-        "Kalocsa": {"city": "Kalocsa", "district": "Kedd"},
+        "Kalocsa": {"city": "Kalocsa", "district": "Kedd (szerda)"},
         "Kiskunhalas": {"city": "Kiskunhalas", "district": "Péntek"},
         "Mindszent": {"city": "Mindszent", "district": "Csütörtök"},
         "Paks": {"city": "Paks", "district": "Hétfő"},
+        "Forraskut, outer area": {"city": "Forráskút", "district": "külterület"},
+        "Morahalom, north": {"city": "Mórahalom", "district": "Észak"},
+        "Vecses": {"city": "Vecsés", "district": "Sárga körzet (kedd)"},
     }
 
     ERROR_TEST_CASES: ClassVar[dict] = {
@@ -518,7 +699,19 @@ class Source(BaseSource):
             "hulladék) is collected (Hétfő = Monday, Kedd = Tuesday, Szerda = "
             "Wednesday, Csütörtök = Thursday, Péntek = Friday; either name "
             'works), or the area as printed, e.g. "Lakitelek - üdülő"; a '
-            "wrong or missing district lists the possible ones. Towns that "
+            "wrong or missing district lists the possible ones. Where the "
+            "calendar gives the general waste day by area, enter the area, e.g. "
+            '"kertváros" (Kiskunlacháza), "Dömsöd üdülő" or "belterület" '
+            "(inner area); where no area is named after the settlement itself, "
+            "general waste is left out without it. Outer areas with a rule of their own "
+            'work too: "külterület" (Forráskút, Ruzsa, Üllés, Zsombó), the name '
+            'printed beside it, e.g. "Mező dűlő" (Bordány), or '
+            '"III.-IV. körzet" (Ásotthalom). '
+            "In Mórahalom enter your side, "
+            '"Észak" (north) or "Dél" (south); without it only green waste is '
+            'given. In Vecsés enter your colour district, e.g. "Sárga körzet", '
+            "and add your general waste weekday in brackets, "
+            '"Sárga körzet (kedd)"; its green waste is not given. Towns that '
             "print a green-waste street list (Zöld utcajegyzék, e.g. "
             "Kiskunfélegyháza) collect green waste by street: enter your street "
             'as printed there, e.g. "Petőfi Sándor utca", or the full entry '
@@ -529,15 +722,20 @@ class Source(BaseSource):
             "when your general waste is collected: add the weekday in brackets, "
             'e.g. "Petőfiváros (szerda)", or several, "(hétfő, csütörtök)"; '
             "without it general waste is left out.\n\n"
-            "In Dunapataj, Gyál, Kalocsa, Kiskunhalas, Mindszent and Paks only the "
-            "dates printed in the calendar are given, so general waste is left out, "
-            "in Kalocsa and Kiskunhalas the selective waste too. Enter as district "
-            "the weekday of your green waste in Kalocsa and Kiskunhalas, of your "
-            "selective waste in Mindszent and Paks, of both in Dunapataj; in Gyál "
+            "Where the calendar names several general waste days without saying "
+            "whose they are (e.g. Dunavarsány, Dunavecse, Fadd, Lajosmizse, "
+            'Szekszárd), enter your own as district, e.g. "Kedd"; without it '
+            "general waste is left out. If you already enter another day there, add "
+            'it in brackets, "Kedd (szerda)", or several, "(hétfő, csütörtök)". '
+            "This is needed in Dunapataj, Kalocsa, Kiskunhalas, Mindszent and Paks, "
+            "where the district is the weekday of your green waste (Kalocsa, "
+            "Kiskunhalas), of your selective waste (Mindszent, Paks) or of both "
+            "(Dunapataj), and in Jánoshalma if your general waste goes on another "
+            "day. In Kalocsa and Kiskunhalas selective waste is not given. In Gyál "
             "enter your street.\n\n"
             "Not supported: Szeged (use the source of Szegedi "
             "Hulladékgazd. Nonprofit Kft.) and misprinted calendars (Sándorfalva and "
-            "Újszentiván in 2026)."
+            "Újszentiván in 2026)." + PROVIDER_FINDER["en"]
         ),
         "hu": (
             "A települést úgy írd be, ahogy a https://dtkh.hu/telepules oldalon "
@@ -547,6 +745,17 @@ class Source(BaseSource):
             "viszik („Hétfő”, „Kedd”, „Szerda”, „Csütörtök” vagy „Péntek”), vagy a "
             "területet úgy, ahogy a naptárban áll, például „Lakitelek - üdülő”. Ha a "
             "körzet hibás vagy hiányzik, a hibaüzenet felsorolja a lehetségeseket. "
+            "Ahol a naptár a vegyes hulladék napját területenként adja meg, a "
+            "területet írd be, például „kertváros” (Kiskunlacháza), „Dömsöd üdülő” "
+            "vagy „belterület”; ahol egyik terület sem viseli magának a településnek "
+            "a nevét, enélkül a vegyes hulladék kimarad. A külön szabály szerint járó "
+            "külterületek is megadhatók: „külterület” (Forráskút, Ruzsa, Üllés, "
+            "Zsombó), a mellette álló név, például „Mező dűlő” (Bordány), vagy "
+            "„III.-IV. körzet” (Ásotthalom). Mórahalmon az oldaladat add "
+            "meg, „Észak” vagy „Dél”; enélkül csak a zöldhulladék jelenik meg. "
+            "Vecsésen a színes körzetedet írd be, például „Sárga körzet”, és mögé "
+            "zárójelben a vegyes hulladék napját: „Sárga körzet (kedd)”; a "
+            "zöldhulladék dátumai itt nem jelennek meg. "
             "Ahol a naptárban zöld utcajegyzék is van (például Kiskunfélegyháza), a "
             "zöldhulladék napja utcánként más: az „Utca” mezőt úgy töltsd ki, ahogy "
             "ott áll, például „Petőfi Sándor utca”, vagy a teljes bejegyzéssel, ha az "
@@ -557,15 +766,20 @@ class Source(BaseSource):
             "írja, hogy nálad melyik nap viszik a vegyes hulladékot, ezért tedd mögé "
             "zárójelben a napot, például „Petőfiváros (szerda)”, vagy ha több van, "
             "„(hétfő, csütörtök)”. Enélkül a vegyes hulladék kimarad.\n\n"
-            "Dunapatajon, Gyálon, Kalocsán, Kiskunhalason, Mindszenten és Pakson csak "
-            "a naptárban kiírt dátumok szerepelnek, ezért a vegyes hulladék kimarad, "
-            "Kalocsán és Kiskunhalason a szelektív is. A „Körzet” mezőbe azt a napot "
-            "írd, amikor Kalocsán és Kiskunhalason a zöldhulladékot, Mindszenten és "
-            "Pakson a szelektívet, Dunapatajon mindkettőt viszik nálad. Gyálon az "
-            "utcádat add meg.\n\n"
+            "Ahol a naptár több vegyes napot sorol fel, de nem írja, melyik kié "
+            "(például Dunavarsány, Dunavecse, Fadd, Lajosmizse, Szekszárd), a "
+            "„Körzet” mezőbe a saját napodat írd, például „Kedd”; enélkül a vegyes "
+            "hulladék kimarad. Ha a mezőben már egy másik nap áll, a vegyes napját "
+            "zárójelben tedd mögé: „Kedd (szerda)”, vagy ha több van, „(hétfő, "
+            "csütörtök)”. Erre van szükség Dunapatajon, Kalocsán, Kiskunhalason, "
+            "Mindszenten és Pakson, ahol a körzet az a nap, amikor nálad a "
+            "zöldhulladékot (Kalocsa, Kiskunhalas), a szelektívet (Mindszent, Paks) "
+            "vagy mindkettőt (Dunapataj) viszik, és Jánoshalmán, ha a vegyest másik "
+            "napon viszik. Kalocsán és Kiskunhalason a szelektív nem jelenik meg. "
+            "Gyálon az utcádat add meg.\n\n"
             "A forrás nem kezeli Szegedet (ahhoz a Szegedi Hulladékgazd. Nonprofit "
             "Kft. forrását használd) és a hibásan nyomtatott naptárakat (2026-ban "
-            "Sándorfalva és Újszentiván)."
+            "Sándorfalva és Újszentiván)." + PROVIDER_FINDER["hu"]
         ),
     }
 

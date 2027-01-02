@@ -90,9 +90,10 @@ class _CalendarClient:
         if first_row is None:
             raise ValueError("Could not find black top bin collection table row")
         first_week_dates_range_str = first_row.find_all("td")[week_column_index].text
-        first_week_date = parser.parse(
-            first_week_dates_range_str.split(" to ")[0]
-        ).date()
+        # The start of the range may lack a year (Week B: "Monday 5 January to
+        # Friday 9 January 2026"), so take it from the end of the range.
+        start_str, _, end_str = first_week_dates_range_str.partition(" to ")
+        first_week_date = _parse_date_near(start_str, parser.parse(end_str).date())
         first_week_collection_date = first_week_date + datetime.timedelta(
             this_week_collection_date.isoweekday() - 1
         )
@@ -173,39 +174,36 @@ class _CalendarClient:
         this_week_collection_date = today + datetime.timedelta(
             (collection_day_index - today.isoweekday()) % 7
         )
-        next_food_collection_date = black_top_date
         weeks_to_generate = 10
+
+        def _upcoming_dates(
+            start: datetime.date, count: int, step_weeks: int
+        ) -> list[datetime.date]:
+            # Check the preceding cycle too so a collection whose usual day has
+            # passed but whose bank-holiday replacement is still >= today is kept.
+            dates = [
+                self._correct_collection_date(
+                    start + datetime.timedelta(weeks=i * step_weeks),
+                    bank_holiday_overrides,
+                )
+                for i in range(-1, count)
+            ]
+            return [d for d in dates if d >= today]
+
+        recycling_dates = _upcoming_dates(
+            this_week_collection_date, weeks_to_generate, 1
+        )
+        general_dates = _upcoming_dates(black_top_date, int(weeks_to_generate / 2), 2)
         recycling_collections = [
-            {
-                "date": self._correct_collection_date(
-                    this_week_collection_date + datetime.timedelta(weeks=i),
-                    bank_holiday_overrides,
-                ),
-                "type": "recycling",
-            }
-            for i in range(weeks_to_generate)
+            {"date": d, "type": "recycling"} for d in recycling_dates
         ]
-        garden_collections = [
-            {
-                "date": self._correct_collection_date(
-                    this_week_collection_date + datetime.timedelta(weeks=i),
-                    bank_holiday_overrides,
-                ),
-                "type": "garden",
-            }
-            for i in range(weeks_to_generate)
+        # Green top bin: food and garden waste, weekly. Black top bin: general
+        # waste, fortnightly.
+        green_collections = [
+            {"date": d, "type": "food and garden"} for d in recycling_dates
         ]
-        food_collections = [
-            {
-                "date": self._correct_collection_date(
-                    next_food_collection_date + datetime.timedelta(weeks=i * 2),
-                    bank_holiday_overrides,
-                ),
-                "type": "food",
-            }
-            for i in range(int(weeks_to_generate / 2))
-        ]
-        return recycling_collections + garden_collections + food_collections
+        general_collections = [{"date": d, "type": "general"} for d in general_dates]
+        return recycling_collections + green_collections + general_collections
 
 
 class CalendarRetriever(RetrieverFunc):

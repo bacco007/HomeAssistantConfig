@@ -5,76 +5,219 @@ cards:
     card_type: separator
     name: Rainfall & solar trends
     icon: mdi:chart-bar
-    styles: ".bubble-line {\n  background: var(--ha-card-background);\n  opacity: 1;\n}"
+    styles: |-
+      .bubble-line {
+        background: var(--ha-card-background);
+        opacity: 1;
+      }
   - type: custom:statistics-graph-chart-card
-    card_header: Home daily rain counter · 30 days
+    card_header: Daily rainfall · 30 days
+    card_header_size: 15px
+    card_shadow: false
+    card_border: false
     hours_to_show: 720
     group_by: date
-    height: 155
-    show_grid: false
-    show_y2_axis: false
-    show_now_line: false
+    height: 180
     animate_graph: false
+    brush_zoom: false
+    show_now_line: false
+    show_grid: true
+    show_legend: false
+    show_y2_axis: false
+    show_y_axis_label: true
+    show_x_ticks: true
+    show_y_ticks: true
+    show_tooltip_total: false
+    tooltip_match_axis: false
+    tooltip_order: default
+    y_axis_label: Rainfall [mm]
+    y_axis_decimals: 0
+    y_axis_font_opacity: 1
+    y_axis_color: '#ffffff'
+    x_axis_font_opacity: 1
+    x_axis_date_color: '#ffffff'
+    x_axis_interval: 7d
+    x_axis_datetime_format: DD MMM
+    datetime_format: DD MMM
+    x_grid_opacity: 0
+    y_grid_style: dotted
+    y_grid_opacity: 0.3
     state_layout: horizontal
+    lower_bound: 0
+    upper_bound: ~10
     entities:
       - entity: sensor.brisbane_st_precipitation_today
-        name: Home daily max
+        name: Recorded sum / wettest day
         aggregate_func: max
         color: '#60a5fa'
         decimals: 1
-        show_state: false
+        gradient: false
+        show_state: true
+        primary_state_as: sum
+        show_second_state_as: max
         show_trend_icon: false
-        show_in_legend: true
-        legend_stats:
-          - min
-          - avg
-          - max
-    annotations: []
+        show_color_dot: true
+        name_size: 11px
+        state_size: 16px
+        name_position: below
+        show_extrema: always
+        graph_type: bar
+        show_fill: true
+        fill_opacity: 0.78
+        show_extrema_min: false
+        extrema_font_size: 12
+        extrema_bg_opacity: 0.5
+        extrema_show_timestamp: false
+    card_mod:
+      style: |
+        ha-card {
+          background: transparent !important;
+          border: none !important;
+          box-shadow: none !important;
+        }
   - type: custom:statistics-graph-chart-card
-    card_header: Peak UV · 7 days
+    card_header: Peak daily UV · 7 days
+    card_header_size: 15px
+    card_shadow: false
+    card_border: false
     hours_to_show: 168
     group_by: date
-    height: 155
-    show_grid: false
-    show_y2_axis: false
-    show_now_line: false
+    height: 180
     animate_graph: false
+    brush_zoom: false
+    show_now_line: false
+    show_grid: true
+    show_legend: false
+    show_y2_axis: false
+    show_y_axis_label: true
+    show_x_ticks: true
+    show_y_ticks: true
+    show_tooltip_total: false
+    tooltip_match_axis: false
+    tooltip_order: default
+    y_axis_label: UV index
+    y_axis_decimals: 0
+    y_axis_font_opacity: 1
+    y_axis_color: '#ffffff'
+    x_axis_font_opacity: 1
+    x_axis_date_color: '#ffffff'
+    x_axis_interval: 1d
+    x_axis_datetime_format: DD MMM
+    datetime_format: DD MMM
+    x_grid_opacity: 0
+    y_grid_style: dotted
+    y_grid_opacity: 0.3
     state_layout: horizontal
+    lower_bound: 0
+    upper_bound: ~11
     entities:
       - entity: sensor.st_00056115_uv_index
-        name: Measured
+        name: Peak / mean daily max UV
         aggregate_func: max
-        color: '#fbbf24'
+        color: '#ff8200'
         decimals: 1
-        show_state: false
+        gradient: false
+        show_state: true
+        primary_state_as: max
+        show_second_state_as: avg
         show_trend_icon: false
-        show_in_legend: true
-        legend_stats:
-          - min
-          - avg
-          - max
-    annotations: []
+        show_color_dot: true
+        name_size: 11px
+        state_size: 16px
+        name_position: below
+        show_extrema: always
+        graph_type: bar
+        show_fill: true
+        fill_opacity: 0.78
+        color_thresholds:
+          enabled: true
+          values:
+            - value: 0
+              color: '#97d700'
+            - value: 3
+              color: '#fce300'
+            - value: 6
+              color: '#ff8200'
+            - value: 8
+              color: '#ef3340'
+            - value: 11
+              color: '#9063cd'
+          direction: vertical
+          transition: hard
+        show_extrema_min: false
+        extrema_font_size: 12
+        extrema_bg_opacity: 0.5
+        extrema_show_timestamp: false
+    card_mod:
+      style: |
+        ha-card {
+          background: transparent !important;
+          border: none !important;
+          box-shadow: none !important;
+        }
   - type: custom:statistics-graph-chart-card
     card_header: Peak solar radiation · 7 days
+    card_header_size: 15px
+    card_shadow: false
+    card_border: false
     hours_to_show: 168
     group_by: date
-    height: 155
-    show_grid: false
-    show_y2_axis: false
-    show_now_line: false
+    height: 180
     animate_graph: false
+    brush_zoom: false
+    show_now_line: false
+    show_grid: true
+    show_legend: false
+    show_y2_axis: false
+    show_y_axis_label: true
+    show_x_ticks: true
+    show_y_ticks: true
+    show_tooltip_total: false
+    tooltip_match_axis: false
+    tooltip_order: default
+    y_axis_label: Irradiance [W/m²]
+    y_axis_decimals: 0
+    y_axis_font_opacity: 1
+    y_axis_color: '#ffffff'
+    x_axis_font_opacity: 1
+    x_axis_date_color: '#ffffff'
+    x_axis_interval: 1d
+    x_axis_datetime_format: DD MMM
+    datetime_format: DD MMM
+    x_grid_opacity: 0
+    y_grid_style: dotted
+    y_grid_opacity: 0.3
     state_layout: horizontal
+    lower_bound: 0
+    upper_bound: ~1000
     entities:
       - entity: sensor.st_00056115_irradiance
-        name: Measured
+        name: Peak / mean daily max irradiance
         aggregate_func: max
         color: '#fbbf24'
-        decimals: 1
-        show_state: false
+        decimals: 0
+        gradient: false
+        show_state: true
+        primary_state_as: max
+        show_second_state_as: avg
         show_trend_icon: false
-        show_in_legend: true
-        legend_stats:
-          - min
-          - avg
-          - max
-    annotations: []
+        show_color_dot: true
+        name_size: 11px
+        state_size: 16px
+        name_position: below
+        show_extrema: always
+        graph_type: bar
+        show_fill: true
+        fill_opacity: 0.78
+        show_average: true
+        show_extrema_min: false
+        extrema_font_size: 12
+        extrema_bg_opacity: 0.5
+        extrema_show_timestamp: false
+    card_mod:
+      style: |
+        ha-card {
+          background: transparent !important;
+          border: none !important;
+          box-shadow: none !important;
+        }

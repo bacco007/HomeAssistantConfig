@@ -1,14 +1,18 @@
+---
+# Tamworth e-paper dashboard | Waveshare 7.5in B V3 BWR, 800 x 480.
+# Keep this as a single ESPHome YAML. Entity mappings are grouped below.
+# See HA controls for display page, refresh minutes, rotation and night pause.
 substitutions:
   esp_name: "waveshare_75_eink"
   ip_address: 192.168.1.105
   ip_gw: 192.168.1.1
   ip_netmask: 255.255.255.0
+  night_start_hour: "22"
+  night_end_hour: "5"
 
 esphome:
   name: ${esp_name}
   comment: ${esp_name}
-  includes:
-    - common.h
 
 esp32:
   board: esp32dev
@@ -17,14 +21,13 @@ esp32:
 
 logger:
 
-# Enable Home Assistant API
 api:
   encryption:
     key: !secret btpb_apikey
 
 ota:
-  - platform: esphome  # Your existing OTA method
-  - platform: web_server  # Add this for web-based OTA uploads
+  - platform: esphome
+  - platform: web_server
 
 wifi:
   ssid: !secret wifi_ssid
@@ -34,23 +37,177 @@ wifi:
     gateway: ${ip_gw}
     subnet: ${ip_netmask}
   ap:
-    ssid: ${esp_name} Fallback"
+    ssid: "${esp_name} Fallback"
     password: !secret ap_password
 
 captive_portal:
 
+# Existing LAN web OTA retained. Add web_server authentication if required.
 web_server:
   port: 80
-  include_internal: true
-
-# ---
+  include_internal: false
 
 spi:
   clk_pin: GPIO13
   mosi_pin: GPIO14
 
+time:
+  - platform: homeassistant
+    id: ha_time
+    timezone: Australia/Sydney
+
+globals:
+  - id: last_refresh_ms
+    type: uint32_t
+    restore_value: false
+    initial_value: '0'
+  - id: has_refreshed
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+  - id: refresh_requested
+    type: bool
+    restore_value: false
+    initial_value: 'true'
+  - id: ha_data_connected
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+
+select:
+  # Select a page from HA; the next permissible refresh will draw it.
+  - platform: template
+    name: Display Page
+    id: display_view
+    icon: mdi:monitor-dashboard
+    options:
+      - Home
+      - Weather
+      - Energy
+    initial_option: Home
+    optimistic: true
+    restore_value: true
+    set_action:
+      - lambda: id(refresh_requested) = true;
+
+number:
+  - platform: template
+    name: Display Refresh Minutes
+    id: refresh_minutes
+    icon: mdi:timer-outline
+    unit_of_measurement: min
+    min_value: 3
+    max_value: 60
+    step: 1
+    mode: box
+    initial_value: 10
+    optimistic: true
+    restore_value: true
+
+switch:
+  - platform: template
+    name: Display Auto Rotate
+    id: auto_rotate
+    icon: mdi:autorenew
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+  - platform: template
+    name: Display Pause Overnight
+    id: pause_overnight
+    icon: mdi:weather-night
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+
+button:
+  # Keep the original HA button names. Manual requests bypass night pause,
+  # not the anti-wear refresh interval.
+  - platform: template
+    name: Next Page
+    on_press:
+      - select.set:
+          id: display_view
+          option: !lambda |-
+            const auto p = id(display_view).current_option();
+            return p == "Home" ? std::string("Weather") :
+                   p == "Weather" ? std::string("Energy") : std::string("Home");
+  - platform: template
+    name: Previous Page
+    on_press:
+      - select.set:
+          id: display_view
+          option: !lambda |-
+            const auto p = id(display_view).current_option();
+            return p == "Energy" ? std::string("Weather") :
+                   p == "Weather" ? std::string("Home") : std::string("Energy");
+  - platform: template
+    name: Go to Page 1
+    on_press:
+      - select.set:
+          id: display_view
+          option: Home
+      - lambda: id(refresh_requested) = true;
+  - platform: template
+    name: Refresh Display
+    on_press:
+      - lambda: id(refresh_requested) = true;
+
+# A single scheduler replaces the old 3min polling plus recursive refresh script.
+# The 180s minimum is measured after completion of the previous update.
+# The first frame is also delayed for 180s after startup for panel protection
+# and to allow Home Assistant entity subscriptions to initialise.
+interval:
+  - interval: 15s
+    then:
+      - script.execute: refresh_if_due
+
+script:
+  - id: refresh_if_due
+    mode: single
+    then:
+      - if:
+          condition:
+            api.connected:
+              state_subscription_only: true
+          then:
+            - lambda: id(ha_data_connected) = true;
+          else:
+            - lambda: id(ha_data_connected) = false;
+      - lambda: |-
+          constexpr uint32_t min_refresh_ms = 180000UL;
+          const uint32_t elapsed = millis() - id(last_refresh_ms);
+          if (elapsed < min_refresh_ms) return;
+          auto now = id(ha_time).now();
+          const int start = ${night_start_hour};
+          const int end = ${night_end_hour};
+          const bool night = now.is_valid() &&
+              (start == end ? false :
+                start > end ? (now.hour >= start || now.hour < end) :
+                              (now.hour >= start && now.hour < end));
+          const float configured = id(refresh_minutes).state;
+          const uint32_t period = (uint32_t)
+              (std::isfinite(configured) && configured >= 3 && configured <= 60
+                 ? configured * 60000.0f : 600000.0f);
+          const bool manual = id(refresh_requested) || !id(has_refreshed);
+          if (!manual) {
+            if (id(pause_overnight).state && night) return;
+            if (elapsed < period) return;
+            if (id(auto_rotate).state) {
+              const auto p = id(display_view).current_option();
+              auto call = id(display_view).make_call();
+              call.set_option(p == "Home" ? "Weather" : p == "Weather" ? "Energy" : "Home");
+              call.perform();
+            }
+          }
+          id(refresh_requested) = false;
+          id(epaper_display).update();
+          id(last_refresh_ms) = millis();
+          id(has_refreshed) = true;
+
+# ### Display drawing code ###
 display:
   - platform: waveshare_epaper
+    id: epaper_display
+    model: 7.50in-bV3-bwr
     cs_pin: GPIO15
     dc_pin: GPIO27
     busy_pin:
@@ -58,696 +215,703 @@ display:
       inverted: true
     reset_pin: GPIO26
     reset_duration: 2ms
-    #model: 7.50in-bV3
-    model: 7.50in-bV3-bwr
     rotation: 180°
-    update_interval: 3min
-    id: epaper_display
-
-
+    update_interval: never
     lambda: |-
-      const auto COLOR_WHITE = Color(0, 0, 0); // Inverted for e-ink
-      const auto COLOR_BLACK = Color(255, 255, 255); // Inverted for e-ink
-      const auto COLOR_RED = Color(255, 0, 0);
-      const auto COLOR_GREEN = Color(0, 255, 0);
-      const auto COLOR_BLUE = Color(0, 0, 255);
-      const auto COLOR_YELLOW = Color(255, 255, 0);
-      const auto COLOR_ORANGE = Color(255, 165, 0);
-      auto color_off = COLOR_WHITE;
-      auto color_on = COLOR_BLACK;
+      // Waveshare BWR uses "on" for black and "off" for white.
+      const Color WHITE(0, 0, 0), BLACK(255, 255, 255), RED(255, 0, 0);
+      const bool connected = id(ha_data_connected);
+      auto now = id(ha_time).now();
+      const std::string page(id(display_view).current_option().c_str());
+      it.fill(WHITE);
 
-      auto extract_time = [](const char* iso_str) -> std::string {
-          // Expected format: YYYY-MM-DDTHH:MM:SS or similar
-          std::string s(iso_str);
-          if (s.length() >= 16) return s.substr(11, 5);
-          return "";
+      // All HA readings are taken as a snapshot; never turn an unavailable reading into zero.
+      auto value = [&](auto *sensor) -> float {
+        return connected && sensor != nullptr && sensor->has_state() && std::isfinite(sensor->state)
+            ? sensor->state : NAN;
+      };
+      auto svalue = [&](auto *sensor) -> std::string {
+        if (!connected || sensor == nullptr || !sensor->has_state()) return "";
+        std::string s = sensor->state;
+        if (s.empty() || s == "unknown" || s == "unavailable" ||
+            s == "None" || s == "none" || s == "null") return "";
+        // Dynamic entity strings use the ASCII glyph set. Trim whitespace and
+        // replace unsupported bytes, without relying on an extra Unicode font.
+        for (char &c : s) if ((unsigned char)c < 32 || (unsigned char)c > 126) c = ' ';
+        const auto first = s.find_first_not_of(' ');
+        if (first == std::string::npos) return "";
+        return s.substr(first, s.find_last_not_of(' ') - first + 1);
+      };
+      auto fmt = [](float n, int dp, const char *unit = "") -> std::string {
+        if (!std::isfinite(n) || std::abs(n) >= 10000000.0f) return "-";
+        char b[48];
+        snprintf(b, sizeof(b), "%.*f%s", dp, n, unit);
+        return b;
+      };
+      auto nn = [](float n) -> float { return n >= 0 && std::isfinite(n) ? n : NAN; };
+      auto pct = [](float n) -> float { return n >= 0 && n <= 100 && std::isfinite(n) ? n : NAN; };
+      auto display_text = [](std::string s) { return s.empty() ? std::string("-") : s; };
+      auto fit = [&](int x, int y, auto *font, Color c, TextAlign align, int maxw, std::string s) {
+        int bx, by, w, h;
+        it.get_text_bounds(0, 0, s.c_str(), font, TextAlign::TOP_LEFT, &bx, &by, &w, &h);
+        if (w > maxw) {
+          while (!s.empty()) {
+            // Remove a complete UTF-8 code point (a degree symbol can occur in numbers).
+            size_t pos = s.size() - 1;
+            while (pos > 0 && (static_cast<unsigned char>(s[pos]) & 0xC0) == 0x80) --pos;
+            s.erase(pos);
+            std::string trial = s + "...";
+            it.get_text_bounds(0, 0, trial.c_str(), font, TextAlign::TOP_LEFT, &bx, &by, &w, &h);
+            if (w <= maxw) { s = trial; break; }
+          }
+        }
+        it.print(x, y, font, c, align, s.c_str());
+      };
+      auto left = [&](int x, int y, auto *font, const std::string &s, Color c = Color(255,255,255)) {
+        it.print(x, y, font, c, TextAlign::TOP_LEFT, s.c_str());
+      };
+      auto right = [&](int x, int y, auto *font, const std::string &s, Color c = Color(255,255,255)) {
+        it.print(x, y, font, c, TextAlign::TOP_RIGHT, s.c_str());
+      };
+      auto center = [&](int x, int y, auto *font, const std::string &s, Color c = Color(255,255,255)) {
+        it.print(x, y, font, c, TextAlign::TOP_CENTER, s.c_str());
+      };
+      auto hline = [&](int y, int x1 = 24, int x2 = 775) { it.line(x1, y, x2, y, BLACK); };
+      auto vline = [&](int x, int y1, int y2) { it.line(x, y1, x, y2, BLACK); };
+      auto heading = [&](int x, int y, const std::string &s) { left(x, y, id(f_b20), s); };
+      auto metric = [&](int x, int y, int w, const std::string &label, const std::string &v,
+                        Color c = Color(255,255,255)) {
+        fit(x, y, id(f_16), BLACK, TextAlign::TOP_LEFT, w, label);
+        int bx,by,tw,th;
+        it.get_text_bounds(0,0,v.c_str(),id(f_b30),TextAlign::TOP_LEFT,&bx,&by,&tw,&th);
+        if(tw<=w) fit(x, y+21, id(f_b30), c, TextAlign::TOP_LEFT, w, v);
+        else fit(x, y+24, id(f_b20), c, TextAlign::TOP_LEFT, w, v);
+      };
+      auto row = [&](int x, int y, int w, const std::string &label, const std::string &v,
+                     Color c = Color(255,255,255)) {
+        fit(x, y, id(f_16), BLACK, TextAlign::TOP_LEFT, w/2, label);
+        fit(x+w, y-1, id(f_b20), c, TextAlign::TOP_RIGHT, w/2-4, v);
+      };
+      auto bar = [&](int x, int y, int w, int h, float n, Color c) {
+        it.rectangle(x, y, w, h, BLACK);
+        if (std::isfinite(n)) {
+          int fill = int((w-4) * std::max(0.0f, std::min(100.0f, n)) / 100.0f);
+          if (fill > 0) it.filled_rectangle(x+2, y+2, fill, h-4, c);
+        }
       };
 
-      int currentPage = id(display_page);
-      if (currentPage == 0) {
-        // page:name "Page 1"
-        // page:dark_mode "inherit"
-        // page:refresh_type "interval"
-        // page:refresh_time ""
-        // Clear screen for this page
-        it.fill(COLOR_WHITE);
-        color_off = COLOR_WHITE;
-        color_on = COLOR_BLACK;
-        // widget:shape_rect id:w_mjwdwfq0baz14 type:shape_rect x:0 y:450 w:800 h:30 fill:true border:1 color:black border_color:black 
-        it.filled_rectangle(0, 450, 800, 30, COLOR_BLACK);
-        // widget:datetime id:w_mjwdx59gj55fn type:datetime x:6 y:450 w:236 h:30 format:weekday_day_month time_size:28 date_size:21 color:white text_align:CENTER_LEFT italic:false font_family:"Source Sans Pro" 
-        {
-          auto now = id(ha_time).now();
-          it.strftime(6, 450, id(font_source_sans_pro_400_21), COLOR_WHITE, TextAlign::TOP_LEFT, "%A %d %B", now);
-        }
-        // widget:wifi_signal id:w_mjwdyqavxeyjk type:wifi_signal x:765 y:453 w:24 h:24 entity:wifi_signal_dbm size:24 font_size:12 color:black show_dbm:true local:true 
-        {
-          const char* wifi_icon = "\U000F092B"; // Default: wifi-strength-alert-outline
-          if (id(wifi_signal_dbm).has_state()) {
-            float signal = id(wifi_signal_dbm).state;
-            if (std::isnan(signal)) signal = -100;
-            if (signal >= -50) wifi_icon = "\U000F0928";      // wifi-strength-4 (Excellent)
-            else if (signal >= -60) wifi_icon = "\U000F0925"; // wifi-strength-3 (Good)
-            else if (signal >= -75) wifi_icon = "\U000F0922"; // wifi-strength-2 (Fair)
-            else if (signal >= -100) wifi_icon = "\U000F091F"; // wifi-strength-1 (Weak)
-            else wifi_icon = "\U000F092B";                    // wifi-strength-alert-outline
+      // Small vector weather icons, drawn from the same three colours without an icon font.
+      auto weather_label = [](const std::string &c) -> std::string {
+        if (c=="sunny") return "Sunny";
+        if (c=="clear-night") return "Clear night";
+        if (c=="partlycloudy" || c=="partly-cloudy") return "Partly cloudy";
+        if (c=="cloudy") return "Cloudy";
+        if (c=="rainy") return "Rain";
+        if (c=="pouring") return "Heavy rain";
+        if (c=="lightning" || c=="lightning-rainy") return "Thunderstorms";
+        if (c=="fog") return "Fog";
+        if (c=="windy" || c=="windy-variant") return "Windy";
+        if (c=="snowy" || c=="snowy-rainy") return "Snow";
+        if (c=="hail") return "Hail";
+        if (c=="exceptional") return "Exceptional";
+        return "Condition unavailable";
+      };
+      auto weather_icon = [&](int x, int y, int size, const std::string &c) {
+        auto X = [&](int a) { return x + a*size/64; };
+        auto Y = [&](int a) { return y + a*size/64; };
+        auto R = [&](int a) { return std::max(1, a*size/64); };
+        auto line = [&](int a, int b, int d, int e, Color col = Color(255,255,255)) {
+          int t=std::max(1,size/25);
+          for(int k=0;k<t;k++) it.line(X(a),Y(b)+k,X(d),Y(e)+k,col);
+        };
+        auto disc = [&](int a,int b,int r,Color col) { it.filled_circle(X(a),Y(b),R(r),col); };
+        auto sun = [&](int cx,int cy,int r) {
+          disc(cx,cy,r,BLACK); disc(cx,cy,r-3,WHITE);
+          for(int i=0;i<8;i++){
+            float a=i*0.78539816f;
+            line(cx+int((r+4)*std::cos(a)), cy+int((r+4)*std::sin(a)),
+                 cx+int((r+10)*std::cos(a)),cy+int((r+10)*std::sin(a)));
           }
-          it.printf(765, 453, id(font_material_design_icons_400_24), COLOR_BLACK, "%s", wifi_icon);
-          if (id(wifi_signal_dbm).has_state()) {
-            it.printf(765 + 24/2, 453 + 24 + 2, id(font_roboto_400_12), COLOR_BLACK, TextAlign::TOP_CENTER, "%.0fdB", id(wifi_signal_dbm).state);
+        };
+        auto cloud = [&](int dy) {
+          disc(17,32+dy,12,BLACK); disc(31,22+dy,16,BLACK); disc(48,32+dy,12,BLACK);
+          it.filled_rectangle(X(17),Y(32+dy),R(31),R(12),BLACK);
+          disc(17,32+dy,9,WHITE); disc(31,22+dy,13,WHITE); disc(48,32+dy,9,WHITE);
+          it.filled_rectangle(X(17),Y(32+dy),R(31),R(9),WHITE);
+        };
+        if(c=="sunny"){sun(32,32,15);return;}
+        if(c=="clear-night"){
+          disc(30,31,23,BLACK); disc(40,23,21,WHITE); return;
+        }
+        if(c=="partlycloudy"||c=="partly-cloudy"){sun(23,23,11);cloud(12);return;}
+        if(c=="cloudy"){cloud(5);return;}
+        if(c=="rainy"||c=="pouring"||c=="lightning"||c=="lightning-rainy"||
+           c=="snowy"||c=="snowy-rainy"||c=="hail"){
+          cloud(-4);
+          if(c=="lightning"||c=="lightning-rainy"){
+            line(35,38,25,51,RED); line(25,51,37,51,RED); line(37,51,29,62,RED);
+          } else if(c=="snowy"||c=="snowy-rainy"||c=="hail"){
+            for(int a=17;a<=47;a+=15){line(a-3,48,a+3,54);line(a-3,54,a+3,48);}
+          } else {
+            for(int a=19;a<=49;a+=15) line(a,47,a-6,59);
           }
+          return;
         }
-        // widget:weather_icon id:w_mjwdzwcukw4jx type:weather_icon x:744 y:7 w:48 h:48 entity:weather.east_tamworth size:48 color:black 
-        {
-          std::string weather_state = id(weather_east_tamworth).state;
-          const char* icon = "\U000F0599"; // Default: sunny
-          if (weather_state == "clear-night") icon = "\U000F0594";
-          else if (weather_state == "cloudy") icon = "\U000F0590";
-          else if (weather_state == "exceptional") icon = "\U000F0026";
-          else if (weather_state == "fog") icon = "\U000F0591";
-          else if (weather_state == "hail") icon = "\U000F0592";
-          else if (weather_state == "lightning") icon = "\U000F0593";
-          else if (weather_state == "lightning-rainy") icon = "\U000F067E";
-          else if (weather_state == "partlycloudy") icon = "\U000F0595";
-          else if (weather_state == "pouring") icon = "\U000F0596";
-          else if (weather_state == "rainy") icon = "\U000F0597";
-          else if (weather_state == "snowy") icon = "\U000F0598";
-          else if (weather_state == "snowy-rainy") icon = "\U000F067F";
-          else if (weather_state == "sunny") icon = "\U000F0599";
-          else if (weather_state == "windy") icon = "\U000F059D";
-          else if (weather_state == "windy-variant") icon = "\U000F059E";
-          it.printf(744, 7, id(font_material_design_icons_400_48), COLOR_BLACK, "%s", icon);
+        if(c=="fog"){cloud(-5);line(10,47,54,47);line(16,55,48,55);return;}
+        if(c=="windy"||c=="windy-variant"){
+          line(6,17,49,17);line(12,30,58,30);line(6,43,43,43);return;
         }
-        // widget:sensor_text id:w_mjwe0nzpkn7sj type:sensor_text x:613 y:5 w:131 h:52 ent:sensor.weather_temperature entity_2: title:"[Weather] Temperature" format:value_only label_font:40 value_font:40 color:black label_align:TOP_LEFT value_align:TOP_LEFT precision:1 unit:"" hide_unit:false prefix:"" postfix:"" separator:"~" local:false text_sensor:false font_family:"Source Sans Pro" font_weight:700 italic:false 
-        {
-          char buf1[32];
-          snprintf(buf1, sizeof(buf1), "%.1f", id(sensor_weather_temperature).state);
-          std::string val1 = buf1;
-          std::string sensorValue = val1;
-          std::string fullValue = "" + sensorValue + "°C" + "";
-          it.printf(613, 5, id(font_source_sans_pro_700_40), COLOR_BLACK, TextAlign::TOP_LEFT, "%s", fullValue.c_str());
+        center(x+size/2,y+size/5,id(f_b30),"?",c=="exceptional"?RED:BLACK);
+      };
+
+      // Shared status. A known "off" is distinct from an unreported warning.
+      const float soc = pct(value(id(battery_soc)));
+      const float solar = nn(value(id(solar_power)));
+      const float house = nn(value(id(house_power)));
+      const float imp = nn(value(id(grid_import_power))), exp = nn(value(id(grid_export_power)));
+      const float charge = nn(value(id(battery_charge))), discharge = nn(value(id(battery_discharge)));
+      const std::string grid_state = svalue(id(grid_outage));
+      const bool outage = grid_state == "on";
+      auto flow = [&](float a, float b, const char *aname, const char *bname) -> std::string {
+        if (!std::isfinite(a) || !std::isfinite(b)) return "Unavailable";
+        if (a > 10 && b > 10) return "Both directions";
+        if (a > 10) return aname;
+        if (b > 10) return bname;
+        return "Idle";
+      };
+      auto flow_value = [&](float a, float b) -> std::string {
+        if (!std::isfinite(a) || !std::isfinite(b) || (a>10 && b>10)) return "-";
+        return fmt(std::max(a,b)/1000.0f,2," kW");
+      };
+      const std::string grid_flow = outage ? "Off grid" : flow(imp,exp,"Importing","Exporting");
+      const std::string batt_flow = flow(charge,discharge,"Charging","Discharging");
+
+      std::string warnings[13];
+      int warning_count=0, warning_known=0;
+      auto warning = [&](auto *s, const char *name) {
+        auto v=svalue(s);
+        if (v=="on"||v=="off") warning_known++;
+        if (v=="on" && warning_count<13) warnings[warning_count++]=name;
+      };
+      // Highest local relevance first, then the remaining existing BoM indicators.
+      warning(id(warn_thunderstorm),"Severe thunderstorm");
+      warning(id(warn_severe_weather),"Severe weather");
+      warning(id(warn_flood),"Flood warning");
+      warning(id(warn_fire),"Fire weather");
+      warning(id(warn_heatwave),"Heatwave");
+      warning(id(warn_flood_watch),"Flood watch");
+      warning(id(warn_frost),"Frost");
+      warning(id(warn_road),"Road weather");
+      warning(id(warn_bushwalkers),"Bushwalkers");
+      warning(id(warn_sheep),"Sheep grazier");
+      warning(id(warn_cyclone),"Tropical cyclone");
+      warning(id(warn_marine),"Marine wind");
+      warning(id(warn_surf),"Hazardous surf");
+
+      const bool lightning = svalue(id(lightning_alert)) == "on";
+      const bool emergency = svalue(id(emergency_alert)) == "on";
+      const bool fire_alert = svalue(id(rfs_alert)) == "on";
+      auto bin = svalue(id(bin_display));
+      const auto condition=svalue(id(weather_now));
+      const float temp=value(id(outside_temp));
+      const auto soc_color=std::isfinite(soc)&&soc<=20?RED:BLACK;
+
+      // Header: the timestamp in the footer is the time the frame was drawn, not a live clock.
+      const std::string title = page=="Weather"?"Tamworth / Weather":page=="Energy"?"Home / Energy":"Tamworth";
+      left(24,12,id(f_b30),title);
+      if(now.is_valid()){
+        char d[40];
+        now.strftime(d,sizeof(d),"%a, %d %b %Y");
+        right(776,20,id(f_b20),d);
+      } else right(776,20,id(f_20),"Date unavailable");
+      it.filled_rectangle(24,55,752,3,BLACK);
+
+      // ************************ HOME ************************
+      if(page!="Weather" && page!="Energy"){
+        heading(24,69,"Outside now");
+        fit(24,95,id(f_b58),BLACK,TextAlign::TOP_LEFT,216,fmt(temp,1,"°C"));
+        weather_icon(250,99,62,condition);
+        fit(24,164,id(f_b20),BLACK,TextAlign::TOP_LEFT,296,weather_label(condition));
+        row(24,193,288,"Feels like",fmt(value(id(feels_like)),1,"°C"));
+        row(24,220,288,"Today's high / low",fmt(value(id(today_high)),0,"°")+" / "+fmt(value(id(today_low)),0,"°"));
+
+        vline(330,70,241);
+        heading(346,69,"Five-day outlook");
+        right(776,72,id(f_16),"High / low");
+        const float highs[]={value(id(fc_high0)),value(id(fc_high1)),value(id(fc_high2)),value(id(fc_high3)),value(id(fc_high4))};
+        const float lows[]={value(id(fc_low0)),value(id(fc_low1)),value(id(fc_low2)),value(id(fc_low3)),value(id(fc_low4))};
+        const std::string conds[]={svalue(id(fc_cond0)),svalue(id(fc_cond1)),svalue(id(fc_cond2)),svalue(id(fc_cond3)),svalue(id(fc_cond4))};
+        const char *days[]={"Sun","Mon","Tue","Wed","Thu","Fri","Sat"};
+        for(int i=0;i<5;i++){
+          const int cx=389+i*86;
+          std::string day=i==0?"Today":now.is_valid() && now.day_of_week>=1 && now.day_of_week<=7?days[(now.day_of_week-1+i)%7]:"Day "+std::to_string(i+1);
+          center(cx,103,id(f_b20),day);
+          weather_icon(cx-22,132,44,conds[i]);
+          center(cx,182,id(f_b30),fmt(highs[i],0,"°"));
+          center(cx,218,id(f_20),fmt(lows[i],0,"°"));
+          if(i<4)vline(cx+43,104,239);
         }
-        // widget:weather_forecast id:w_mjwe92bggsldj type:weather_forecast x:715 y:59 w:82 h:383 weather_entity:"weather.east_tamworth" layout:vertical show_high_low:true day_font_size:15 temp_font_size:15 icon_size:20 font_family:"Source Sans Pro" color:black 
-        {
-          static std::map<std::string, const char*> weather_icons = {
-            {"clear-night", "\U000F0594"}, {"cloudy", "\U000F0590"},
-            {"exceptional", "\U000F0026"}, {"fog", "\U000F0591"},
-            {"hail", "\U000F0592"}, {"lightning", "\U000F0593"},
-            {"lightning-rainy", "\U000F067E"}, {"partlycloudy", "\U000F0595"},
-            {"pouring", "\U000F0596"}, {"rainy", "\U000F0597"},
-            {"snowy", "\U000F0598"}, {"snowy-rainy", "\U000F067F"},
-            {"sunny", "\U000F0599"}, {"windy", "\U000F059D"},
-            {"windy-variant", "\U000F059E"}
-          };
-          auto get_icon = [&](const std::string& cond) -> const char* {
-            return weather_icons.count(cond) ? weather_icons[cond] : "\U000F0590";
-          };
-          auto get_day_name = [](int offset) -> std::string {
-            if (offset == 0) return "Today";
-            auto t = id(ha_time).now();
-            if (!t.is_valid()) return "---";
-            ESPTime future = ESPTime::from_epoch_local(t.timestamp + (offset * 86400));
-            char buf[8]; future.strftime(buf, sizeof(buf), "%a");
-            return std::string(buf);
-          };
-          {
-            int dx = 715; int dy = 59;
-            it.printf(dx + 41, dy, id(font_source_sans_pro_700_15), COLOR_BLACK, TextAlign::TOP_CENTER, "%s", get_day_name(0).c_str());
-            std::string cond = id(weather_cond_day0).state;
-            it.printf(dx + 41, dy + 19, id(font_material_design_icons_400_20), COLOR_BLACK, TextAlign::TOP_CENTER, "%s", get_icon(cond));
-            float high = id(weather_high_day0).state; float low = id(weather_low_day0).state;
-            if (!std::isnan(high) && !std::isnan(low)) {
-              it.printf(dx + 41, dy + 43, id(font_source_sans_pro_400_15), COLOR_BLACK, TextAlign::TOP_CENTER, "%.0f/%.0f", high, low);
-            }
-          }
-          {
-            int dx = 715; int dy = 135;
-            it.printf(dx + 41, dy, id(font_source_sans_pro_700_15), COLOR_BLACK, TextAlign::TOP_CENTER, "%s", get_day_name(1).c_str());
-            std::string cond = id(weather_cond_day1).state;
-            it.printf(dx + 41, dy + 19, id(font_material_design_icons_400_20), COLOR_BLACK, TextAlign::TOP_CENTER, "%s", get_icon(cond));
-            float high = id(weather_high_day1).state; float low = id(weather_low_day1).state;
-            if (!std::isnan(high) && !std::isnan(low)) {
-              it.printf(dx + 41, dy + 43, id(font_source_sans_pro_400_15), COLOR_BLACK, TextAlign::TOP_CENTER, "%.0f/%.0f", high, low);
-            }
-          }
-          {
-            int dx = 715; int dy = 211;
-            it.printf(dx + 41, dy, id(font_source_sans_pro_700_15), COLOR_BLACK, TextAlign::TOP_CENTER, "%s", get_day_name(2).c_str());
-            std::string cond = id(weather_cond_day2).state;
-            it.printf(dx + 41, dy + 19, id(font_material_design_icons_400_20), COLOR_BLACK, TextAlign::TOP_CENTER, "%s", get_icon(cond));
-            float high = id(weather_high_day2).state; float low = id(weather_low_day2).state;
-            if (!std::isnan(high) && !std::isnan(low)) {
-              it.printf(dx + 41, dy + 43, id(font_source_sans_pro_400_15), COLOR_BLACK, TextAlign::TOP_CENTER, "%.0f/%.0f", high, low);
-            }
-          }
-          {
-            int dx = 715; int dy = 287;
-            it.printf(dx + 41, dy, id(font_source_sans_pro_700_15), COLOR_BLACK, TextAlign::TOP_CENTER, "%s", get_day_name(3).c_str());
-            std::string cond = id(weather_cond_day3).state;
-            it.printf(dx + 41, dy + 19, id(font_material_design_icons_400_20), COLOR_BLACK, TextAlign::TOP_CENTER, "%s", get_icon(cond));
-            float high = id(weather_high_day3).state; float low = id(weather_low_day3).state;
-            if (!std::isnan(high) && !std::isnan(low)) {
-              it.printf(dx + 41, dy + 43, id(font_source_sans_pro_400_15), COLOR_BLACK, TextAlign::TOP_CENTER, "%.0f/%.0f", high, low);
-            }
-          }
-          {
-            int dx = 715; int dy = 363;
-            it.printf(dx + 41, dy, id(font_source_sans_pro_700_15), COLOR_BLACK, TextAlign::TOP_CENTER, "%s", get_day_name(4).c_str());
-            std::string cond = id(weather_cond_day4).state;
-            it.printf(dx + 41, dy + 19, id(font_material_design_icons_400_20), COLOR_BLACK, TextAlign::TOP_CENTER, "%s", get_icon(cond));
-            float high = id(weather_high_day4).state; float low = id(weather_low_day4).state;
-            if (!std::isnan(high) && !std::isnan(low)) {
-              it.printf(dx + 41, dy + 43, id(font_source_sans_pro_400_15), COLOR_BLACK, TextAlign::TOP_CENTER, "%.0f/%.0f", high, low);
-            }
-          }
-        }
-        // widget:icon id:w_1767329574886_163_33 type:icon x:525 y:107 w:38 h:37 code:F0E02 size:29 color:black 
-        it.printf(525, 107, id(font_material_design_icons_400_29), COLOR_BLACK, "%s", "\U000F0E02");
-        // widget:sensor_text id:w_1767329574886_341_94 type:sensor_text x:529 y:111 w:186 h:29 ent:sensor.weather_temperature_today_minimum_display entity_2: title:"[Weather] Temperature Today Maximum" format:value_only label_font:14 value_font:20 color:black label_align:TOP_LEFT value_align:TOP_LEFT precision:2 unit:"" hide_unit:false prefix:"" postfix:"" separator:"~" local:false text_sensor:false font_family:"Ubuntu" font_weight:400 italic:false 
-        {
-          char buf1[32];
-          snprintf(buf1, sizeof(buf1), "%.2f", id(sensor_weather_temperature_today_minimum_display).state);
-          std::string val1 = buf1;
-          std::string sensorValue = val1;
-          std::string fullValue = "" + sensorValue + "" + "";
-          it.printf(529, 111, id(font_ubuntu_400_20), COLOR_BLACK, TextAlign::TOP_LEFT, "%s", fullValue.c_str());
-        }
-        // widget:sensor_text id:w_1767329616788_743_15 type:sensor_text x:529 y:73 w:186 h:29 ent:sensor.weather_temperature_today_maximum_display entity_2: title:"[Weather] Temperature Today Maximum" format:value_only label_font:14 value_font:20 color:black label_align:TOP_LEFT value_align:TOP_LEFT precision:2 unit:"" hide_unit:false prefix:"" postfix:"" separator:"~" local:false text_sensor:false font_family:"Ubuntu" font_weight:400 italic:false 
-        {
-          char buf1[32];
-          snprintf(buf1, sizeof(buf1), "%.2f", id(sensor_weather_temperature_today_maximum_display).state);
-          std::string val1 = buf1;
-          std::string sensorValue = val1;
-          std::string fullValue = "" + sensorValue + "" + "";
-          it.printf(529, 73, id(font_ubuntu_400_20), COLOR_BLACK, TextAlign::TOP_LEFT, "%s", fullValue.c_str());
-        }
-        // widget:icon id:w_1767329616788_255_91 type:icon x:525 y:69 w:38 h:37 code:F0E03 size:29 color:black 
-        it.printf(525, 69, id(font_material_design_icons_400_29), COLOR_BLACK, "%s", "\U000F0E03");
-        // widget:sensor_text id:w_mjwegpk5qny8f type:sensor_text x:597 y:333 w:125 h:35 ent:sensor.weatherflow_rainfall_daily entity_2: title:"" format:value_only label_font:14 value_font:20 color:black label_align:CENTER_RIGHT value_align:CENTER_RIGHT precision:2 unit:"" hide_unit:false prefix:"T:" postfix:"" separator:"~" local:false text_sensor:false font_family:"Source Sans Pro" font_weight:400 italic:false 
-        {
-          char buf1[32];
-          snprintf(buf1, sizeof(buf1), "%.2f", id(sensor_weatherflow_rainfall_daily).state);
-          std::string val1 = buf1;
-          std::string sensorValue = val1;
-          std::string fullValue = "T:" + sensorValue + "mm" + "";
-          it.printf(597 + 125, 333 + 35/2, id(font_source_sans_pro_400_20), COLOR_BLACK, TextAlign::CENTER_RIGHT, "%s", fullValue.c_str());
-        }
-        // widget:sensor_text id:w_1767329800554_894_94 type:sensor_text x:597 y:356 w:125 h:35 ent:sensor.weatherflow_rainfall_weekly entity_2: title:"Weatherflow Rainfall (Weekly)" format:value_only label_font:14 value_font:20 color:black label_align:CENTER_RIGHT value_align:CENTER_RIGHT precision:2 unit:"" hide_unit:false prefix:"W:" postfix:"" separator:"~" local:false text_sensor:false font_family:"Source Sans Pro" font_weight:400 italic:false 
-        {
-          char buf1[32];
-          snprintf(buf1, sizeof(buf1), "%.2f", id(sensor_weatherflow_rainfall_weekly).state);
-          std::string val1 = buf1;
-          std::string sensorValue = val1;
-          std::string fullValue = "W:" + sensorValue + "mm" + "";
-          it.printf(597 + 125, 356 + 35/2, id(font_source_sans_pro_400_20), COLOR_BLACK, TextAlign::CENTER_RIGHT, "%s", fullValue.c_str());
-        }
-        // widget:sensor_text id:w_1767329817616_192_70 type:sensor_text x:597 y:382 w:125 h:35 ent:sensor.weatherflow_rainfall_monthly entity_2: title:"Weatherflow Rainfall (Weekly)" format:value_only label_font:14 value_font:20 color:black label_align:CENTER_RIGHT value_align:CENTER_RIGHT precision:2 unit:"" hide_unit:false prefix:"M:" postfix:"" separator:"~" local:false text_sensor:false font_family:"Source Sans Pro" font_weight:400 italic:false 
-        {
-          char buf1[32];
-          snprintf(buf1, sizeof(buf1), "%.2f", id(sensor_weatherflow_rainfall_monthly).state);
-          std::string val1 = buf1;
-          std::string sensorValue = val1;
-          std::string fullValue = "M:" + sensorValue + "mm" + "";
-          it.printf(597 + 125, 382 + 35/2, id(font_source_sans_pro_400_20), COLOR_BLACK, TextAlign::CENTER_RIGHT, "%s", fullValue.c_str());
-        }
-        // widget:sensor_text id:w_1767329837327_370_53 type:sensor_text x:597 y:406 w:125 h:35 ent:sensor.weatherflow_rainfall_yearly entity_2: title:"Weatherflow Rainfall (Weekly)" format:value_only label_font:14 value_font:20 color:black label_align:CENTER_RIGHT value_align:CENTER_RIGHT precision:2 unit:"" hide_unit:false prefix:"Y:" postfix:"" separator:"~" local:false text_sensor:false font_family:"Source Sans Pro" font_weight:400 italic:false 
-        {
-          char buf1[32];
-          snprintf(buf1, sizeof(buf1), "%.2f", id(sensor_weatherflow_rainfall_yearly).state);
-          std::string val1 = buf1;
-          std::string sensorValue = val1;
-          std::string fullValue = "Y:" + sensorValue + "mm" + "";
-          it.printf(597 + 125, 406 + 35/2, id(font_source_sans_pro_400_20), COLOR_BLACK, TextAlign::CENTER_RIGHT, "%s", fullValue.c_str());
-        }
-        // widget:icon id:w_1767329895179_437_80 type:icon x:684 y:302 w:38 h:36 code:F0597 size:36 color:black 
-        it.printf(684, 302, id(font_material_design_icons_400_36), COLOR_BLACK, "%s", "\U000F0597");
-        // widget:sensor_text id:w_mjwixkg88gots type:sensor_text x:32 y:372 w:126 h:29 ent:sensor.moon_rise entity_2: title:"Moon Rise" format:value_only label_font:14 value_font:20 color:black label_align:CENTER_RIGHT value_align:CENTER_RIGHT precision:2 unit:"" hide_unit:false prefix:"" postfix:"" separator:"~" local:false text_sensor:false font_family:"Source Sans Pro" font_weight:400 italic:false 
-        {
-          char buf1[32];
-          snprintf(buf1, sizeof(buf1), "%.2f", id(sensor_moon_rise).state);
-          std::string val1 = buf1;
-          std::string sensorValue = val1;
-          std::string fullValue = "" + sensorValue + "" + "";
-          it.printf(32 + 126, 372 + 29/2, id(font_source_sans_pro_400_20), COLOR_BLACK, TextAlign::CENTER_RIGHT, "%s", fullValue.c_str());
-        }
-        // widget:sensor_text id:w_mjwiy6t3pul6r type:sensor_text x:37 y:401 w:120 h:40 ent:sensor.moon_set entity_2: title:"Moon Set" format:value_only label_font:14 value_font:20 color:black label_align:CENTER_RIGHT value_align:CENTER_RIGHT precision:2 unit:"" hide_unit:false prefix:"" postfix:"" separator:"~" local:false text_sensor:false font_family:"Source Sans Pro" font_weight:400 italic:false 
-        {
-          char buf1[32];
-          snprintf(buf1, sizeof(buf1), "%.2f", id(sensor_moon_set).state);
-          std::string val1 = buf1;
-          std::string sensorValue = val1;
-          std::string fullValue = "" + sensorValue + "" + "";
-          it.printf(37 + 120, 401 + 40/2, id(font_source_sans_pro_400_20), COLOR_BLACK, TextAlign::CENTER_RIGHT, "%s", fullValue.c_str());
-        }
-        // widget:icon id:w_mjwizyjfzaabf type:icon x:18 y:369 w:38 h:36 code:F1D17 size:29 color:black 
-        it.printf(18, 369, id(font_material_design_icons_400_29), COLOR_BLACK, "%s", "\U000F1D17");
-        // widget:icon id:w_1767337360808_985_2 type:icon x:18 y:403 w:38 h:36 code:F1D16 size:29 color:black 
-        it.printf(18, 403, id(font_material_design_icons_400_29), COLOR_BLACK, "%s", "\U000F1D16");
-        // widget:sensor_text id:w_mjxiwcglqbwon type:sensor_text x:306 y:384 w:188 h:27 ent:sensor.sungrow_sg5kd_daily_import_from_grid entity_2: title:"" format:value_only label_font:14 value_font:20 color:black label_align:CENTER value_align:CENTER precision:2 unit:"" hide_unit:false prefix:"From Grid: " postfix:"" separator:"~" local:false text_sensor:false font_family:"Source Sans Pro" font_weight:400 italic:false 
-        {
-          char buf1[32];
-          snprintf(buf1, sizeof(buf1), "%.2f", id(sensor_sungrow_sg5kd_daily_import_from_grid).state);
-          std::string val1 = buf1;
-          std::string sensorValue = val1;
-          std::string fullValue = "From Grid: " + sensorValue + "kWh" + "";
-          it.printf(306 + 188/2, 384 + 27/2, id(font_source_sans_pro_400_20), COLOR_BLACK, TextAlign::CENTER, "%s", fullValue.c_str());
-        }
-        // widget:sensor_text id:w_1767397781687_178_22 type:sensor_text x:306 y:410 w:188 h:27 ent:sensor.sungrow_sg5kd_daily_export_to_grid entity_2: title:"Sungrow SG5KD Daily Export to Grid" format:value_only label_font:14 value_font:20 color:black label_align:CENTER value_align:CENTER precision:2 unit:"" hide_unit:false prefix:"To Grid: " postfix:"" separator:"~" local:false text_sensor:false font_family:"Source Sans Pro" font_weight:400 italic:false 
-        {
-          char buf1[32];
-          snprintf(buf1, sizeof(buf1), "%.2f", id(sensor_sungrow_sg5kd_daily_export_to_grid).state);
-          std::string val1 = buf1;
-          std::string sensorValue = val1;
-          std::string fullValue = "To Grid: " + sensorValue + "kWh" + "";
-          it.printf(306 + 188/2, 410 + 27/2, id(font_source_sans_pro_400_20), COLOR_BLACK, TextAlign::CENTER, "%s", fullValue.c_str());
-        }
-        // widget:sensor_text id:w_1767397819199_342_44 type:sensor_text x:306 y:357 w:188 h:27 ent:sensor.sungrow_sg5kd_daily_generation entity_2: title:"Sungrow SG5KD Daily Export to Grid" format:value_only label_font:14 value_font:20 color:black label_align:CENTER value_align:CENTER precision:2 unit:"" hide_unit:false prefix:"Gen: " postfix:"" separator:"~" local:false text_sensor:false font_family:"Source Sans Pro" font_weight:400 italic:false 
-        {
-          char buf1[32];
-          snprintf(buf1, sizeof(buf1), "%.2f", id(sensor_sungrow_sg5kd_daily_generation).state);
-          std::string val1 = buf1;
-          std::string sensorValue = val1;
-          std::string fullValue = "Gen: " + sensorValue + "kWh" + "";
-          it.printf(306 + 188/2, 357 + 27/2, id(font_source_sans_pro_400_20), COLOR_BLACK, TextAlign::CENTER, "%s", fullValue.c_str());
-        }
-        // widget:datetime id:w_mjxjby3hbicto type:datetime x:359 y:451 w:83 h:28 format:time_only time_size:28 date_size:16 color:white text_align:CENTER italic:false font_family:"Ubuntu" 
-        {
-          auto now = id(ha_time).now();
-          it.strftime(359 + 83/2, 451, id(font_ubuntu_700_28), COLOR_WHITE, TextAlign::TOP_CENTER, "%H:%M", now);
-        }
+        hline(249);
+        heading(24,260,"Solar & battery");
+        left(24,290,id(f_16),"Battery");
+        fit(24,310,id(f_b44),soc_color,TextAlign::TOP_LEFT,150,fmt(soc,0,"%"));
+        bar(24,367,144,14,soc,soc_color);
+        row(188,294,247,"Solar",fmt(solar/1000.0f,2," kW"));
+        row(188,326,247,"House",fmt(house/1000.0f,2," kW"));
+        row(188,358,247,"Grid",outage?"Off grid":flow_value(imp,exp),outage?RED:BLACK);
+        fit(435,383,id(f_16),BLACK,TextAlign::TOP_RIGHT,247,outage?"Battery backup":grid_flow);
+
+        vline(455,262,398);
+        heading(474,260,"Rain & daylight");
+        metric(474,291,144,"Rain today",fmt(nn(value(id(rain_today))),1," mm"));
+        metric(631,291,145,"This year",fmt(nn(value(id(rain_year))),1," mm"));
+        left(474,352,id(f_16),"Next sunrise");
+        fit(474,374,id(f_b20),BLACK,TextAlign::TOP_LEFT,144,display_text(svalue(id(sunrise))));
+        left(631,352,id(f_16),"Next sunset");
+        fit(631,374,id(f_b20),BLACK,TextAlign::TOP_LEFT,145,display_text(svalue(id(sunset))));
       }
 
+      // ************************ WEATHER ************************
+      else if(page=="Weather"){
+        heading(24,69,"Local observations");
+        metric(24,101,122,"Temperature",fmt(temp,1,"°C"));
+        metric(166,101,122,"Feels like",fmt(value(id(feels_like)),1,"°C"));
+        metric(308,101,122,"Humidity",fmt(pct(value(id(humidity))),0,"%"));
+        metric(24,170,122,"Wind",fmt(nn(value(id(wind))),0," km/h"));
+        metric(166,170,122,"Pressure",fmt(nn(value(id(pressure))),0," hPa"));
+        metric(308,170,122,"UV index",fmt(nn(value(id(uv))),1));
+        vline(450,70,236);
+        heading(470,69,"Rainfall");
+        metric(470,101,143,"Today",fmt(nn(value(id(rain_today))),1," mm"));
+        metric(627,101,149,"This week",fmt(nn(value(id(rain_week))),1," mm"));
+        metric(470,170,143,"This month",fmt(nn(value(id(rain_month))),1," mm"));
+        metric(627,170,149,"This year",fmt(nn(value(id(rain_year))),1," mm"));
+        hline(244);
 
-# ====================================
-# Device Settings
-# ====================================
-# Orientation: landscape
-# Dark Mode: disabled
-# Refresh Interval: 600
-# Power Strategy: Scheduled Night Sleep
-# Sleep Start Hour: 22
-# Sleep End Hour: 5
-# Disable updates from 22 to 5
-# ====================================
+        heading(24,257,"Sun & moon");
+        metric(24,287,170,"Next sunrise",display_text(svalue(id(sunrise))));
+        metric(210,287,171,"Next sunset",display_text(svalue(id(sunset))));
+        metric(24,350,170,"Moonrise",display_text(svalue(id(moonrise))));
+        metric(210,350,171,"Moonset",display_text(svalue(id(moonset))));
+        vline(400,258,398);
+        heading(419,257,"Weather alerts");
+        if(warning_count){
+          fit(419,286,id(f_b20),RED,TextAlign::TOP_LEFT,357,
+              std::to_string(warning_count)+(warning_count==1?" BoM warning":" BoM warnings"));
+          std::string detail=warnings[0];
+          if(warning_count>1) detail += " +"+std::to_string(warning_count-1)+" more";
+          fit(419,313,id(f_20),RED,TextAlign::TOP_LEFT,357,detail);
+        } else {
+          fit(419,286,id(f_b20),BLACK,TextAlign::TOP_LEFT,357,
+              warning_known==13?"No active BoM warnings":"BoM status incomplete");
+          left(419,313,id(f_16),std::to_string(warning_known)+"/13 warning sensors reporting");
+        }
+        row(419,348,357,"Lightning (last hour)",fmt(nn(value(id(lightning_hour))),0),lightning?RED:BLACK);
+        row(419,375,357,"Last strike distance",fmt(nn(value(id(lightning_distance))),1," km"),lightning?RED:BLACK);
+      }
 
-globals:
-  - id: display_page
-    type: int
-    restore_value: true
-    initial_value: '0'
-  - id: page_refresh_default_s
-    type: int
-    restore_value: true
-    initial_value: '600'
-  - id: page_refresh_current_s
-    type: int
-    restore_value: false
-    initial_value: '60'
-  - id: last_page_switch_time
-    type: uint32_t
-    restore_value: false
-    initial_value: '0'
+      // ************************ ENERGY ************************
+      else {
+        heading(24,69,"Live power");
+        left(24,98,id(f_16),"Solar generation");
+        fit(24,119,id(f_b44),BLACK,TextAlign::TOP_LEFT,202,fmt(solar/1000.0f,2," kW"));
+        left(259,98,id(f_16),"House consumption");
+        fit(259,119,id(f_b44),BLACK,TextAlign::TOP_LEFT,202,fmt(house/1000.0f,2," kW"));
+        left(24,179,id(f_16),"Grid / "+grid_flow,outage?RED:BLACK);
+        fit(24,200,id(f_b30),outage?RED:BLACK,TextAlign::TOP_LEFT,202,
+            outage?"Off grid":flow_value(imp,exp));
+        left(259,179,id(f_16),"Battery / "+batt_flow);
+        fit(259,200,id(f_b30),BLACK,TextAlign::TOP_LEFT,202,flow_value(charge,discharge));
+        vline(481,70,238);
+        heading(500,69,"Battery storage");
+        fit(500,94,id(f_b58),soc_color,TextAlign::TOP_LEFT,276,fmt(soc,0,"%"));
+        bar(500,169,275,14,soc,soc_color);
+        row(500,193,275,"Usable energy",fmt(nn(value(id(battery_usable))),1," kWh"));
+        row(500,220,275,"Runtime at load",fmt(nn(value(id(battery_runtime))),1," h"));
+        hline(249);
+        heading(24,260,"Today's energy");
+        metric(24,287,175,"Generated",fmt(nn(value(id(solar_daily))),1," kWh"));
+        metric(214,287,175,"Consumed",fmt(nn(value(id(house_daily))),1," kWh"));
+        metric(404,287,175,"Grid import",fmt(nn(value(id(import_daily))),1," kWh"));
+        metric(594,287,182,"Grid export",fmt(nn(value(id(export_daily))),1," kWh"));
+        hline(348);
+        left(24,360,id(f_16),"Current tariff");
+        fit(24,380,id(f_b20),BLACK,TextAlign::TOP_LEFT,175,display_text(svalue(id(tariff))));
+        left(214,360,id(f_16),"Import rate");
+        fit(214,380,id(f_b20),BLACK,TextAlign::TOP_LEFT,175,
+            std::isfinite(value(id(import_rate)))?"$"+fmt(value(id(import_rate)),3,"/kWh"):"-");
+        left(404,360,id(f_16),"Solar remaining");
+        fit(404,380,id(f_b20),BLACK,TextAlign::TOP_LEFT,175,fmt(nn(value(id(solar_remaining))),1," kWh"));
+        left(594,360,id(f_16),"Tomorrow solar");
+        fit(594,380,id(f_b20),BLACK,TextAlign::TOP_LEFT,182,fmt(nn(value(id(solar_tomorrow))),1," kWh"));
+      }
 
-http_request:
-  verify_ssl: false
-  timeout: 20s
-
-time:
-  - platform: homeassistant
-    id: ha_time
+      // Persistent notification strip. Only known active alerts are marked red.
+      hline(408);
+      std::string notice;
+      int urgent=0;
+      if(outage){notice="GRID OUTAGE";urgent++;}
+      if(emergency){if(notice.empty())notice="LOCAL EMERGENCY";urgent++;}
+      if(fire_alert){if(notice.empty())notice="RFS ALERT";urgent++;}
+      if(warning_count){if(notice.empty())notice="BoM: "+warnings[0];urgent+=warning_count;}
+      if(lightning){if(notice.empty())notice="LIGHTNING ALERT";urgent++;}
+      if(urgent>1)notice+=" +"+std::to_string(urgent-1);
+      if(!connected)notice="HA data unavailable";
+      else if(notice.empty())notice=warning_known==13?"No active BoM warnings":"BoM data incomplete";
+      if(urgent>0){
+        it.filled_rectangle(24,416,5,22,RED);
+        fit(36,416,id(f_b20),RED,TextAlign::TOP_LEFT,519,notice);
+      } else fit(24,416,id(f_20),BLACK,TextAlign::TOP_LEFT,531,notice);
+      vline(570,414,439);
+      fit(776,417,id(f_b20),BLACK,TextAlign::TOP_RIGHT,195,"Bins: "+display_text(bin));
+      hline(446);
+      std::string snapshot="Updated: ";
+      if(now.is_valid()){
+        char t[12];now.strftime(t,sizeof(t),"%H:%M");snapshot+=t;
+      } else snapshot+="time unknown";
+      left(24,455,id(f_16),snapshot);
+      center(400,455,id(f_16),connected?"Home Assistant snapshot":"Not connected to HA",connected?BLACK:RED);
+      const std::string p=page=="Weather"?"2/3 Weather":page=="Energy"?"3/3 Energy":"1/3 Home";
+      right(776,455,id(f_16),p);
 
 sensor:
+  # Outside observations
   - platform: homeassistant
-    id: sensor_weather_temperature
+    id: outside_temp
     entity_id: sensor.weather_temperature
     internal: true
   - platform: homeassistant
-    id: sensor_weather_temperature_today_minimum_display
-    entity_id: sensor.weather_temperature_today_minimum_display
+    id: feels_like
+    entity_id: sensor.weather_feels_like_temperature
     internal: true
   - platform: homeassistant
-    id: sensor_weather_temperature_today_maximum_display
-    entity_id: sensor.weather_temperature_today_maximum_display
+    id: today_high
+    entity_id: sensor.weather_temperature_today_maximum
     internal: true
   - platform: homeassistant
-    id: sensor_weatherflow_rainfall_daily
+    id: today_low
+    entity_id: sensor.weather_temperature_today_minimum
+    internal: true
+  - platform: homeassistant
+    id: humidity
+    entity_id: sensor.weather_humidity
+    internal: true
+  - platform: homeassistant
+    id: wind
+    entity_id: sensor.weather_wind_speed
+    internal: true
+  - platform: homeassistant
+    id: pressure
+    entity_id: sensor.weather_barometric_pressure
+    internal: true
+  - platform: homeassistant
+    id: uv
+    entity_id: sensor.weather_uv_index
+    internal: true
+  - platform: homeassistant
+    id: rain_today
     entity_id: sensor.weatherflow_rainfall_daily
     internal: true
   - platform: homeassistant
-    id: sensor_weatherflow_rainfall_weekly
+    id: rain_week
     entity_id: sensor.weatherflow_rainfall_weekly
     internal: true
   - platform: homeassistant
-    id: sensor_weatherflow_rainfall_monthly
+    id: rain_month
     entity_id: sensor.weatherflow_rainfall_monthly
     internal: true
   - platform: homeassistant
-    id: sensor_weatherflow_rainfall_yearly
+    id: rain_year
     entity_id: sensor.weatherflow_rainfall_yearly
     internal: true
   - platform: homeassistant
-    id: sensor_moon_rise
-    entity_id: sensor.moon_rise
+    id: lightning_hour
+    entity_id: sensor.weatherflow_forecast_lightning_strikes_last_hour
     internal: true
   - platform: homeassistant
-    id: sensor_moon_set
-    entity_id: sensor.moon_set
+    id: lightning_distance
+    entity_id: sensor.weather_lightning_distance
     internal: true
+
+  # Five-day forecast
   - platform: homeassistant
-    id: sensor_sungrow_sg5kd_daily_import_from_grid
-    entity_id: sensor.sungrow_sg5kd_daily_import_from_grid
-    internal: true
-  - platform: homeassistant
-    id: sensor_sungrow_sg5kd_daily_export_to_grid
-    entity_id: sensor.sungrow_sg5kd_daily_export_to_grid
-    internal: true
-  - platform: homeassistant
-    id: sensor_sungrow_sg5kd_daily_generation
-    entity_id: sensor.sungrow_sg5kd_daily_generation
-    internal: true
-  - platform: homeassistant
-    id: weather_high_day0
+    id: fc_high0
     entity_id: sensor.weather_forecast_day_0_high
     internal: true
   - platform: homeassistant
-    id: weather_low_day0
+    id: fc_low0
     entity_id: sensor.weather_forecast_day_0_low
     internal: true
   - platform: homeassistant
-    id: weather_high_day1
+    id: fc_high1
     entity_id: sensor.weather_forecast_day_1_high
     internal: true
   - platform: homeassistant
-    id: weather_low_day1
+    id: fc_low1
     entity_id: sensor.weather_forecast_day_1_low
     internal: true
   - platform: homeassistant
-    id: weather_high_day2
+    id: fc_high2
     entity_id: sensor.weather_forecast_day_2_high
     internal: true
   - platform: homeassistant
-    id: weather_low_day2
+    id: fc_low2
     entity_id: sensor.weather_forecast_day_2_low
     internal: true
   - platform: homeassistant
-    id: weather_high_day3
+    id: fc_high3
     entity_id: sensor.weather_forecast_day_3_high
     internal: true
   - platform: homeassistant
-    id: weather_low_day3
+    id: fc_low3
     entity_id: sensor.weather_forecast_day_3_low
     internal: true
   - platform: homeassistant
-    id: weather_high_day4
+    id: fc_high4
     entity_id: sensor.weather_forecast_day_4_high
     internal: true
   - platform: homeassistant
-    id: weather_low_day4
+    id: fc_low4
     entity_id: sensor.weather_forecast_day_4_low
     internal: true
-  # WiFi Signal Strength Sensor
+
+  # GoodWe energy (W, kWh, hours, AUD/kWh)
+  - platform: homeassistant
+    id: battery_soc
+    entity_id: sensor.goodwe_battery_state_of_charge
+    internal: true
+  - platform: homeassistant
+    id: solar_power
+    entity_id: sensor.energy_power_solar
+    internal: true
+  - platform: homeassistant
+    id: house_power
+    entity_id: sensor.energy_power_house
+    internal: true
+  - platform: homeassistant
+    id: grid_import_power
+    entity_id: sensor.energy_power_grid_import
+    internal: true
+  - platform: homeassistant
+    id: grid_export_power
+    entity_id: sensor.energy_power_grid_export
+    internal: true
+  - platform: homeassistant
+    id: battery_charge
+    entity_id: sensor.energy_power_battery_charge
+    internal: true
+  - platform: homeassistant
+    id: battery_discharge
+    entity_id: sensor.energy_power_battery_discharge
+    internal: true
+  - platform: homeassistant
+    id: battery_usable
+    entity_id: sensor.energy_battery_usable
+    internal: true
+  - platform: homeassistant
+    id: battery_runtime
+    entity_id: sensor.energy_battery_runtime_at_house_load
+    internal: true
+  - platform: homeassistant
+    id: solar_daily
+    entity_id: sensor.energy_solar_daily
+    internal: true
+  - platform: homeassistant
+    id: house_daily
+    entity_id: sensor.energy_house_daily
+    internal: true
+  - platform: homeassistant
+    id: import_daily
+    entity_id: sensor.energy_grid_import_daily
+    internal: true
+  - platform: homeassistant
+    id: export_daily
+    entity_id: sensor.energy_grid_export_daily
+    internal: true
+  - platform: homeassistant
+    id: import_rate
+    entity_id: sensor.energy_tariff_import_rate
+    internal: true
+  - platform: homeassistant
+    id: solar_remaining
+    entity_id: sensor.energy_production_today_remaining
+    internal: true
+  - platform: homeassistant
+    id: solar_tomorrow
+    entity_id: sensor.energy_production_tomorrow
+    internal: true
+
+  # Existing diagnostic entity retained.
   - platform: wifi_signal
-    name: "WiFi Signal"
+    name: WiFi Signal
     id: wifi_signal_dbm
     update_interval: 60s
 
-button:
-  - platform: template
-    name: "Next Page"
-    on_press:
-      then:
-        - script.execute:
-            id: change_page_to
-            target_page: !lambda 'return id(display_page) + 1;'
-  - platform: template
-    name: "Previous Page"
-    on_press:
-      then:
-        - script.execute:
-            id: change_page_to
-            target_page: !lambda 'return id(display_page) - 1;'
-  - platform: template
-    name: "Refresh Display"
-    on_press:
-      then:
-        - component.update: epaper_display
-  - platform: template
-    name: "Go to Page 1"
-    on_press:
-      then:
-        - script.execute:
-            id: change_page_to
-            target_page: 0
-
 text_sensor:
-  # Weather Entity Sensors
+  # Current condition and forecast
   - platform: homeassistant
-    id: weather_east_tamworth
+    id: weather_now
     entity_id: weather.east_tamworth
     internal: true
-
-  # Weather Forecast Condition Sensors
   - platform: homeassistant
-    id: weather_cond_day0
+    id: fc_cond0
     entity_id: sensor.weather_forecast_day_0_condition
     internal: true
   - platform: homeassistant
-    id: weather_cond_day1
+    id: fc_cond1
     entity_id: sensor.weather_forecast_day_1_condition
     internal: true
   - platform: homeassistant
-    id: weather_cond_day2
+    id: fc_cond2
     entity_id: sensor.weather_forecast_day_2_condition
     internal: true
   - platform: homeassistant
-    id: weather_cond_day3
+    id: fc_cond3
     entity_id: sensor.weather_forecast_day_3_condition
     internal: true
   - platform: homeassistant
-    id: weather_cond_day4
+    id: fc_cond4
     entity_id: sensor.weather_forecast_day_4_condition
     internal: true
 
-# ============================================================================
-# HOME ASSISTANT TEMPLATE SENSORS
-# Add these template sensors to your Home Assistant configuration.yaml:
-# ============================================================================
-#
-# template:
-#   - trigger:
-#       - trigger: state
-#         entity_id: weather.forecast_home  # Replace with your weather entity
-#       - trigger: time_pattern
-#         hours: "/1"
-#     action:
-#       - action: weather.get_forecasts
-#         target:
-#           entity_id: weather.forecast_home  # Replace with your weather entity
-#         data:
-#           type: daily
-#         response_variable: forecast_data
-#     sensor:
-#       - name: "Weather Forecast Day 0 High"
-#         unique_id: weather_forecast_day_0_high
-#         unit_of_measurement: "°C"
-#         state: "{{ forecast_data['weather.forecast_home'].forecast[0].temperature | default('N/A') }}"
-#       - name: "Weather Forecast Day 0 Low"
-#         unique_id: weather_forecast_day_0_low
-#         unit_of_measurement: "°C"
-#         state: "{{ forecast_data['weather.forecast_home'].forecast[0].templow | default('N/A') }}"
-#       - name: "Weather Forecast Day 0 Condition"
-#         unique_id: weather_forecast_day_0_condition
-#         state: "{{ forecast_data['weather.forecast_home'].forecast[0].condition | default('cloudy') }}"
-#       - name: "Weather Forecast Day 1 High"
-#         unique_id: weather_forecast_day_1_high
-#         unit_of_measurement: "°C"
-#         state: "{{ forecast_data['weather.forecast_home'].forecast[1].temperature | default('N/A') }}"
-#       - name: "Weather Forecast Day 1 Low"
-#         unique_id: weather_forecast_day_1_low
-#         unit_of_measurement: "°C"
-#         state: "{{ forecast_data['weather.forecast_home'].forecast[1].templow | default('N/A') }}"
-#       - name: "Weather Forecast Day 1 Condition"
-#         unique_id: weather_forecast_day_1_condition
-#         state: "{{ forecast_data['weather.forecast_home'].forecast[1].condition | default('cloudy') }}"
-#       - name: "Weather Forecast Day 2 High"
-#         unique_id: weather_forecast_day_2_high
-#         unit_of_measurement: "°C"
-#         state: "{{ forecast_data['weather.forecast_home'].forecast[2].temperature | default('N/A') }}"
-#       - name: "Weather Forecast Day 2 Low"
-#         unique_id: weather_forecast_day_2_low
-#         unit_of_measurement: "°C"
-#         state: "{{ forecast_data['weather.forecast_home'].forecast[2].templow | default('N/A') }}"
-#       - name: "Weather Forecast Day 2 Condition"
-#         unique_id: weather_forecast_day_2_condition
-#         state: "{{ forecast_data['weather.forecast_home'].forecast[2].condition | default('cloudy') }}"
-#       - name: "Weather Forecast Day 3 High"
-#         unique_id: weather_forecast_day_3_high
-#         unit_of_measurement: "°C"
-#         state: "{{ forecast_data['weather.forecast_home'].forecast[3].temperature | default('N/A') }}"
-#       - name: "Weather Forecast Day 3 Low"
-#         unique_id: weather_forecast_day_3_low
-#         unit_of_measurement: "°C"
-#         state: "{{ forecast_data['weather.forecast_home'].forecast[3].templow | default('N/A') }}"
-#       - name: "Weather Forecast Day 3 Condition"
-#         unique_id: weather_forecast_day_3_condition
-#         state: "{{ forecast_data['weather.forecast_home'].forecast[3].condition | default('cloudy') }}"
-#       - name: "Weather Forecast Day 4 High"
-#         unique_id: weather_forecast_day_4_high
-#         unit_of_measurement: "°C"
-#         state: "{{ forecast_data['weather.forecast_home'].forecast[4].temperature | default('N/A') }}"
-#       - name: "Weather Forecast Day 4 Low"
-#         unique_id: weather_forecast_day_4_low
-#         unit_of_measurement: "°C"
-#         state: "{{ forecast_data['weather.forecast_home'].forecast[4].templow | default('N/A') }}"
-#       - name: "Weather Forecast Day 4 Condition"
-#         unique_id: weather_forecast_day_4_condition
-#         state: "{{ forecast_data['weather.forecast_home'].forecast[4].condition | default('cloudy') }}"
-#
-# ============================================================================
+  # Sun, moon, bins and tariff
+  - platform: homeassistant
+    id: sunrise
+    entity_id: sensor.next_sunrise
+    internal: true
+  - platform: homeassistant
+    id: sunset
+    entity_id: sensor.next_sunset
+    internal: true
+  - platform: homeassistant
+    id: moonrise
+    entity_id: sensor.moon_rise
+    internal: true
+  - platform: homeassistant
+    id: moonset
+    entity_id: sensor.moon_set
+    internal: true
+  - platform: homeassistant
+    id: bin_display
+    entity_id: sensor.binday_nextcollectionday
+    attribute: display
+    internal: true
+  - platform: homeassistant
+    id: tariff
+    entity_id: sensor.energy_tariff_current
+    internal: true
+
+  # Local warnings (text states preserve unknown/unavailable)
+  - platform: homeassistant
+    id: grid_outage
+    entity_id: binary_sensor.energy_grid_outage
+    internal: true
+  - platform: homeassistant
+    id: lightning_alert
+    entity_id: binary_sensor.weather_lightning_alert
+    internal: true
+  - platform: homeassistant
+    id: emergency_alert
+    entity_id: binary_sensor.abc_emergency_home_active_alert
+    internal: true
+  - platform: homeassistant
+    id: rfs_alert
+    entity_id: binary_sensor.nsw_rfs_alert_active
+    internal: true
+  - platform: homeassistant
+    id: warn_road
+    entity_id: binary_sensor.bom_east_tamworth_road_weather_alert
+    internal: true
+  - platform: homeassistant
+    id: warn_thunderstorm
+    entity_id: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_severe_thunderstorm_warning
+    internal: true
+  - platform: homeassistant
+    id: warn_severe_weather
+    entity_id: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_severe_weather_warning
+    internal: true
+  - platform: homeassistant
+    id: warn_flood
+    entity_id: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_flood_warning
+    internal: true
+  - platform: homeassistant
+    id: warn_fire
+    entity_id: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_fire_weather_warning
+    internal: true
+  - platform: homeassistant
+    id: warn_heatwave
+    entity_id: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_heatwave_warning
+    internal: true
+  - platform: homeassistant
+    id: warn_flood_watch
+    entity_id: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_flood_watch
+    internal: true
+  - platform: homeassistant
+    id: warn_frost
+    entity_id: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_frost_warning
+    internal: true
+  - platform: homeassistant
+    id: warn_bushwalkers
+    entity_id: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_bushwalkers_alert
+    internal: true
+  - platform: homeassistant
+    id: warn_sheep
+    entity_id: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_sheep_graziers_warning
+    internal: true
+  - platform: homeassistant
+    id: warn_cyclone
+    entity_id: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_tropical_cyclone_warning
+    internal: true
+  - platform: homeassistant
+    id: warn_marine
+    entity_id: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_marine_wind_warning
+    internal: true
+  - platform: homeassistant
+    id: warn_surf
+    entity_id: binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_hazardous_surf_warning
+    internal: true
+
 
 font:
   - file:
       type: gfonts
       family: Roboto
       weight: 400
-    id: font_roboto_400_20
-    size: 20
-    glyphs: ["\U00000020", "\U00000021", "\U00000022", "\U00000023", "\U00000024", "\U00000025", "\U00000026", "\U00000027", "\U00000028", "\U00000029", "\U0000002a", "\U0000002b", "\U0000002c", "\U0000002d", "\U0000002e", "\U0000002f", "\U00000030", "\U00000031", "\U00000032", "\U00000033", "\U00000034", "\U00000035", "\U00000036", "\U00000037", "\U00000038", "\U00000039", "\U0000003a", "\U0000003b", "\U0000003c", "\U0000003d", "\U0000003e", "\U0000003f", "\U00000040", "\U00000041", "\U00000042", "\U00000043", "\U00000044", "\U00000045", "\U00000046", "\U00000047", "\U00000048", "\U00000049", "\U0000004a", "\U0000004b", "\U0000004c", "\U0000004d", "\U0000004e", "\U0000004f", "\U00000050", "\U00000051", "\U00000052", "\U00000053", "\U00000054", "\U00000055", "\U00000056", "\U00000057", "\U00000058", "\U00000059", "\U0000005a", "\U0000005b", "\U0000005c", "\U0000005d", "\U0000005e", "\U0000005f", "\U00000060", "\U00000061", "\U00000062", "\U00000063", "\U00000064", "\U00000065", "\U00000066", "\U00000067", "\U00000068", "\U00000069", "\U0000006a", "\U0000006b", "\U0000006c", "\U0000006d", "\U0000006e", "\U0000006f", "\U00000070", "\U00000071", "\U00000072", "\U00000073", "\U00000074", "\U00000075", "\U00000076", "\U00000077", "\U00000078", "\U00000079", "\U0000007a", "\U0000007b", "\U0000007c", "\U0000007d", "\U0000007e", "\U000000B0", "\U000000B1", "\U000000B2", "\U000000B3", "\U000000B5", "\U000000A3", "\U000000A5", "\U000000A9", "\U000000AE", "\U000000D7", "\U000000F7", "\U000003BC", "\U000003A9", "\U000020AC", "\U00002122"]
-  - file:
-      type: gfonts
-      family: Source Sans Pro
-      weight: 700
-    id: font_source_sans_pro_700_28
-    size: 28
-    glyphs: ["\U00000020", "\U00000021", "\U00000022", "\U00000023", "\U00000024", "\U00000025", "\U00000026", "\U00000027", "\U00000028", "\U00000029", "\U0000002a", "\U0000002b", "\U0000002c", "\U0000002d", "\U0000002e", "\U0000002f", "\U00000030", "\U00000031", "\U00000032", "\U00000033", "\U00000034", "\U00000035", "\U00000036", "\U00000037", "\U00000038", "\U00000039", "\U0000003a", "\U0000003b", "\U0000003c", "\U0000003d", "\U0000003e", "\U0000003f", "\U00000040", "\U00000041", "\U00000042", "\U00000043", "\U00000044", "\U00000045", "\U00000046", "\U00000047", "\U00000048", "\U00000049", "\U0000004a", "\U0000004b", "\U0000004c", "\U0000004d", "\U0000004e", "\U0000004f", "\U00000050", "\U00000051", "\U00000052", "\U00000053", "\U00000054", "\U00000055", "\U00000056", "\U00000057", "\U00000058", "\U00000059", "\U0000005a", "\U0000005b", "\U0000005c", "\U0000005d", "\U0000005e", "\U0000005f", "\U00000060", "\U00000061", "\U00000062", "\U00000063", "\U00000064", "\U00000065", "\U00000066", "\U00000067", "\U00000068", "\U00000069", "\U0000006a", "\U0000006b", "\U0000006c", "\U0000006d", "\U0000006e", "\U0000006f", "\U00000070", "\U00000071", "\U00000072", "\U00000073", "\U00000074", "\U00000075", "\U00000076", "\U00000077", "\U00000078", "\U00000079", "\U0000007a", "\U0000007b", "\U0000007c", "\U0000007d", "\U0000007e", "\U000000B0", "\U000000B1", "\U000000B2", "\U000000B3", "\U000000B5", "\U000000A3", "\U000000A5", "\U000000A9", "\U000000AE", "\U000000D7", "\U000000F7", "\U000003BC", "\U000003A9", "\U000020AC", "\U00002122"]
-  - file:
-      type: gfonts
-      family: Source Sans Pro
-      weight: 400
-    id: font_source_sans_pro_400_21
-    size: 21
-    glyphs: ["\U00000020", "\U00000021", "\U00000022", "\U00000023", "\U00000024", "\U00000025", "\U00000026", "\U00000027", "\U00000028", "\U00000029", "\U0000002a", "\U0000002b", "\U0000002c", "\U0000002d", "\U0000002e", "\U0000002f", "\U00000030", "\U00000031", "\U00000032", "\U00000033", "\U00000034", "\U00000035", "\U00000036", "\U00000037", "\U00000038", "\U00000039", "\U0000003a", "\U0000003b", "\U0000003c", "\U0000003d", "\U0000003e", "\U0000003f", "\U00000040", "\U00000041", "\U00000042", "\U00000043", "\U00000044", "\U00000045", "\U00000046", "\U00000047", "\U00000048", "\U00000049", "\U0000004a", "\U0000004b", "\U0000004c", "\U0000004d", "\U0000004e", "\U0000004f", "\U00000050", "\U00000051", "\U00000052", "\U00000053", "\U00000054", "\U00000055", "\U00000056", "\U00000057", "\U00000058", "\U00000059", "\U0000005a", "\U0000005b", "\U0000005c", "\U0000005d", "\U0000005e", "\U0000005f", "\U00000060", "\U00000061", "\U00000062", "\U00000063", "\U00000064", "\U00000065", "\U00000066", "\U00000067", "\U00000068", "\U00000069", "\U0000006a", "\U0000006b", "\U0000006c", "\U0000006d", "\U0000006e", "\U0000006f", "\U00000070", "\U00000071", "\U00000072", "\U00000073", "\U00000074", "\U00000075", "\U00000076", "\U00000077", "\U00000078", "\U00000079", "\U0000007a", "\U0000007b", "\U0000007c", "\U0000007d", "\U0000007e", "\U000000B0", "\U000000B1", "\U000000B2", "\U000000B3", "\U000000B5", "\U000000A3", "\U000000A5", "\U000000A9", "\U000000AE", "\U000000D7", "\U000000F7", "\U000003BC", "\U000003A9", "\U000020AC", "\U00002122"]
-  - file: "fonts/materialdesignicons-webfont.ttf"
-    id: font_material_design_icons_400_24
-    size: 24
-    glyphs: ["\U000F091F", "\U000F0922", "\U000F0925", "\U000F0928", "\U000F092B"]
+    id: f_16
+    size: 16
+    glyphs: [' ', '!', '"', '#', $, '%', '&', '''', (, ), '*', +, ',', '-', ., /, '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ':', ;, <, '=', '>', '?', '@', A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, '[', \, ']', ^, _, '`', a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, '{', '|', '}', '~', °]
   - file:
       type: gfonts
       family: Roboto
       weight: 400
-    id: font_roboto_400_12
-    size: 12
-    glyphs: ["\U00000020", "\U00000021", "\U00000022", "\U00000023", "\U00000024", "\U00000025", "\U00000026", "\U00000027", "\U00000028", "\U00000029", "\U0000002a", "\U0000002b", "\U0000002c", "\U0000002d", "\U0000002e", "\U0000002f", "\U00000030", "\U00000031", "\U00000032", "\U00000033", "\U00000034", "\U00000035", "\U00000036", "\U00000037", "\U00000038", "\U00000039", "\U0000003a", "\U0000003b", "\U0000003c", "\U0000003d", "\U0000003e", "\U0000003f", "\U00000040", "\U00000041", "\U00000042", "\U00000043", "\U00000044", "\U00000045", "\U00000046", "\U00000047", "\U00000048", "\U00000049", "\U0000004a", "\U0000004b", "\U0000004c", "\U0000004d", "\U0000004e", "\U0000004f", "\U00000050", "\U00000051", "\U00000052", "\U00000053", "\U00000054", "\U00000055", "\U00000056", "\U00000057", "\U00000058", "\U00000059", "\U0000005a", "\U0000005b", "\U0000005c", "\U0000005d", "\U0000005e", "\U0000005f", "\U00000060", "\U00000061", "\U00000062", "\U00000063", "\U00000064", "\U00000065", "\U00000066", "\U00000067", "\U00000068", "\U00000069", "\U0000006a", "\U0000006b", "\U0000006c", "\U0000006d", "\U0000006e", "\U0000006f", "\U00000070", "\U00000071", "\U00000072", "\U00000073", "\U00000074", "\U00000075", "\U00000076", "\U00000077", "\U00000078", "\U00000079", "\U0000007a", "\U0000007b", "\U0000007c", "\U0000007d", "\U0000007e", "\U000000B0", "\U000000B1", "\U000000B2", "\U000000B3", "\U000000B5", "\U000000A3", "\U000000A5", "\U000000A9", "\U000000AE", "\U000000D7", "\U000000F7", "\U000003BC", "\U000003A9", "\U000020AC", "\U00002122"]
-  - file: "fonts/materialdesignicons-webfont.ttf"
-    id: font_material_design_icons_400_48
-    size: 48
-    glyphs: ["\U000F0026", "\U000F0590", "\U000F0591", "\U000F0592", "\U000F0593", "\U000F0594", "\U000F0595", "\U000F0596", "\U000F0597", "\U000F0598", "\U000F0599", "\U000F059D", "\U000F059E", "\U000F067E", "\U000F067F"]
-  - file:
-      type: gfonts
-      family: Source Sans Pro
-      weight: 700
-    id: font_source_sans_pro_700_40
-    size: 40
-    glyphs: ["\U00000020", "\U00000021", "\U00000022", "\U00000023", "\U00000024", "\U00000025", "\U00000026", "\U00000027", "\U00000028", "\U00000029", "\U0000002a", "\U0000002b", "\U0000002c", "\U0000002d", "\U0000002e", "\U0000002f", "\U00000030", "\U00000031", "\U00000032", "\U00000033", "\U00000034", "\U00000035", "\U00000036", "\U00000037", "\U00000038", "\U00000039", "\U0000003a", "\U0000003b", "\U0000003c", "\U0000003d", "\U0000003e", "\U0000003f", "\U00000040", "\U00000041", "\U00000042", "\U00000043", "\U00000044", "\U00000045", "\U00000046", "\U00000047", "\U00000048", "\U00000049", "\U0000004a", "\U0000004b", "\U0000004c", "\U0000004d", "\U0000004e", "\U0000004f", "\U00000050", "\U00000051", "\U00000052", "\U00000053", "\U00000054", "\U00000055", "\U00000056", "\U00000057", "\U00000058", "\U00000059", "\U0000005a", "\U0000005b", "\U0000005c", "\U0000005d", "\U0000005e", "\U0000005f", "\U00000060", "\U00000061", "\U00000062", "\U00000063", "\U00000064", "\U00000065", "\U00000066", "\U00000067", "\U00000068", "\U00000069", "\U0000006a", "\U0000006b", "\U0000006c", "\U0000006d", "\U0000006e", "\U0000006f", "\U00000070", "\U00000071", "\U00000072", "\U00000073", "\U00000074", "\U00000075", "\U00000076", "\U00000077", "\U00000078", "\U00000079", "\U0000007a", "\U0000007b", "\U0000007c", "\U0000007d", "\U0000007e", "\U000000B0", "\U000000B1", "\U000000B2", "\U000000B3", "\U000000B5", "\U000000A3", "\U000000A5", "\U000000A9", "\U000000AE", "\U000000D7", "\U000000F7", "\U000003BC", "\U000003A9", "\U000020AC", "\U00002122"]
-  - file:
-      type: gfonts
-      family: Source Sans Pro
-      weight: 700
-    id: font_source_sans_pro_700_15
-    size: 15
-    glyphs: ["\U00000020", "\U00000021", "\U00000022", "\U00000023", "\U00000024", "\U00000025", "\U00000026", "\U00000027", "\U00000028", "\U00000029", "\U0000002a", "\U0000002b", "\U0000002c", "\U0000002d", "\U0000002e", "\U0000002f", "\U00000030", "\U00000031", "\U00000032", "\U00000033", "\U00000034", "\U00000035", "\U00000036", "\U00000037", "\U00000038", "\U00000039", "\U0000003a", "\U0000003b", "\U0000003c", "\U0000003d", "\U0000003e", "\U0000003f", "\U00000040", "\U00000041", "\U00000042", "\U00000043", "\U00000044", "\U00000045", "\U00000046", "\U00000047", "\U00000048", "\U00000049", "\U0000004a", "\U0000004b", "\U0000004c", "\U0000004d", "\U0000004e", "\U0000004f", "\U00000050", "\U00000051", "\U00000052", "\U00000053", "\U00000054", "\U00000055", "\U00000056", "\U00000057", "\U00000058", "\U00000059", "\U0000005a", "\U0000005b", "\U0000005c", "\U0000005d", "\U0000005e", "\U0000005f", "\U00000060", "\U00000061", "\U00000062", "\U00000063", "\U00000064", "\U00000065", "\U00000066", "\U00000067", "\U00000068", "\U00000069", "\U0000006a", "\U0000006b", "\U0000006c", "\U0000006d", "\U0000006e", "\U0000006f", "\U00000070", "\U00000071", "\U00000072", "\U00000073", "\U00000074", "\U00000075", "\U00000076", "\U00000077", "\U00000078", "\U00000079", "\U0000007a", "\U0000007b", "\U0000007c", "\U0000007d", "\U0000007e", "\U000000B0", "\U000000B1", "\U000000B2", "\U000000B3", "\U000000B5", "\U000000A3", "\U000000A5", "\U000000A9", "\U000000AE", "\U000000D7", "\U000000F7", "\U000003BC", "\U000003A9", "\U000020AC", "\U00002122"]
-  - file:
-      type: gfonts
-      family: Source Sans Pro
-      weight: 400
-    id: font_source_sans_pro_400_15
-    size: 15
-    glyphs: ["\U00000020", "\U00000021", "\U00000022", "\U00000023", "\U00000024", "\U00000025", "\U00000026", "\U00000027", "\U00000028", "\U00000029", "\U0000002a", "\U0000002b", "\U0000002c", "\U0000002d", "\U0000002e", "\U0000002f", "\U00000030", "\U00000031", "\U00000032", "\U00000033", "\U00000034", "\U00000035", "\U00000036", "\U00000037", "\U00000038", "\U00000039", "\U0000003a", "\U0000003b", "\U0000003c", "\U0000003d", "\U0000003e", "\U0000003f", "\U00000040", "\U00000041", "\U00000042", "\U00000043", "\U00000044", "\U00000045", "\U00000046", "\U00000047", "\U00000048", "\U00000049", "\U0000004a", "\U0000004b", "\U0000004c", "\U0000004d", "\U0000004e", "\U0000004f", "\U00000050", "\U00000051", "\U00000052", "\U00000053", "\U00000054", "\U00000055", "\U00000056", "\U00000057", "\U00000058", "\U00000059", "\U0000005a", "\U0000005b", "\U0000005c", "\U0000005d", "\U0000005e", "\U0000005f", "\U00000060", "\U00000061", "\U00000062", "\U00000063", "\U00000064", "\U00000065", "\U00000066", "\U00000067", "\U00000068", "\U00000069", "\U0000006a", "\U0000006b", "\U0000006c", "\U0000006d", "\U0000006e", "\U0000006f", "\U00000070", "\U00000071", "\U00000072", "\U00000073", "\U00000074", "\U00000075", "\U00000076", "\U00000077", "\U00000078", "\U00000079", "\U0000007a", "\U0000007b", "\U0000007c", "\U0000007d", "\U0000007e", "\U000000B0", "\U000000B1", "\U000000B2", "\U000000B3", "\U000000B5", "\U000000A3", "\U000000A5", "\U000000A9", "\U000000AE", "\U000000D7", "\U000000F7", "\U000003BC", "\U000003A9", "\U000020AC", "\U00002122"]
-  - file: "fonts/materialdesignicons-webfont.ttf"
-    id: font_material_design_icons_400_20
+    id: f_20
     size: 20
-    glyphs: ["\U000F0026", "\U000F0590", "\U000F0591", "\U000F0592", "\U000F0593", "\U000F0594", "\U000F0595", "\U000F0596", "\U000F0597", "\U000F0598", "\U000F0599", "\U000F059D", "\U000F059E", "\U000F067E", "\U000F067F"]
-  - file: "fonts/materialdesignicons-webfont.ttf"
-    id: font_material_design_icons_400_29
-    size: 29
-    glyphs: ["\U000F0E02", "\U000F0E03", "\U000F1D16", "\U000F1D17"]
+    glyphs: [' ', '!', '"', '#', $, '%', '&', '''', (, ), '*', +, ',', '-', ., /, '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ':', ;, <, '=', '>', '?', '@', A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, '[', \, ']', ^, _, '`', a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, '{', '|', '}', '~', °]
   - file:
       type: gfonts
-      family: Ubuntu
-      weight: 400
-    id: font_ubuntu_400_14
-    size: 14
-    glyphs: ["\U00000020", "\U00000021", "\U00000022", "\U00000023", "\U00000024", "\U00000025", "\U00000026", "\U00000027", "\U00000028", "\U00000029", "\U0000002a", "\U0000002b", "\U0000002c", "\U0000002d", "\U0000002e", "\U0000002f", "\U00000030", "\U00000031", "\U00000032", "\U00000033", "\U00000034", "\U00000035", "\U00000036", "\U00000037", "\U00000038", "\U00000039", "\U0000003a", "\U0000003b", "\U0000003c", "\U0000003d", "\U0000003e", "\U0000003f", "\U00000040", "\U00000041", "\U00000042", "\U00000043", "\U00000044", "\U00000045", "\U00000046", "\U00000047", "\U00000048", "\U00000049", "\U0000004a", "\U0000004b", "\U0000004c", "\U0000004d", "\U0000004e", "\U0000004f", "\U00000050", "\U00000051", "\U00000052", "\U00000053", "\U00000054", "\U00000055", "\U00000056", "\U00000057", "\U00000058", "\U00000059", "\U0000005a", "\U0000005b", "\U0000005c", "\U0000005d", "\U0000005e", "\U0000005f", "\U00000060", "\U00000061", "\U00000062", "\U00000063", "\U00000064", "\U00000065", "\U00000066", "\U00000067", "\U00000068", "\U00000069", "\U0000006a", "\U0000006b", "\U0000006c", "\U0000006d", "\U0000006e", "\U0000006f", "\U00000070", "\U00000071", "\U00000072", "\U00000073", "\U00000074", "\U00000075", "\U00000076", "\U00000077", "\U00000078", "\U00000079", "\U0000007a", "\U0000007b", "\U0000007c", "\U0000007d", "\U0000007e", "\U000000B0", "\U000000B1", "\U000000B2", "\U000000B3", "\U000000B5", "\U000000A3", "\U000000A5", "\U000000A9", "\U000000AE", "\U000000D7", "\U000000F7", "\U000003BC", "\U000003A9", "\U000020AC", "\U00002122"]
-  - file:
-      type: gfonts
-      family: Ubuntu
-      weight: 400
-    id: font_ubuntu_400_20
-    size: 20
-    glyphs: ["\U00000020", "\U00000021", "\U00000022", "\U00000023", "\U00000024", "\U00000025", "\U00000026", "\U00000027", "\U00000028", "\U00000029", "\U0000002a", "\U0000002b", "\U0000002c", "\U0000002d", "\U0000002e", "\U0000002f", "\U00000030", "\U00000031", "\U00000032", "\U00000033", "\U00000034", "\U00000035", "\U00000036", "\U00000037", "\U00000038", "\U00000039", "\U0000003a", "\U0000003b", "\U0000003c", "\U0000003d", "\U0000003e", "\U0000003f", "\U00000040", "\U00000041", "\U00000042", "\U00000043", "\U00000044", "\U00000045", "\U00000046", "\U00000047", "\U00000048", "\U00000049", "\U0000004a", "\U0000004b", "\U0000004c", "\U0000004d", "\U0000004e", "\U0000004f", "\U00000050", "\U00000051", "\U00000052", "\U00000053", "\U00000054", "\U00000055", "\U00000056", "\U00000057", "\U00000058", "\U00000059", "\U0000005a", "\U0000005b", "\U0000005c", "\U0000005d", "\U0000005e", "\U0000005f", "\U00000060", "\U00000061", "\U00000062", "\U00000063", "\U00000064", "\U00000065", "\U00000066", "\U00000067", "\U00000068", "\U00000069", "\U0000006a", "\U0000006b", "\U0000006c", "\U0000006d", "\U0000006e", "\U0000006f", "\U00000070", "\U00000071", "\U00000072", "\U00000073", "\U00000074", "\U00000075", "\U00000076", "\U00000077", "\U00000078", "\U00000079", "\U0000007a", "\U0000007b", "\U0000007c", "\U0000007d", "\U0000007e", "\U000000B0", "\U000000B1", "\U000000B2", "\U000000B3", "\U000000B5", "\U000000A3", "\U000000A5", "\U000000A9", "\U000000AE", "\U000000D7", "\U000000F7", "\U000003BC", "\U000003A9", "\U000020AC", "\U00002122"]
-  - file:
-      type: gfonts
-      family: Source Sans Pro
-      weight: 400
-    id: font_source_sans_pro_400_14
-    size: 14
-    glyphs: ["\U00000020", "\U00000021", "\U00000022", "\U00000023", "\U00000024", "\U00000025", "\U00000026", "\U00000027", "\U00000028", "\U00000029", "\U0000002a", "\U0000002b", "\U0000002c", "\U0000002d", "\U0000002e", "\U0000002f", "\U00000030", "\U00000031", "\U00000032", "\U00000033", "\U00000034", "\U00000035", "\U00000036", "\U00000037", "\U00000038", "\U00000039", "\U0000003a", "\U0000003b", "\U0000003c", "\U0000003d", "\U0000003e", "\U0000003f", "\U00000040", "\U00000041", "\U00000042", "\U00000043", "\U00000044", "\U00000045", "\U00000046", "\U00000047", "\U00000048", "\U00000049", "\U0000004a", "\U0000004b", "\U0000004c", "\U0000004d", "\U0000004e", "\U0000004f", "\U00000050", "\U00000051", "\U00000052", "\U00000053", "\U00000054", "\U00000055", "\U00000056", "\U00000057", "\U00000058", "\U00000059", "\U0000005a", "\U0000005b", "\U0000005c", "\U0000005d", "\U0000005e", "\U0000005f", "\U00000060", "\U00000061", "\U00000062", "\U00000063", "\U00000064", "\U00000065", "\U00000066", "\U00000067", "\U00000068", "\U00000069", "\U0000006a", "\U0000006b", "\U0000006c", "\U0000006d", "\U0000006e", "\U0000006f", "\U00000070", "\U00000071", "\U00000072", "\U00000073", "\U00000074", "\U00000075", "\U00000076", "\U00000077", "\U00000078", "\U00000079", "\U0000007a", "\U0000007b", "\U0000007c", "\U0000007d", "\U0000007e", "\U000000B0", "\U000000B1", "\U000000B2", "\U000000B3", "\U000000B5", "\U000000A3", "\U000000A5", "\U000000A9", "\U000000AE", "\U000000D7", "\U000000F7", "\U000003BC", "\U000003A9", "\U000020AC", "\U00002122"]
-  - file:
-      type: gfonts
-      family: Source Sans Pro
-      weight: 400
-    id: font_source_sans_pro_400_20
-    size: 20
-    glyphs: ["\U00000020", "\U00000021", "\U00000022", "\U00000023", "\U00000024", "\U00000025", "\U00000026", "\U00000027", "\U00000028", "\U00000029", "\U0000002a", "\U0000002b", "\U0000002c", "\U0000002d", "\U0000002e", "\U0000002f", "\U00000030", "\U00000031", "\U00000032", "\U00000033", "\U00000034", "\U00000035", "\U00000036", "\U00000037", "\U00000038", "\U00000039", "\U0000003a", "\U0000003b", "\U0000003c", "\U0000003d", "\U0000003e", "\U0000003f", "\U00000040", "\U00000041", "\U00000042", "\U00000043", "\U00000044", "\U00000045", "\U00000046", "\U00000047", "\U00000048", "\U00000049", "\U0000004a", "\U0000004b", "\U0000004c", "\U0000004d", "\U0000004e", "\U0000004f", "\U00000050", "\U00000051", "\U00000052", "\U00000053", "\U00000054", "\U00000055", "\U00000056", "\U00000057", "\U00000058", "\U00000059", "\U0000005a", "\U0000005b", "\U0000005c", "\U0000005d", "\U0000005e", "\U0000005f", "\U00000060", "\U00000061", "\U00000062", "\U00000063", "\U00000064", "\U00000065", "\U00000066", "\U00000067", "\U00000068", "\U00000069", "\U0000006a", "\U0000006b", "\U0000006c", "\U0000006d", "\U0000006e", "\U0000006f", "\U00000070", "\U00000071", "\U00000072", "\U00000073", "\U00000074", "\U00000075", "\U00000076", "\U00000077", "\U00000078", "\U00000079", "\U0000007a", "\U0000007b", "\U0000007c", "\U0000007d", "\U0000007e", "\U000000B0", "\U000000B1", "\U000000B2", "\U000000B3", "\U000000B5", "\U000000A3", "\U000000A5", "\U000000A9", "\U000000AE", "\U000000D7", "\U000000F7", "\U000003BC", "\U000003A9", "\U000020AC", "\U00002122"]
-  - file: "fonts/materialdesignicons-webfont.ttf"
-    id: font_material_design_icons_400_36
-    size: 36
-    glyphs: ["\U000F0597"]
-  - file:
-      type: gfonts
-      family: Ubuntu
+      family: Roboto
       weight: 700
-    id: font_ubuntu_700_28
-    size: 28
-    glyphs: ["\U00000020", "\U00000021", "\U00000022", "\U00000023", "\U00000024", "\U00000025", "\U00000026", "\U00000027", "\U00000028", "\U00000029", "\U0000002a", "\U0000002b", "\U0000002c", "\U0000002d", "\U0000002e", "\U0000002f", "\U00000030", "\U00000031", "\U00000032", "\U00000033", "\U00000034", "\U00000035", "\U00000036", "\U00000037", "\U00000038", "\U00000039", "\U0000003a", "\U0000003b", "\U0000003c", "\U0000003d", "\U0000003e", "\U0000003f", "\U00000040", "\U00000041", "\U00000042", "\U00000043", "\U00000044", "\U00000045", "\U00000046", "\U00000047", "\U00000048", "\U00000049", "\U0000004a", "\U0000004b", "\U0000004c", "\U0000004d", "\U0000004e", "\U0000004f", "\U00000050", "\U00000051", "\U00000052", "\U00000053", "\U00000054", "\U00000055", "\U00000056", "\U00000057", "\U00000058", "\U00000059", "\U0000005a", "\U0000005b", "\U0000005c", "\U0000005d", "\U0000005e", "\U0000005f", "\U00000060", "\U00000061", "\U00000062", "\U00000063", "\U00000064", "\U00000065", "\U00000066", "\U00000067", "\U00000068", "\U00000069", "\U0000006a", "\U0000006b", "\U0000006c", "\U0000006d", "\U0000006e", "\U0000006f", "\U00000070", "\U00000071", "\U00000072", "\U00000073", "\U00000074", "\U00000075", "\U00000076", "\U00000077", "\U00000078", "\U00000079", "\U0000007a", "\U0000007b", "\U0000007c", "\U0000007d", "\U0000007e", "\U000000B0", "\U000000B1", "\U000000B2", "\U000000B3", "\U000000B5", "\U000000A3", "\U000000A5", "\U000000A9", "\U000000AE", "\U000000D7", "\U000000F7", "\U000003BC", "\U000003A9", "\U000020AC", "\U00002122"]
+    id: f_b20
+    size: 20
+    glyphs: [' ', '!', '"', '#', $, '%', '&', '''', (, ), '*', +, ',', '-', ., /, '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ':', ;, <, '=', '>', '?', '@', A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, '[', \, ']', ^, _, '`', a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, '{', '|', '}', '~', °]
   - file:
       type: gfonts
-      family: Ubuntu
-      weight: 400
-    id: font_ubuntu_400_16
-    size: 16
-    glyphs: ["\U00000020", "\U00000021", "\U00000022", "\U00000023", "\U00000024", "\U00000025", "\U00000026", "\U00000027", "\U00000028", "\U00000029", "\U0000002a", "\U0000002b", "\U0000002c", "\U0000002d", "\U0000002e", "\U0000002f", "\U00000030", "\U00000031", "\U00000032", "\U00000033", "\U00000034", "\U00000035", "\U00000036", "\U00000037", "\U00000038", "\U00000039", "\U0000003a", "\U0000003b", "\U0000003c", "\U0000003d", "\U0000003e", "\U0000003f", "\U00000040", "\U00000041", "\U00000042", "\U00000043", "\U00000044", "\U00000045", "\U00000046", "\U00000047", "\U00000048", "\U00000049", "\U0000004a", "\U0000004b", "\U0000004c", "\U0000004d", "\U0000004e", "\U0000004f", "\U00000050", "\U00000051", "\U00000052", "\U00000053", "\U00000054", "\U00000055", "\U00000056", "\U00000057", "\U00000058", "\U00000059", "\U0000005a", "\U0000005b", "\U0000005c", "\U0000005d", "\U0000005e", "\U0000005f", "\U00000060", "\U00000061", "\U00000062", "\U00000063", "\U00000064", "\U00000065", "\U00000066", "\U00000067", "\U00000068", "\U00000069", "\U0000006a", "\U0000006b", "\U0000006c", "\U0000006d", "\U0000006e", "\U0000006f", "\U00000070", "\U00000071", "\U00000072", "\U00000073", "\U00000074", "\U00000075", "\U00000076", "\U00000077", "\U00000078", "\U00000079", "\U0000007a", "\U0000007b", "\U0000007c", "\U0000007d", "\U0000007e", "\U000000B0", "\U000000B1", "\U000000B2", "\U000000B3", "\U000000B5", "\U000000A3", "\U000000A5", "\U000000A9", "\U000000AE", "\U000000D7", "\U000000F7", "\U000003BC", "\U000003A9", "\U000020AC", "\U00002122"]
-    
-script:
-  - id: change_page_to
-    parameters:
-      target_page: int
-    then:
-      - lambda: |-
-          int pages_count = 1;
-          int target = target_page;
-          while (target < 0) target += pages_count;
-          target %= pages_count;
-          
-          if (id(display_page) != target) {
-            id(display_page) = target;
-            id(last_page_switch_time) = millis();
-            id(epaper_display).update();
-            ESP_LOGI("display", "Switched to page %d", target);
-            // Restart refresh logic
-            if (id(manage_run_and_sleep).is_running()) id(manage_run_and_sleep).stop();
-            id(manage_run_and_sleep).execute();
-          }
-  - id: manage_run_and_sleep
-    mode: restart
-    then:
-      - logger.log: "Waiting for sync..."
-      - wait_until:
-          condition:
-            lambda: 'return id(ha_time).now().is_valid() && api_is_connected();'
-          timeout: 60s
-      - delay: 5s
-      - lambda: 'id(page_refresh_current_s) = id(page_refresh_default_s);'
-      - component.update: epaper_display
-      - delay: !lambda 'return id(page_refresh_current_s) * 1000;'
-      - script.execute: manage_run_and_sleep
+      family: Roboto
+      weight: 700
+    id: f_b30
+    size: 30
+    glyphs: [' ', '!', '"', '#', $, '%', '&', '''', (, ), '*', +, ',', '-', ., /, '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ':', ;, <, '=', '>', '?', '@', A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, '[', \, ']', ^, _, '`', a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, '{', '|', '}', '~', °]
+  - file:
+      type: gfonts
+      family: Roboto
+      weight: 700
+    id: f_b44
+    size: 44
+    glyphs: [' ', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ., '-', '%', °, C, k, W, h, +]
+  - file:
+      type: gfonts
+      family: Roboto
+      weight: 700
+    id: f_b58
+    size: 58
+    glyphs: [' ', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ., '-', '%', °, C, k, W, h, +]

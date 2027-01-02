@@ -1,26 +1,45 @@
 ---
 type: custom:tailwind-template-card
-parse_jinja: true
-ignore_line_breaks: true
 card_mod:
-  style: |
-    ha-card { box-shadow: none !important; border: none !important; }
-content: |-
-  {% set h = 'sensor.personal_health_history' %}
-  {% set metrics = state_attr(h,'metrics') or {} %}
-  {% set p = {'Last 7 days':'7','Last 14 days':'14','Last 30 days':'30','Last 90 days':'90','Last 180 days':'180','Last 365 days':'365'}.get(states('input_select.health_period'),'30') %}
-  
-  {% set rows=[('weight','Weight','kg'),('body_fat','Body fat','%'),('lean_mass','Lean mass','kg'),('systolic','Systolic','mmHg'),('diastolic','Diastolic','mmHg'),('rhr','Resting HR','bpm'),('hrv','HRV','ms'),('asleep','Sleep','h'),('walking_speed','Walking speed','m/s'),('vo2','VO₂ max','mL/kg/min')] %}
-  <div class="p-3"><div class="flex justify-between items-center mb-2"><div class="text-sm font-semibold">Health progress</div><div class="text-xs opacity-75">{{ p }} days</div></div>
-    <div style="display:grid;grid-template-columns:minmax(0,1.15fr) repeat(3,minmax(0,1fr));gap:6px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums">
-      <div class="opacity-70">Metric</div><div class="text-right opacity-70">Latest</div><div class="text-right opacity-70">Change</div><div class="text-right opacity-70">Baseline Δ</div>
-      {% for key,label,unit in rows %}
-        {% set m=metrics.get(key,{}) %}{% set a=m.get(p,{}) %}{% set b=m.get('baseline',{}) %}
-        <div style="padding:7px 0;border-top:1px solid rgba(128,128,128,.12)">{{ label }}<div class="text-xs opacity-65">{{ unit }}</div></div>
-        <div class="text-right">{{ m.get('latest')|round(2) if m.get('latest') is number else '—' }}</div>
-        <div class="text-right">{{ '%+.2f'|format(a.get('change')) if a.get('change') is number else '—' }}</div>
-        <div class="text-right">{{ '%+.2f'|format(b.get('change')) if b.get('change') is number else '—' }}</div>
-      {% endfor %}
-    </div>
-    <div class="text-xs opacity-70 mt-2">Baseline = first collected sample on/after {{ state_attr(h,'baseline_date') or 'the earliest collection date' }}. Changes compare observed values, not continuous daily measurements.</div>
-  </div>
+  style: 'ha-card { box-shadow: none !important; border: none !important; }'
+content: |
+  <div style="padding:6px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums"><div data-main>Waiting for data…</div></div>
+parse_jinja: false
+entities:
+  - input_select.health_period
+  - sensor.personal_health_history
+bindings:
+  - selector: '[data-main]'
+    type: html
+    bind: |
+      return (() => {
+        const raw=id=>hass.states[id]?.state;
+        const attrs=id=>hass.states[id]?.attributes||{};
+        const useful=v=>typeof v==='number'?Number.isFinite(v):typeof v==='string'&&v.trim()!==''&&!['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase());
+        const num=v=>useful(v)&&Number.isFinite(Number(v))?Number(v):null;
+        const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+        const get=(id,k)=>useful(raw(id))?attrs(id)[k]:null;
+        const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        const fmt=(v,d=2)=>num(v)===null?'—':num(v).toLocaleString('en-AU',{maximumFractionDigits:d});
+        const delta=v=>num(v)===null?'—':(num(v)>0?'+':'')+num(v).toFixed(2);
+        const withUnit=(v,u,d=2)=>num(v)===null?'—':fmt(v,d)+(u?' '+u:'');
+        const stamp=v=>{if(!useful(v))return null;const n=num(v);const t=n!==null?(n<1e11?n*1000:n):Date.parse(v);return Number.isFinite(t)&&t>0&&t<=8.64e15?t:null;};
+        const local=(v,year=false,dateOnly=false)=>{const t=stamp(v);if(t===null)return '—';try{return new Intl.DateTimeFormat('en-AU',{timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',...(year?{year:'numeric'}:{}),...(!dateOnly?{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}:{})}).format(t);}catch{return '—';}};
+        const mins=(id,fallback)=>{const n=num(raw(id)),u=attrs(id).unit_of_measurement||fallback;return n===null||n<0||!['s','min','h'].includes(u)?null:n*({s:1/60,min:1,h:60}[u]);};
+        const duration=v=>num(v)===null||v<0?'—':Math.floor(Math.round(v)/60)+'h '+String(Math.round(v)%60).padStart(2,'0')+'m';
+        const BLUE='#60a5fa',PURPLE='#a78bfa',AMBER='#fbbf24',GREEN='#4ade80',MUTED='var(--secondary-text-color)';
+        const heading=(label,sub='')=>'<div style="display:flex;gap:8px;justify-content:space-between;align-items:baseline;margin:1px 0 5px"><strong style="font-size:12px;color:var(--secondary-text-color)">'+esc(label)+'</strong><span style="font-size:11px;color:var(--secondary-text-color);text-align:right">'+esc(sub)+'</span></div>';
+        const note=t=>'<div style="font-size:11px;color:var(--secondary-text-color);margin-top:4px;line-height:1.3;overflow-wrap:anywhere">'+esc(t)+'</div>';
+        const grid=cells=>'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:4px">'+cells.join('')+'</div>';
+        const cell=(label,detail,value,colour=BLUE,extra='')=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0;padding:6px 8px;border-radius:6px;background:rgba(128,128,128,.065)"><div style="min-width:0;flex:1"><div style="font-size:12px;font-weight:550;line-height:1.25;overflow-wrap:anywhere">'+esc(label)+'</div>'+(detail?'<div style="font-size:10px;line-height:1.3;color:var(--secondary-text-color);overflow-wrap:anywhere;margin-top:2px">'+detail+'</div>':'')+'</div><div style="max-width:48%;text-align:right;overflow-wrap:anywhere"><strong style="font-size:16px;line-height:1.2;color:'+colour+'">'+esc(value)+'</strong>'+extra+'</div></div>';
+        const small=t=>'<div style="font-size:10px;line-height:1.3;color:var(--secondary-text-color)">'+esc(t)+'</div>';
+        const table=(heads,rows)=>'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px;line-height:1.2"><thead style="color:var(--secondary-text-color);font-size:10px"><tr>'+heads.map((x,i)=>'<th style="padding:3px;text-align:'+(i?'right':'left')+'">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-top:1px solid rgba(128,128,128,.13)">'+r.map((x,i)=>'<td style="padding:4px 3px;vertical-align:middle;overflow-wrap:anywhere;text-align:'+(i?'right':'left')+'">'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+        const bar=(parts,height=6)=>'<div style="height:'+height+'px;margin-top:4px;display:flex;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14)">'+parts.filter(([x])=>Number.isFinite(x)&&x>=0).map(([x,c])=>'<div style="width:'+Math.min(100,x)+'%;background:'+c+'"></div>').join('')+'</div>';
+        const h='sensor.personal_health_history', metrics=obj(get(h,'metrics'));
+        const p=({'Last 7 days':'7','Last 14 days':'14','Last 30 days':'30','Last 90 days':'90','Last 180 days':'180','Last 365 days':'365'})[raw('input_select.health_period')]||'30';
+
+        const rows=[['weight','Weight','kg'],['body_fat','Body fat','%'],['lean_mass','Lean mass','kg'],['systolic','Systolic','mmHg'],['diastolic','Diastolic','mmHg'],['rhr','Resting HR','bpm'],['hrv','HRV','ms'],['asleep','Sleep','h'],['walking_speed','Walking speed','m/s'],['vo2','VO₂ max','mL/kg/min']];
+        return heading('Health progress',p+' days')+table(['Metric','Latest','Change','Baseline Δ'],rows.map(([key,label,u])=>{
+         const m=obj(metrics[key]);return [label,withUnit(m.latest,u),delta(obj(m[p]).change),delta(obj(m.baseline).change)];
+        }))+note('Baseline: first sample on/after '+(get(h,'baseline_date')||'the earliest collection date')+'. Changes compare observed values.');
+      })();

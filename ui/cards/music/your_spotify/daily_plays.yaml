@@ -1,5 +1,6 @@
 ---
 type: custom:statistics-graph-chart-card
+height: 190
 title: Daily listening · plays / minutes
 group_by: date
 hours_to_show: 2160

@@ -16,15 +16,27 @@ cards:
     show_header_toggle: false
     state_color: true
     entities:
-      - entity: switch.lounge_tv_lounge_screen
-        name: Lounge screen
       - entity: media_player.cardoons_oled
         name: Cardoons OLED
-      - entity: switch.cardoons_oled_screen
-        name: Cardoons screen
       - entity: media_player.sony_kd_43x85j
         name: Sony BRAVIA · Cast
     card_mod:
       style: |-
         #states > * { margin: 0 !important; }
         ha-card { box-shadow: none !important; }
+  - type: custom:expander-card
+    title: Screen controls
+    expanded: false
+    cards:
+      - type: entities
+        show_header_toggle: false
+        state_color: true
+        entities:
+          - entity: switch.lounge_tv_lounge_screen
+            name: Lounge screen
+          - entity: switch.cardoons_oled_screen
+            name: Cardoons screen
+        card_mod:
+          style: |-
+            #states > * { margin: 0 !important; }
+            ha-card { box-shadow: none !important; }

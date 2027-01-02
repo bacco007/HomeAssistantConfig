@@ -4831,6 +4831,20 @@
           "strasse": "Ihr Straßenname."
         }
       },
+      "cascade_confirm_gemeinde24_at": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "gemeinde": "Gemeinde",
+          "strasse": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "gemeinde": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "strasse": "Ihr Straßenname."
+        }
+      },
       "args_ics_geminfo_app": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -5078,6 +5092,27 @@
           "wasteTypes": "Abfallarten"
         },
         "data_description": {
+          "idCity": "Ihre Stadt oder Gemeinde.",
+          "idDistrict": "Ihr Ortsteil oder Stadtteil.",
+          "idHouseNumber": "Ihre Hausnummer.",
+          "idStreet": "Ihr Straßenname.",
+          "wasteTypes": "Optionaler Filter: die einzuschließenden Abfallarten."
+        }
+      },
+      "cascade_confirm_abfall_io_graphql": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "idCity": "Stadt",
+          "idDistrict": "Ortsteil",
+          "idHouseNumber": "Hausnummer",
+          "idStreet": "Straße",
+          "key": "API-Schlüssel",
+          "wasteTypes": "Abfallarten"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
           "idCity": "Ihre Stadt oder Gemeinde.",
           "idDistrict": "Ihr Ortsteil oder Stadtteil.",
           "idHouseNumber": "Ihre Hausnummer.",
@@ -5785,6 +5820,33 @@
           "strasse": "Ihr Straßenname."
         }
       },
+      "args_reithia_at": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "hausnummer": "Hausnummer",
+          "strasse": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "hausnummer": "Ihre Hausnummer.",
+          "strasse": "Ihr Straßenname."
+        }
+      },
+      "reconfigure_reithia_at": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "hausnummer": "Hausnummer",
+          "strasse": "Straße"
+        },
+        "data_description": {
+          "hausnummer": "Ihre Hausnummer.",
+          "strasse": "Ihr Straßenname."
+        }
+      },
       "args_rohrbach_lafnitz_at": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -6020,6 +6082,26 @@
           "house_number": "Ihre Hausnummer.",
           "street": "Ihr Straßenname."
         }
+      },
+      "args_purkersdorf_gv_at": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "restmuell": "Restmuell"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet."
+        }
+      },
+      "reconfigure_purkersdorf_gv_at": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "restmuell": "Restmuell"
+        },
+        "data_description": {}
       },
       "args_ics_traiskirchen_gv_at": {
         "title": "Quelle konfigurieren",
@@ -7042,6 +7124,29 @@
           "municipalite": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt."
         }
       },
+      "args_mrcmontcalm_qc_ca": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "municipality": "Gemeinde"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt."
+        }
+      },
+      "reconfigure_mrcmontcalm_qc_ca": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "municipality": "Gemeinde"
+        },
+        "data_description": {
+          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt."
+        }
+      },
       "args_info_collectes_ca": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -7667,6 +7772,17 @@
         },
         "data_description": {}
       },
+      "cascade_confirm_svozodpadu_eu": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "city_id": "Stadt-ID"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet."
+        }
+      },
       "args_ics_svoz_litovle_cz": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -7982,6 +8098,25 @@
           "values": "Ihre Hausnummer."
         }
       },
+      "cascade_confirm_affaldonline_dk": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "city": "Stadt",
+          "municipality": "Gemeinde",
+          "split_bins": "Split Bins",
+          "street": "Straße",
+          "values": "Hausnummer"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "city": "Ihre Stadt oder Gemeinde.",
+          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "street": "Ihr Straßenname.",
+          "values": "Ihre Hausnummer."
+        }
+      },
       "args_perfectwaste_dk": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -8200,6 +8335,29 @@
           "year_field": "Year Field"
         },
         "data_description": {}
+      },
+      "args_provas_dk": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "address": "Adresse"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "address": "Ihre vollständige Adresse."
+        }
+      },
+      "reconfigure_provas_dk": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "address": "Adresse"
+        },
+        "data_description": {
+          "address": "Ihre vollständige Adresse."
+        }
       },
       "args_renodjurs_dk": {
         "title": "Quelle konfigurieren",
@@ -10002,6 +10160,27 @@
           "f_id_strasse_hnr": "Ihre Hausnummer."
         }
       },
+      "cascade_confirm_abfall_io": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "f_abfallarten": "Abfallarten",
+          "f_id_bezirk": "Ortsteil",
+          "f_id_kommune": "Gemeinde",
+          "f_id_strasse": "Straße",
+          "f_id_strasse_hnr": "Hausnummer",
+          "key": "API-Schlüssel"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "f_abfallarten": "Optionaler Filter: die einzuschließenden Abfallarten.",
+          "f_id_bezirk": "Ihr Ortsteil oder Stadtteil.",
+          "f_id_kommune": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "f_id_strasse": "Ihr Straßenname.",
+          "f_id_strasse_hnr": "Ihre Hausnummer."
+        }
+      },
       "args_abfall_havelland_de": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -10620,6 +10799,22 @@
           "level_3": "Ihr Straßenname."
         }
       },
+      "cascade_confirm_aw_harburg_de": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "level_1": "Gemeinde",
+          "level_2": "Ortsteil",
+          "level_3": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "level_1": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "level_2": "Ihr Ortsteil oder Stadtteil.",
+          "level_3": "Ihr Straßenname."
+        }
+      },
       "args_ics_awhas_de": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -10707,6 +10902,65 @@
           "year_field": "Year Field"
         },
         "data_description": {}
+      },
+      "args_wastebox_gemos_de": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "city": "Stadt",
+          "house_number": "Hausnummer",
+          "provider": "Anbieter",
+          "rhythm": "Abfuhrrhythmus",
+          "street": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "city": "Ihre Stadt oder Gemeinde.",
+          "house_number": "Ihre Hausnummer.",
+          "provider": "Der Entsorger oder Zweckverband, der Ihren Müll abholt.",
+          "rhythm": "Wie oft Ihr Abfall laut Entsorger abgeholt wird.",
+          "street": "Ihr Straßenname."
+        }
+      },
+      "reconfigure_wastebox_gemos_de": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "city": "Stadt",
+          "house_number": "Hausnummer",
+          "provider": "Anbieter",
+          "rhythm": "Abfuhrrhythmus",
+          "street": "Straße"
+        },
+        "data_description": {
+          "city": "Ihre Stadt oder Gemeinde.",
+          "house_number": "Ihre Hausnummer.",
+          "provider": "Der Entsorger oder Zweckverband, der Ihren Müll abholt.",
+          "rhythm": "Wie oft Ihr Abfall laut Entsorger abgeholt wird.",
+          "street": "Ihr Straßenname."
+        }
+      },
+      "cascade_confirm_wastebox_gemos_de": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "city": "Stadt",
+          "house_number": "Hausnummer",
+          "provider": "Anbieter",
+          "rhythm": "Abfuhrrhythmus",
+          "street": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "city": "Ihre Stadt oder Gemeinde.",
+          "house_number": "Ihre Hausnummer.",
+          "provider": "Der Entsorger oder Zweckverband, der Ihren Müll abholt.",
+          "rhythm": "Wie oft Ihr Abfall laut Entsorger abgeholt wird.",
+          "street": "Ihr Straßenname."
+        }
       },
       "args_awn_de": {
         "title": "Quelle konfigurieren",
@@ -10987,6 +11241,22 @@
           "strasse": "Straße"
         },
         "data_description": {
+          "ort": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "stadtteil": "Ihr Ortsteil oder Stadtteil.",
+          "strasse": "Ihr Straßenname."
+        }
+      },
+      "cascade_confirm_abfallwirtschaft_sonneberg_de": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "ort": "Gemeinde",
+          "stadtteil": "Ortsteil",
+          "strasse": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
           "ort": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
           "stadtteil": "Ihr Ortsteil oder Stadtteil.",
           "strasse": "Ihr Straßenname."
@@ -11592,6 +11862,24 @@
           "strasse": "Ihr Straßenname."
         }
       },
+      "cascade_confirm_ahe_de": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "bezirk": "Ortsteil",
+          "city": "Gemeinde",
+          "hnr": "Hausnummer",
+          "strasse": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "bezirk": "Ihr Ortsteil oder Stadtteil.",
+          "city": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "hnr": "Ihre Hausnummer.",
+          "strasse": "Ihr Straßenname."
+        }
+      },
       "args_ahk_heidekreis_de": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -11766,6 +12054,27 @@
           "strasse": "Ihr Straßenname."
         }
       },
+      "cascade_confirm_app_abfallplus_de": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "app_id": "App Id",
+          "bezirk": "Ortsteil",
+          "bundesland": "Bundesland",
+          "city": "Gemeinde",
+          "hnr": "Hausnummer",
+          "landkreis": "Landkreis",
+          "strasse": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "bezirk": "Ihr Ortsteil oder Stadtteil.",
+          "city": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "hnr": "Ihre Hausnummer.",
+          "strasse": "Ihr Straßenname."
+        }
+      },
       "args_buergerportal_de": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -11897,6 +12206,21 @@
           "tour": "Tour"
         },
         "data_description": {
+          "gebiet": "Ihr Ortsteil oder Stadtteil.",
+          "gemeinde": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt."
+        }
+      },
+      "cascade_confirm_knittel_entsorgung_de": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "gebiet": "Ortsteil",
+          "gemeinde": "Gemeinde",
+          "tour": "Tour"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
           "gebiet": "Ihr Ortsteil oder Stadtteil.",
           "gemeinde": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt."
         }
@@ -12150,6 +12474,33 @@
           "year_field": "Year Field"
         },
         "data_description": {}
+      },
+      "args_asg_wesel_de": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "house_number": "Hausnummer",
+          "street": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "house_number": "Ihre Hausnummer.",
+          "street": "Ihr Straßenname."
+        }
+      },
+      "reconfigure_asg_wesel_de": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "house_number": "Hausnummer",
+          "street": "Straße"
+        },
+        "data_description": {
+          "house_number": "Ihre Hausnummer.",
+          "street": "Ihr Straßenname."
+        }
       },
       "args_asr_chemnitz_de": {
         "title": "Quelle konfigurieren",
@@ -13434,6 +13785,20 @@
           "district": "Ihr Ortsteil oder Stadtteil."
         }
       },
+      "cascade_confirm_cmcitymedia_de": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "district": "Ortsteil",
+          "hpid": "Hpid",
+          "realmid": "Realmid"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "district": "Ihr Ortsteil oder Stadtteil."
+        }
+      },
       "args_ceb_coburg_de": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -13804,6 +14169,20 @@
           "street": "Straße"
         },
         "data_description": {
+          "city": "Ihre Stadt oder Gemeinde.",
+          "street": "Ihr Straßenname."
+        }
+      },
+      "cascade_confirm_ekm_mittelsachsen_de": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "city": "Stadt",
+          "street": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
           "city": "Ihre Stadt oder Gemeinde.",
           "street": "Ihr Straßenname."
         }
@@ -14396,6 +14775,20 @@
           "street": "Straße"
         },
         "data_description": {
+          "district": "Ihr Ortsteil oder Stadtteil.",
+          "street": "Ihr Straßenname."
+        }
+      },
+      "cascade_confirm_gelbe_tonne_muenchen_west_de": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "district": "Ortsteil",
+          "street": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
           "district": "Ihr Ortsteil oder Stadtteil.",
           "street": "Ihr Straßenname."
         }
@@ -15305,6 +15698,29 @@
         "data_description": {
           "ort": "Ihr Ortsteil oder Stadtteil.",
           "strasse": "Ihr Straßenname."
+        }
+      },
+      "args_neunkirchen_de": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "street": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "street": "Ihr Straßenname."
+        }
+      },
+      "reconfigure_neunkirchen_de": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "street": "Straße"
+        },
+        "data_description": {
+          "street": "Ihr Straßenname."
         }
       },
       "args_kwb_goslar_de": {
@@ -16568,6 +16984,20 @@
           "strasse": "Ihr Straßenname."
         }
       },
+      "cascade_confirm_abfall_neunkirchen_siegerland_de": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "ort": "Ortsteil",
+          "strasse": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "ort": "Ihr Ortsteil oder Stadtteil.",
+          "strasse": "Ihr Straßenname."
+        }
+      },
       "args_ics_awu_oberhavel_de": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -16700,49 +17130,46 @@
         },
         "data_description": {}
       },
-      "args_ics_rhein_lahn_kreis_abfallwirtschaft_de": {
+      "args_rlk_abfall_de": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
         "data": {
           "calendar_title": "Kalender Titel",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Methode",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "municipality": "Gemeinde",
+          "street": "Straße"
         },
         "data_description": {
-          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet."
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "street": "Ihr Straßenname."
         }
       },
-      "reconfigure_ics_rhein_lahn_kreis_abfallwirtschaft_de": {
+      "reconfigure_rlk_abfall_de": {
         "title": "Quelle Neu Konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
         "data": {
           "calendar_title": "Kalender Titel",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Methode",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "municipality": "Gemeinde",
+          "street": "Straße"
         },
-        "data_description": {}
+        "data_description": {
+          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "street": "Ihr Straßenname."
+        }
+      },
+      "cascade_confirm_rlk_abfall_de": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "municipality": "Gemeinde",
+          "street": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "street": "Ihr Straßenname."
+        }
       },
       "args_rsag_de": {
         "title": "Quelle konfigurieren",
@@ -17395,6 +17822,24 @@
           "f_id_strasse_hnr": "Ihre Hausnummer."
         }
       },
+      "cascade_confirm_stadt_kerpen_de": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "f_abfallarten": "Abfallarten",
+          "f_id_bezirk": "Ortsteil",
+          "f_id_strasse": "Straße",
+          "f_id_strasse_hnr": "Hausnummer"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "f_abfallarten": "Optionaler Filter: die einzuschließenden Abfallarten.",
+          "f_id_bezirk": "Ihr Ortsteil oder Stadtteil.",
+          "f_id_strasse": "Ihr Straßenname.",
+          "f_id_strasse_hnr": "Ihre Hausnummer."
+        }
+      },
       "args_ics_koblenz_de": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -17702,6 +18147,20 @@
           "strasse": "Straße"
         },
         "data_description": {
+          "ortsteil": "Ihr Ortsteil oder Stadtteil.",
+          "strasse": "Ihr Straßenname."
+        }
+      },
+      "cascade_confirm_waldeck_stadt_de": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "ortsteil": "Ortsteil",
+          "strasse": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
           "ortsteil": "Ihr Ortsteil oder Stadtteil.",
           "strasse": "Ihr Straßenname."
         }
@@ -19233,6 +19692,33 @@
         },
         "data_description": {}
       },
+      "args_aksd_telepulesek_hu": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "municipality": "Gemeinde",
+          "street": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "street": "Ihr Straßenname."
+        }
+      },
+      "reconfigure_aksd_telepulesek_hu": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "municipality": "Gemeinde",
+          "street": "Straße"
+        },
+        "data_description": {
+          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "street": "Ihr Straßenname."
+        }
+      },
       "args_aksd_hu": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -19371,6 +19857,22 @@
           "street": "Straße"
         },
         "data_description": {
+          "district": "Ihr Ortsteil oder Stadtteil.",
+          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "street": "Ihr Straßenname."
+        }
+      },
+      "cascade_confirm_collectviridis_hu": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "district": "Ortsteil",
+          "municipality": "Gemeinde",
+          "street": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
           "district": "Ihr Ortsteil oder Stadtteil.",
           "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
           "street": "Ihr Straßenname."
@@ -19773,6 +20275,7 @@
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
         "data": {
           "calendar_title": "Kalender Titel",
+          "bulky_sector": "Sperrmüllsektor",
           "district": "District",
           "house_number": "Hausnummer",
           "street": "Straße",
@@ -19789,6 +20292,7 @@
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
         "data": {
           "calendar_title": "Kalender Titel",
+          "bulky_sector": "Sperrmüllsektor",
           "district": "District",
           "house_number": "Hausnummer",
           "street": "Straße",
@@ -19831,7 +20335,8 @@
           "calendar_title": "Kalender Titel",
           "district": "Ortsteil",
           "municipality": "Gemeinde",
-          "street": "Straße"
+          "street": "Straße",
+          "waste_sector": "Abfallsektor"
         },
         "data_description": {
           "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
@@ -19847,7 +20352,8 @@
           "calendar_title": "Kalender Titel",
           "district": "Ortsteil",
           "municipality": "Gemeinde",
-          "street": "Straße"
+          "street": "Straße",
+          "waste_sector": "Abfallsektor"
         },
         "data_description": {
           "district": "Ihr Ortsteil oder Stadtteil.",
@@ -20154,12 +20660,16 @@
         "data": {
           "calendar_title": "Kalender Titel",
           "district": "Ortsteil",
-          "municipality": "Gemeinde"
+          "house_number": "Hausnummer",
+          "municipality": "Gemeinde",
+          "street": "Straße"
         },
         "data_description": {
           "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
           "district": "Ihr Ortsteil oder Stadtteil.",
-          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt."
+          "house_number": "Ihre Hausnummer.",
+          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "street": "Ihr Straßenname."
         }
       },
       "reconfigure_szova_hu": {
@@ -20168,11 +20678,15 @@
         "data": {
           "calendar_title": "Kalender Titel",
           "district": "Ortsteil",
-          "municipality": "Gemeinde"
+          "house_number": "Hausnummer",
+          "municipality": "Gemeinde",
+          "street": "Straße"
         },
         "data_description": {
           "district": "Ihr Ortsteil oder Stadtteil.",
-          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt."
+          "house_number": "Ihre Hausnummer.",
+          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "street": "Ihr Straßenname."
         }
       },
       "args_tappe_hu": {
@@ -20240,6 +20754,22 @@
           "street": "Straße"
         },
         "data_description": {
+          "district": "Ihr Ortsteil oder Stadtteil.",
+          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "street": "Ihr Straßenname."
+        }
+      },
+      "cascade_confirm_ugyfelszolgalat_vertikalgroup_hu": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "district": "Ortsteil",
+          "municipality": "Gemeinde",
+          "street": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
           "district": "Ihr Ortsteil oder Stadtteil.",
           "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
           "street": "Ihr Straßenname."
@@ -20336,12 +20866,16 @@
         "data": {
           "calendar_title": "Kalender Titel",
           "district": "Ortsteil",
-          "municipality": "Gemeinde"
+          "house_number": "Hausnummer",
+          "municipality": "Gemeinde",
+          "street": "Straße"
         },
         "data_description": {
           "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
           "district": "Ihr Ortsteil oder Stadtteil.",
-          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt."
+          "house_number": "Ihre Hausnummer.",
+          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "street": "Ihr Straßenname."
         }
       },
       "reconfigure_zalaispa_hu": {
@@ -20350,11 +20884,15 @@
         "data": {
           "calendar_title": "Kalender Titel",
           "district": "Ortsteil",
-          "municipality": "Gemeinde"
+          "house_number": "Hausnummer",
+          "municipality": "Gemeinde",
+          "street": "Straße"
         },
         "data_description": {
           "district": "Ihr Ortsteil oder Stadtteil.",
-          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt."
+          "house_number": "Ihre Hausnummer.",
+          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "street": "Ihr Straßenname."
         }
       },
       "args_zhk_hu": {
@@ -21249,6 +21787,22 @@
           "street": "Ihr Straßenname."
         }
       },
+      "cascade_confirm_etraspa_it": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "house_number": "Hausnummer",
+          "municipality": "Gemeinde",
+          "street": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "house_number": "Ihre Hausnummer.",
+          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "street": "Ihr Straßenname."
+        }
+      },
       "args_castelnovetto_pv_it": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -21700,6 +22254,26 @@
         },
         "data_description": {}
       },
+      "args_city_bunkyo_lg_jp": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "area": "Gebiet"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet."
+        }
+      },
+      "reconfigure_city_bunkyo_lg_jp": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "area": "Gebiet"
+        },
+        "data_description": {}
+      },
       "args_gomisuke_jp": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -21719,6 +22293,38 @@
           "calendar_title": "Kalender Titel",
           "app_id": "App Id",
           "area": "Gebiet"
+        },
+        "data_description": {}
+      },
+      "cascade_confirm_gomisuke_jp": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "app_id": "App Id",
+          "area": "Gebiet"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet."
+        }
+      },
+      "args_city_oita_jp": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "calendar": "Calendar"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet."
+        }
+      },
+      "reconfigure_city_oita_jp": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "calendar": "Calendar"
         },
         "data_description": {}
       },
@@ -21743,6 +22349,88 @@
           "address": "Adresse",
           "area": "Gebiet",
           "ward": "Ward"
+        },
+        "data_description": {}
+      },
+      "args_town_sango_jp": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "district": "Bezirk"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet."
+        }
+      },
+      "reconfigure_town_sango_jp": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "district": "Bezirk"
+        },
+        "data_description": {}
+      },
+      "args_city_sapporo_jp": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "calendar": "Calendar",
+          "ward": "Ward"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet."
+        }
+      },
+      "reconfigure_city_sapporo_jp": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "calendar": "Calendar",
+          "ward": "Ward"
+        },
+        "data_description": {}
+      },
+      "args_city_shinagawa_tokyo_jp": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "area": "Gebiet"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet."
+        }
+      },
+      "reconfigure_city_shinagawa_tokyo_jp": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "area": "Gebiet"
+        },
+        "data_description": {}
+      },
+      "args_city_tamba_jp": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "area": "Gebiet"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet."
+        }
+      },
+      "reconfigure_city_tamba_jp": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "area": "Gebiet"
         },
         "data_description": {}
       },
@@ -22066,6 +22754,22 @@
           "rue": "Ihr Straßenname."
         }
       },
+      "cascade_confirm_luxembourg_lu": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "commune": "Gemeinde",
+          "localite": "Ortsteil",
+          "rue": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "commune": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "localite": "Ihr Ortsteil oder Stadtteil.",
+          "rue": "Ihr Straßenname."
+        }
+      },
       "args_ics_bettembourg_lu": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -22307,35 +23011,6 @@
           "postcode": "Ihre Postleitzahl."
         }
       },
-      "args_afvalstoffendienst_nl": {
-        "title": "Quelle konfigurieren",
-        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
-        "data": {
-          "calendar_title": "Kalender Titel",
-          "addition": "Addition",
-          "house_number": "Hausnummer",
-          "postcode": "Postleitzahl"
-        },
-        "data_description": {
-          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
-          "house_number": "Ihre Hausnummer.",
-          "postcode": "Ihre Postleitzahl."
-        }
-      },
-      "reconfigure_afvalstoffendienst_nl": {
-        "title": "Quelle Neu Konfigurieren",
-        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
-        "data": {
-          "calendar_title": "Kalender Titel",
-          "addition": "Addition",
-          "house_number": "Hausnummer",
-          "postcode": "Postleitzahl"
-        },
-        "data_description": {
-          "house_number": "Ihre Hausnummer.",
-          "postcode": "Ihre Postleitzahl."
-        }
-      },
       "args_hvcgroep_nl": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -22367,6 +23042,64 @@
         "data_description": {
           "house_number": "Ihre Hausnummer.",
           "postal_code": "Ihre Postleitzahl."
+        }
+      },
+      "args_afvalinfolijn_nl": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "house_number": "Hausnummer",
+          "postcode": "Postleitzahl",
+          "suffix": "Suffix"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "house_number": "Ihre Hausnummer.",
+          "postcode": "Ihre Postleitzahl."
+        }
+      },
+      "reconfigure_afvalinfolijn_nl": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "house_number": "Hausnummer",
+          "postcode": "Postleitzahl",
+          "suffix": "Suffix"
+        },
+        "data_description": {
+          "house_number": "Ihre Hausnummer.",
+          "postcode": "Ihre Postleitzahl."
+        }
+      },
+      "args_afvalstoffendienst_nl": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "addition": "Addition",
+          "house_number": "Hausnummer",
+          "postcode": "Postleitzahl"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "house_number": "Ihre Hausnummer.",
+          "postcode": "Ihre Postleitzahl."
+        }
+      },
+      "reconfigure_afvalstoffendienst_nl": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "addition": "Addition",
+          "house_number": "Hausnummer",
+          "postcode": "Postleitzahl"
+        },
+        "data_description": {
+          "house_number": "Ihre Hausnummer.",
+          "postcode": "Ihre Postleitzahl."
         }
       },
       "args_burgerportaal_nl": {
@@ -22572,6 +23305,35 @@
           "year_field": "Year Field"
         },
         "data_description": {}
+      },
+      "args_klikogroep_nl": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "house_number": "Hausnummer",
+          "municipality": "Municipality",
+          "postcode": "Postleitzahl"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "house_number": "Ihre Hausnummer.",
+          "postcode": "Ihre Postleitzahl."
+        }
+      },
+      "reconfigure_klikogroep_nl": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "house_number": "Hausnummer",
+          "municipality": "Municipality",
+          "postcode": "Postleitzahl"
+        },
+        "data_description": {
+          "house_number": "Ihre Hausnummer.",
+          "postcode": "Ihre Postleitzahl."
+        }
       },
       "args_ics_afvalkalender_venray_nl": {
         "title": "Quelle konfigurieren",
@@ -23862,15 +24624,11 @@
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
         "data": {
           "calendar_title": "Kalender Titel",
-          "bnumber": "Bnumber",
-          "gnumber": "Gnumber",
-          "id": "Id",
-          "municipality": "Gemeinde",
-          "snumber": "Snumber"
+          "address": "Adresse"
         },
         "data_description": {
           "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
-          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt."
+          "address": "Ihre vollständige Adresse."
         }
       },
       "reconfigure_sandnes_no": {
@@ -23878,14 +24636,10 @@
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
         "data": {
           "calendar_title": "Kalender Titel",
-          "bnumber": "Bnumber",
-          "gnumber": "Gnumber",
-          "id": "Id",
-          "municipality": "Gemeinde",
-          "snumber": "Snumber"
+          "address": "Adresse"
         },
         "data_description": {
-          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt."
+          "address": "Ihre vollständige Adresse."
         }
       },
       "args_stavanger_no": {
@@ -23893,15 +24647,11 @@
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
         "data": {
           "calendar_title": "Kalender Titel",
-          "bnumber": "Bnumber",
-          "gnumber": "Gnumber",
-          "id": "Id",
-          "municipality": "Gemeinde",
-          "snumber": "Snumber"
+          "address": "Adresse"
         },
         "data_description": {
           "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
-          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt."
+          "address": "Ihre vollständige Adresse."
         }
       },
       "reconfigure_stavanger_no": {
@@ -23909,14 +24659,10 @@
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
         "data": {
           "calendar_title": "Kalender Titel",
-          "bnumber": "Bnumber",
-          "gnumber": "Gnumber",
-          "id": "Id",
-          "municipality": "Gemeinde",
-          "snumber": "Snumber"
+          "address": "Adresse"
         },
         "data_description": {
-          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt."
+          "address": "Ihre vollständige Adresse."
         }
       },
       "args_sumavfall_no": {
@@ -24218,6 +24964,19 @@
         },
         "data_description": {}
       },
+      "cascade_confirm_ekostela_pl": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "area": "Gebiet",
+          "municipality": "Gemeinde",
+          "weekday": "Weekday"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet."
+        }
+      },
       "args_eko_tom_pl": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -24412,49 +25171,69 @@
           "street": "Ihr Straßenname."
         }
       },
-      "args_ics_gorno_pl": {
+      "args_gminadobrcz_pl": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
         "data": {
           "calendar_title": "Kalender Titel",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Methode",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "city": "Stadt",
+          "street": "Straße"
         },
         "data_description": {
-          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet."
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "city": "Ihre Stadt oder Gemeinde.",
+          "street": "Ihr Straßenname."
         }
       },
-      "reconfigure_ics_gorno_pl": {
+      "reconfigure_gminadobrcz_pl": {
         "title": "Quelle Neu Konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
         "data": {
           "calendar_title": "Kalender Titel",
-          "file": "File",
-          "headers": "Headers",
-          "impersonate": "Impersonate",
-          "method": "Methode",
-          "offset": "Offset",
-          "params": "Params",
-          "regex": "Regex",
-          "split_at": "Split At",
-          "title_template": "Title Template",
-          "url": "URL",
-          "verify_ssl": "Verify Ssl",
-          "version": "Version",
-          "year_field": "Year Field"
+          "city": "Stadt",
+          "street": "Straße"
         },
-        "data_description": {}
+        "data_description": {
+          "city": "Ihre Stadt oder Gemeinde.",
+          "street": "Ihr Straßenname."
+        }
+      },
+      "cascade_confirm_gminadobrcz_pl": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "city": "Stadt",
+          "street": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "city": "Ihre Stadt oder Gemeinde.",
+          "street": "Ihr Straßenname."
+        }
+      },
+      "args_gorno_pl": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "village": "Dorf"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "village": "Das Dorf, in dem Sie wohnen."
+        }
+      },
+      "reconfigure_gorno_pl": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "village": "Dorf"
+        },
+        "data_description": {
+          "village": "Das Dorf, in dem Sie wohnen."
+        }
       },
       "args_tamax_imielno_pl": {
         "title": "Quelle konfigurieren",
@@ -25125,6 +25904,22 @@
           "street": "Ihr Straßenname."
         }
       },
+      "cascade_confirm_kiedysmieci_info": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "district": "District",
+          "municipality": "Gemeinde",
+          "street": "Straße",
+          "voivodeship": "Voivodeship"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "street": "Ihr Straßenname."
+        }
+      },
       "args_zys_harmonogram_pl": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -25342,13 +26137,11 @@
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
         "data": {
           "calendar_title": "Kalender Titel",
-          "building_number": "Hausnummer",
-          "street_name": "Straße"
+          "address_query": "Address Query",
+          "street_address": "Straßenadresse"
         },
         "data_description": {
-          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
-          "building_number": "Ihre Hausnummer.",
-          "street_name": "Ihr Straßenname."
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet."
         }
       },
       "reconfigure_mpo_krakow_pl": {
@@ -25356,13 +26149,10 @@
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
         "data": {
           "calendar_title": "Kalender Titel",
-          "building_number": "Hausnummer",
-          "street_name": "Straße"
+          "address_query": "Address Query",
+          "street_address": "Straßenadresse"
         },
-        "data_description": {
-          "building_number": "Ihre Hausnummer.",
-          "street_name": "Ihr Straßenname."
-        }
+        "data_description": {}
       },
       "args_mpo_torun_pl": {
         "title": "Quelle konfigurieren",
@@ -25658,6 +26448,29 @@
           "address": "Ihre vollständige Adresse."
         }
       },
+      "args_zgkim_golina_pl": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "district": "Ortsteil"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "district": "Ihr Ortsteil oder Stadtteil."
+        }
+      },
+      "reconfigure_zgkim_golina_pl": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "district": "Ortsteil"
+        },
+        "data_description": {
+          "district": "Ihr Ortsteil oder Stadtteil."
+        }
+      },
       "args_lodz_pl": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -25898,6 +26711,22 @@
           "settlement": "Ortsteil"
         },
         "data_description": {
+          "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
+          "settlement": "Ihr Ortsteil oder Stadtteil."
+        }
+      },
+      "cascade_confirm_jkpg_si": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "exclude": "Exclude",
+          "include": "Include",
+          "municipality": "Gemeinde",
+          "settlement": "Ortsteil"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
           "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt.",
           "settlement": "Ihr Ortsteil oder Stadtteil."
         }
@@ -27283,6 +28112,20 @@
           "street": "Ihr Straßenname."
         }
       },
+      "cascade_confirm_stockholmvattenochavfall_se": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "address": "Adresse",
+          "street": "Straße"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "address": "Ihre vollständige Adresse.",
+          "street": "Ihr Straßenname."
+        }
+      },
       "args_sysav_se": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -27669,6 +28512,47 @@
           "municipality": "Der Name Ihrer Gemeinde, wie auf der Website des Anbieters angezeigt."
         }
       },
+      "args_openerz_metaodi_ch": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "area": "Area",
+          "region": "Region",
+          "zip": "Postleitzahl"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "zip": "Ihre Postleitzahl."
+        }
+      },
+      "reconfigure_openerz_metaodi_ch": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "area": "Area",
+          "region": "Region",
+          "zip": "Postleitzahl"
+        },
+        "data_description": {
+          "zip": "Ihre Postleitzahl."
+        }
+      },
+      "cascade_confirm_openerz_metaodi_ch": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "area": "Area",
+          "region": "Region",
+          "zip": "Postleitzahl"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "zip": "Ihre Postleitzahl."
+        }
+      },
       "args_zab_ch": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -27715,33 +28599,6 @@
           "zone": "Zone"
         },
         "data_description": {}
-      },
-      "args_openerz_metaodi_ch": {
-        "title": "Quelle konfigurieren",
-        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
-        "data": {
-          "calendar_title": "Kalender Titel",
-          "area": "Area",
-          "region": "Region",
-          "zip": "Postleitzahl"
-        },
-        "data_description": {
-          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
-          "zip": "Ihre Postleitzahl."
-        }
-      },
-      "reconfigure_openerz_metaodi_ch": {
-        "title": "Quelle Neu Konfigurieren",
-        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
-        "data": {
-          "calendar_title": "Kalender Titel",
-          "area": "Area",
-          "region": "Region",
-          "zip": "Postleitzahl"
-        },
-        "data_description": {
-          "zip": "Ihre Postleitzahl."
-        }
       },
       "args_kvatg_ch": {
         "title": "Quelle konfigurieren",
@@ -28653,6 +29510,50 @@
         "data_description": {
           "street": "Ihr Straßenname."
         }
+      },
+      "args_city_newtaipei_tw": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "district": "Bezirk",
+          "stop": "Stop"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet."
+        }
+      },
+      "reconfigure_city_newtaipei_tw": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "district": "Bezirk",
+          "stop": "Stop"
+        },
+        "data_description": {}
+      },
+      "args_city_taipei_tw": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "district": "Bezirk",
+          "stop": "Stop"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet."
+        }
+      },
+      "reconfigure_city_taipei_tw": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "district": "Bezirk",
+          "stop": "Stop"
+        },
+        "data_description": {}
       },
       "args_aberdeencity_gov_uk": {
         "title": "Quelle konfigurieren",
@@ -35964,6 +36865,20 @@
           "uprn": "Ihre vollständige Adresse."
         }
       },
+      "cascade_confirm_threerivers_gov_uk": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "postcode": "Postleitzahl",
+          "uprn": "Adresse"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "postcode": "Ihre Postleitzahl.",
+          "uprn": "Ihre vollständige Adresse."
+        }
+      },
       "args_thurrock_gov_uk": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -37174,6 +38089,19 @@
           "street_base": "Ihr Straßenname."
         }
       },
+      "cascade_confirm_beachwood_oh_us": {
+        "title": "Quelle konfigurieren",
+        "description": "{cascade_summary}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "street_base": "Straße",
+          "street_qualifier": "Street Qualifier"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet.",
+          "street_base": "Ihr Straßenname."
+        }
+      },
       "args_charlotte_nc_us": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -38144,6 +39072,28 @@
           "street_address": "Ihre vollständige Adresse."
         }
       },
+      "args_suburbanwastemn_com": {
+        "title": "Quelle konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "recycling_week": "Recycling Week",
+          "service_day": "Service Day"
+        },
+        "data_description": {
+          "calendar_title": "Ein lesbarerer oder benutzerfreundlicherer Name für den Müllkalender. Wenn nichts angegeben wird, wird der Name der Quelle verwendet."
+        }
+      },
+      "reconfigure_suburbanwastemn_com": {
+        "title": "Quelle Neu Konfigurieren",
+        "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
+        "data": {
+          "calendar_title": "Kalender Titel",
+          "recycling_week": "Recycling Week",
+          "service_day": "Service Day"
+        },
+        "data_description": {}
+      },
       "args_huntington_ny_us": {
         "title": "Quelle konfigurieren",
         "description": "Konfiguriere deinen Service Provider. {howto}Mehr details: {docs_url}",
@@ -38324,7 +39274,7 @@
       "invalid_source": "Du hast keine Quelle ausgewählt. Bitte wähle eine gültige Quelle aus.",
       "fetch_error": "Die Quelle hat eine ungültige Antwort zurückgegeben: \"{fetch_error_message}\". Bitte überprüfe die Argumente und versuche es erneut.",
       "invalid_arg": "Argument ist ungültig: \"{invalid_arg_message}\"",
-      "fetch_empty": "Die Quelle hat eine leere Antwort zurückgegeben. Bitte überprüfe die Argumente und versuche es erneut.",
+      "fetch_empty": "Keine anstehenden Abholtermine gefunden. Bitte überprüfe deine Eingaben. Wenn sie stimmen, hat dein Entsorger die nächsten Termine möglicherweise noch nicht veröffentlicht. Das kommt zum Jahreswechsel häufig vor.",
       "invalid_template": "Das Template ist ungültig. Bitte überprüfe die Syntax und versuche es erneut.",
       "skip_additional": "Du kannst nicht den aktuellen Sensor und gleichzeitig einen zusätzliche Sensoren hinzufügen.",
       "name_exists": "Der Sensorenname existiert bereits. Bitte wähle einen anderen Namen.",

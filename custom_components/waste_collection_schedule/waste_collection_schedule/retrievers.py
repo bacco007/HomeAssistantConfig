@@ -731,6 +731,34 @@ class FanOutRetriever(_BaseRetriever):
         return fetched
 
 
+class Together(_BaseRetriever):
+    """Run several retrievers and return all their responses as one list.
+
+    For a provider that publishes a part of the schedule somewhere else, where
+    the requests differ in more than their target: a calendar API answering POSTs,
+    and a page with the bulky waste days. A retriever that returns ``None`` (a
+    :class:`Request` whose ``when`` is False) adds nothing. Pair it with
+    :class:`~waste_collection_schedule.parsers.RoutedResponses`::
+
+        retrieve = retrievers.Together(
+            retrievers.FanOutRetriever(targets=_years, fetch=...),
+            retrievers.Request(BULKY_URL, when=lambda bulky_sector=None, **_: ...),
+        )
+    """
+
+    def __init__(self, *retrievers: Callable[[BaseSource], Any]):
+        self.retrievers = retrievers
+
+    def __call__(self, source: BaseSource) -> list[Response]:
+        responses: list[Response] = []
+        for retriever in self.retrievers:
+            found = retriever(source)
+            if found is None:
+                continue
+            responses.extend(found if isinstance(found, list) else [found])
+        return responses
+
+
 class SelectRetriever(RetrieverFunc):
     """Select one configured retrieval flow from the source's parameters.
 
@@ -2228,6 +2256,11 @@ class Request(_BaseRetriever):
             the call returns ``None``, which a :class:`FanOutRetriever` drops:
             a target that has nothing for this household (a published year
             the address is not listed in) rather than a failed fetch.
+        optional: ``True``, or a ``callable(*args, **source.params) -> bool``
+            for a fan-out where only some targets are. When such a request
+            fails, by an error status or without an answer, that is logged and
+            the call returns ``None`` as for ``when``: for a document that only
+            adds to what the others give.
         retry_if: optional ``callable(response) -> bool``. A response it
             flags is requested once more, in the same session: for a page that
             answers the first hit with an interstitial or consent overlay and
@@ -2274,6 +2307,7 @@ class Request(_BaseRetriever):
         allow_redirects: bool = True,
         before: Sequence[Callable[[BaseSource, tuple], Any]] = (),
         when: Callable[..., bool] | None = None,
+        optional: Callable[..., bool] | bool = False,
         retry_if: Callable[[Response], bool] | None = None,
         retries: int = 1,
         retry_delay: float = 0,
@@ -2302,6 +2336,7 @@ class Request(_BaseRetriever):
         self.allow_redirects = allow_redirects
         self.before = tuple(before)
         self.when = when
+        self.optional = optional
         self.retry_if = retry_if
         self.retries = retries
         self.retry_delay = retry_delay
@@ -2313,11 +2348,22 @@ class Request(_BaseRetriever):
         self.max_retry_after = max_retry_after
 
     def __call__(self, source: BaseSource, *args: Any) -> Any:
-        """The response, or ``None`` when ``when`` ruled the request out."""
+        """The response, or ``None``: ruled out by ``when``, or optional and failed."""
         for step in self.before:
             args = (*args, step(source, args))
         if self.when is not None and not self.when(*args, **source.params):
             return None
+        if not _with(self.optional, args, source.params):
+            return self._answer(source, args)
+        try:
+            return self._answer(source, args)
+        except (_plain_requests.RequestException, _CurlRequestsError) as error:
+            _LOGGER.warning(
+                "Left out %s: %s", _with(self.url, args, source.params), error
+            )
+            return None
+
+    def _answer(self, source: BaseSource, args: tuple) -> Response:
         response = self._send(source, args)
         if self.retry_if is not None:
             for _ in range(self.retries):

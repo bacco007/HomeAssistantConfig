@@ -14,81 +14,109 @@ cards:
     parse_jinja: true
     ignore_line_breaks: true
     card_mod:
-      style: |-
-        ha-card { box-shadow: none !important; min-width: 0; overflow: hidden; }
+      style: 'ha-card { box-shadow: none !important; min-width: 0; overflow: hidden; }'
     content: |-
       {% macro value(e, digits=none) -%}
         {%- set s=states(e) -%}
         {%- set u=state_attr(e,'unit_of_measurement') or '' -%}
-        {%- if s in ['unknown','unavailable','none','None',''] -%}—
+        {%- if s|lower in ['unknown','unavailable','none','','nan','inf','-inf','infinity','-infinity'] -%}—
         {%- elif digits is not none and s|float(none) is not none -%}
           {{- '%.*f'|format(digits,s|float) }}{{ ' '~u if u else '' }}
         {%- else -%}
-          {{- s|replace('_',' ')|truncate(80,true,'…')|e }}{{ ' '~u|e if u else '' }}
+          {{- s|replace('_',' ')|truncate(100,true,'…') }}{{ ' '~u if u else '' }}
         {%- endif -%}
       {%- endmacro %}
-      {% macro metric(label,e,colour='var(--primary-text-color)',digits=none) %}
-        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
-          <div class="text-xs opacity-70">{{ label|e }}</div>
-          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value(e,digits) }}</div>
+      {% macro textmetric(label,text,colour='var(--primary-text-color)') -%}
+        <div style="min-width:0;padding:5px 2px;border-bottom:1px solid rgba(128,128,128,.13)">
+          <div style="font-size:11px;line-height:1.3;color:var(--secondary-text-color)">{{ label|e }}</div>
+          <div style="font-size:15px;line-height:1.3;font-weight:600;color:{{ 'var(--secondary-text-color)' if text|string == '—' else colour }};font-variant-numeric:tabular-nums;overflow-wrap:anywhere">{{ text|e }}</div>
         </div>
-      {% endmacro %}
-      {% macro textmetric(label,text,colour='var(--primary-text-color)') %}
-        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
-          <div class="text-xs opacity-70">{{ label|e }}</div>
-          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ text|e }}</div>
-        </div>
-      {% endmacro %}
-      {% macro status(label,e,on,off,good='on') %}
-        {% set s=states(e) %}
-        <div class="flex justify-between items-center gap-2 py-1.5" style="border-bottom:1px solid rgba(128,128,128,.12)">
-          <span class="text-sm">{{ label|e }}</span>
-          <span class="text-xs font-semibold" style="color:{{ '#4ade80' if s==good else '#fbbf24' if s in ['on','off'] else 'var(--secondary-text-color)' }}">{{ on|e if s=='on' else off|e if s=='off' else 'Unavailable' }}</span>
-        </div>
-      {% endmacro %}
-      {% macro bar(label,e,colour='#60a5fa') %}
+      {%- endmacro %}
+      {% macro metric(label,e,colour='var(--primary-text-color)',digits=none) -%}
+        {%- set n=states(e)|float(none) -%}
+        {%- set color=colour -%}
+        {%- if label=='Battery' and n is not none and state_attr(e,'unit_of_measurement')=='%' -%}
+          {%- set color='#f87171' if n<=10 else '#fbbf24' if n<=20 else 'var(--primary-text-color)' -%}
+        {%- endif -%}
+        {{ textmetric(label,value(e,digits),color) }}
+      {%- endmacro %}
+      {% macro bar(label,e,colour='#60a5fa') -%}
         {% set n=states(e)|float(none) %}
-        <div class="mt-2">
-          <div class="flex justify-between text-xs"><span>{{ label|e }}</span><span class="font-semibold">{{ value(e,0) }}</span></div>
-          <div style="height:6px;background:rgba(128,128,128,.17);border-radius:8px;overflow:hidden;margin-top:4px">
-          {% if n is not none %}<div style="height:100%;width:{{ [100,[0,n]|max]|min }}%;background:{{ colour }}"></div>{% endif %}
+        {% set ok=n is not none and 0<=n<=100 and state_attr(e,'unit_of_measurement')=='%' %}
+        {% set c=('#f87171' if n<=10 else '#fbbf24' if n<=20 else '#4ade80') if ok and label in ['Battery level','Filter remaining'] else colour %}
+        <div style="padding:5px 2px">
+          <div style="display:flex;justify-content:space-between;gap:6px;font-size:12px"><span style="color:var(--secondary-text-color)">{{ label|e }}</span><strong style="color:{{ c if ok else 'var(--primary-text-color)' }}">{{ value(e,0)|e }}</strong></div>
+          <div style="height:4px;background:rgba(128,128,128,.20);border-radius:4px;overflow:hidden;margin-top:4px">
+            {% if ok %}<div style="height:100%;width:{{ n }}%;background:{{ c }}"></div>{% endif %}
           </div>
         </div>
-      {% endmacro %}
+      {%- endmacro %}
       {% macro date(e) -%}
         {%- set d=as_datetime(states(e),none) -%}
         {{- as_local(d).strftime('%d %b %Y · %H:%M') if d is not none else '—' -}}
       {%- endmacro %}
-      {% macro uptime(e) -%}
-        {%- set s=states(e)|int(none) -%}
-        {{- (s//86400)~'d '~((s%86400)//3600)~'h' if s is not none and s>=0 else '—' -}}
-      {%- endmacro %}
 
-      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+      <div style="padding:8px 12px;min-width:0;overflow-wrap:anywhere">
       {{ bar('CPU utilisation','sensor.thecube2_cpu_load_total') }}
       {{ bar('Memory usage','sensor.thecube2_memory_usage_real','#a78bfa') }}
-      <div class="grid grid-cols-2 gap-2 mt-2">
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;row-gap:2px;margin-top:3px">
        {{ metric('Temperature','sensor.thecube2_temperature','#7eb5e8',1) }}
        {{ textmetric('Last boot',date('sensor.thecube2_last_boot')) }}
        {{ metric('Download','sensor.thecube2_network_down','var(--primary-text-color)',1) }}
        {{ metric('Upload','sensor.thecube2_network_up','var(--primary-text-color)',1) }}
       </div>
-      <div class="text-sm font-semibold mt-3">Storage volumes</div>
+      <div class="text-sm font-semibold mt-2">Storage volumes</div>
       {% for label,pct,used,total,stat in [
        ('Volume 1','sensor.thecube2_volume_1_volume_used','sensor.thecube2_volume_1_used_space','sensor.thecube2_volume_1_total_size','sensor.thecube2_volume_1_status'),
        ('Volume 2','sensor.thecube2_volume_2_volume_used','sensor.thecube2_volume_2_used_space','sensor.thecube2_volume_2_total_size','sensor.thecube2_volume_2_status'),
        ('Volume 3','sensor.thecube2_volume_used','sensor.thecube2_used_space','sensor.thecube2_total_size','sensor.thecube2_status_2')] %}
        {{ bar(label,pct,'#a78bfa') }}
-       <div class="text-xs opacity-70">{{ value(used,1) }} / {{ value(total,1) }} · {{ value(stat) }}</div>
+       <div class="text-xs opacity-70">{{ value(used,1)|e }} / {{ value(total,1)|e }} · {{ value(stat)|e }}</div>
       {% endfor %}
-      <div class="text-sm font-semibold mt-3 mb-1">Drive temperatures</div>
-      <div class="grid grid-cols-2 gap-2">
-      {% for i,e in [(1,'sensor.thecube2_drive_1_temperature'),(2,'sensor.thecube2_drive_2_temperature'),(3,'sensor.thecube2_temperature_2'),(4,'sensor.thecube2_drive_4_temperature')] %}
-       {{ metric('Drive '~i,e,'var(--primary-text-color)',1) }}
-      {% endfor %}
+      <div class="text-xs opacity-70 mt-2">Security status: {{ value('binary_sensor.thecube2_security_status')|e }}</div>
       </div>
-      <div class="text-xs opacity-70 mt-2">Security status: {{ value('binary_sensor.thecube2_security_status') }}</div>
-      </div>
+  - type: custom:expander-card
+    title: Drive temperatures
+    expanded: false
+    cards:
+      - type: custom:tailwind-template-card
+        parse_jinja: true
+        ignore_line_breaks: true
+        card_mod:
+          style: 'ha-card { box-shadow: none !important; min-width: 0; overflow: hidden; }'
+        content: |-
+          {% macro value(e, digits=none) -%}
+            {%- set s=states(e) -%}
+            {%- set u=state_attr(e,'unit_of_measurement') or '' -%}
+            {%- if s|lower in ['unknown','unavailable','none','','nan','inf','-inf','infinity','-infinity'] -%}—
+            {%- elif digits is not none and s|float(none) is not none -%}
+              {{- '%.*f'|format(digits,s|float) }}{{ ' '~u if u else '' }}
+            {%- else -%}
+              {{- s|replace('_',' ')|truncate(100,true,'…') }}{{ ' '~u if u else '' }}
+            {%- endif -%}
+          {%- endmacro %}
+          {% macro textmetric(label,text,colour='var(--primary-text-color)') -%}
+            <div style="min-width:0;padding:5px 2px;border-bottom:1px solid rgba(128,128,128,.13)">
+              <div style="font-size:11px;line-height:1.3;color:var(--secondary-text-color)">{{ label|e }}</div>
+              <div style="font-size:15px;line-height:1.3;font-weight:600;color:{{ 'var(--secondary-text-color)' if text|string == '—' else colour }};font-variant-numeric:tabular-nums;overflow-wrap:anywhere">{{ text|e }}</div>
+            </div>
+          {%- endmacro %}
+          {% macro metric(label,e,colour='var(--primary-text-color)',digits=none) -%}
+            {%- set n=states(e)|float(none) -%}
+            {%- set color=colour -%}
+            {%- if label=='Battery' and n is not none and state_attr(e,'unit_of_measurement')=='%' -%}
+              {%- set color='#f87171' if n<=10 else '#fbbf24' if n<=20 else 'var(--primary-text-color)' -%}
+            {%- endif -%}
+            {{ textmetric(label,value(e,digits),color) }}
+          {%- endmacro %}
+
+          <div style="padding:8px 12px;min-width:0;overflow-wrap:anywhere">
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;row-gap:2px">
+          {% for i,e in [(1,'sensor.thecube2_drive_1_temperature'),(2,'sensor.thecube2_drive_2_temperature'),(3,'sensor.thecube2_temperature_2'),(4,'sensor.thecube2_drive_4_temperature')] %}
+           {{ metric('Drive '~i,e,'var(--primary-text-color)',1) }}
+          {% endfor %}
+          </div>
+          </div>
   - type: entities
     show_header_toggle: false
     state_color: true

@@ -19,17 +19,14 @@ cards:
           min-width: 0;
         }
     content: |
-      <div style="padding:8px"><div data-market-0>Waiting for market data…</div><details><summary style="font-size:12px;cursor:pointer">Other listings</summary><div data-other-0></div></details><div data-market-1>Waiting for market data…</div><details><summary style="font-size:12px;cursor:pointer">Other listings</summary><div data-other-1></div></details><div style="font-size:11px;opacity:.7;margin-top:8px">Latest reported regular-session quotes; not necessarily live.</div></div>
+      <div style="padding:5px 8px"><div data-quote-view="main" data-quote-group="usd">Waiting for market data…</div><details><summary style="font-size:11px;color:var(--secondary-text-color);cursor:pointer;padding:5px 0">Other listings</summary><div data-quote-view="other" data-quote-group="usd"></div></details><div data-quote-view="main" data-quote-group="other">Waiting for market data…</div><details><summary style="font-size:11px;color:var(--secondary-text-color);cursor:pointer;padding:5px 0">Other listings</summary><div data-quote-view="other" data-quote-group="other"></div></details><div style="font-size:10.5px;color:var(--secondary-text-color);margin-top:5px;line-height:1.25">Latest reported regular-session quotes; not necessarily live.</div></div>
     parse_jinja: false
+    # Add or remove Yahoo Finance sensor IDs here. No JavaScript changes needed.
     entities:
-      - sensor.yahoofinance_9432_t
-      - sensor.yahoofinance_aal_l
       - sensor.yahoofinance_aapl
       - sensor.yahoofinance_adsk
       - sensor.yahoofinance_amc
       - sensor.yahoofinance_amzn
-      - sensor.yahoofinance_bhp_l
-      - sensor.yahoofinance_bmw_hm
       - sensor.yahoofinance_brk_b_2
       - sensor.yahoofinance_cmcsa
       - sensor.yahoofinance_cost
@@ -45,328 +42,118 @@ cards:
       - sensor.yahoofinance_googl
       - sensor.yahoofinance_ibm
       - sensor.yahoofinance_manu
-      - sensor.yahoofinance_mbg_de
       - sensor.yahoofinance_mcd
       - sensor.yahoofinance_msft
       - sensor.yahoofinance_nflx
       - sensor.yahoofinance_orcl
       - sensor.yahoofinance_rddt
       - sensor.yahoofinance_rio
-      - sensor.yahoofinance_rio_l
       - sensor.yahoofinance_spcx
       - sensor.yahoofinance_t
       - sensor.yahoofinance_team
       - sensor.yahoofinance_tsla
       - sensor.yahoofinance_txt
+      - sensor.yahoofinance_vwagy
+      - sensor.yahoofinance_wmt
+      - sensor.yahoofinance_9432_t
+      - sensor.yahoofinance_aal_l
+      - sensor.yahoofinance_bhp_l
+      - sensor.yahoofinance_bmw_hm
+      - sensor.yahoofinance_mbg_de
+      - sensor.yahoofinance_rio_l
       - sensor.yahoofinance_vod_l
       - sensor.yahoofinance_vow3_f
       - sensor.yahoofinance_vow_f
-      - sensor.yahoofinance_vwagy
-      - sensor.yahoofinance_wmt
     bindings:
-      - selector: '[data-market-0]'
+      - selector: '[data-quote-view]'
         type: html
         bind: |
-          const raw = id => hass.states[id]?.state;
-          const attributesFor = id => hass.states[id]?.attributes || {};
-          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
-          const available = id => usable(raw(id));
-          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
-          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
-          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
-          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
-          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
-          const countFmt = v => fmt(count(v));
-          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
-          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
-          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
-          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
-          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
-          const reading = (id,places=1,kind='number') => {
-            if(!available(id))return '—';
-            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
-            if(kind==='state')return title(v);
-            if(kind==='version')return String(v);
-            if(kind==='count')return countFmt(v);
-            if(n===null)return '—';
-            return fmt(n,places)+(usable(unit)?' '+unit:'');
-          };
-          const timestamp = v => {
-            if(!usable(v))return null;
-            const num=numeric(v);
-            if(num!==null)return num>0&&num<8.64e15?(num<1e11?num*1000:num):null;
-            const t=typeof v==='string'?Date.parse(v):NaN;return Number.isFinite(t)&&t>0?t:null;
-          };
-          const localTime = (v,year=false) => {
-            const t=timestamp(v); if(t===null)return '—';
-            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
-            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
-          };
-          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
-          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+          return (() => {
+            const raw = id => hass.states[id]?.state;
+            const attributesFor = id => hass.states[id]?.attributes || {};
+            const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+            const available = id => usable(raw(id));
+            const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+            const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+            const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+            const timestamp = v => {
+              if(!usable(v))return null;
+              const num=numeric(v);
+              if(num!==null)return num>0&&num<8.64e15?(num<1e11?num*1000:num):null;
+              const t=typeof v==='string'?Date.parse(v):NaN;return Number.isFinite(t)&&t>0?t:null;
+            };
+            const localTime = (v,year=false) => {
+              const t=timestamp(v); if(t===null)return '—';
+              const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+              try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
+            };
+            const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+            const first = (...v) => v.find(usable)??'—';
+            const mode="equity",limit=7;
 
-          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
-          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
-          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
-          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
-          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
-          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
-          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
-          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
-          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
-          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
-          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
-          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
-          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
-          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+            // Edit only the YAML entities list to add or remove a quote.
+            const configured=typeof config!=='undefined'&&Array.isArray(config?.entities)?config.entities:[];
+            const ids=[...new Set(configured.filter(id=>typeof id==='string'&&id.startsWith('sensor.yahoofinance_')))];
+            const suffixCurrencies={AX:'AUD',NZ:'NZD',L:'GBP',T:'JPY',HK:'HKD',DE:'EUR',F:'EUR',HM:'EUR',PA:'EUR',AS:'EUR',MI:'EUR',BR:'EUR',MC:'EUR',TO:'CAD',V:'CAD',SW:'CHF',SS:'CNY',SZ:'CNY',SI:'SGD',KS:'KRW',KQ:'KRW',TW:'TWD',NS:'INR',BO:'INR',SA:'BRL',ST:'SEK',OL:'NOK',CO:'DKK',HE:'EUR'};
 
-          const tz=hass.config?.time_zone||'Australia/Sydney';
-          const day = v => {const t=timestamp(v);if(t===null)return '';try{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(t).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;}catch{return '';}};
-          const hm = v => {const t=timestamp(v);if(t===null)return '—';try{return new Intl.DateTimeFormat('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t);}catch{return '—';}};
-          const list = (id,k) => {const a=get(id,k);return Array.isArray(a)?a.filter(object):null;};
-          const first = (...v) => v.find(usable)??'—';
-          const joined = (...v) => v.filter(usable).join(' · ');
-          const valueUnit = (v,u,d=0) => numeric(v)===null?'—':fmt(v,d)+(u?' '+u:'');
-          const val = (id,u,d=0) => valueUnit(raw(id),attributesFor(id).unit_of_measurement||u,d);
-          const textRow = (label,details,right='',colour=BLUE) => box('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(label)+'</strong>'+ (details?note(details):'')+'</div><strong style="text-align:right;min-width:0;overflow-wrap:anywhere;color:'+colour+'">'+esc(right)+'</strong></div>');
-          const linkOk = v => typeof v==='string'&&/^https?:\/\//i.test(v);
+            const cleanCurrency=v=>typeof v==='string'&&/^[A-Za-z]{3}$/.test(v.trim())?v.trim():null;
+            const fallbackSymbol=id=>{
+              const key=id.slice('sensor.yahoofinance_'.length).toUpperCase();
+              if(key==='BRK_B_2'||key==='BRK_B')return 'BRK-B';
+              const match=key.match(/^(.+)_([A-Z]{1,3})$/);
+              return match&&Object.hasOwn(suffixCurrencies,match[2])?match[1].replace(/_/g,'-')+'.'+match[2]:key.replace(/_/g,'-');
+            };
+            const fallbackCurrency=symbol=>{
+              const suffix=String(symbol).toUpperCase().match(/\.([A-Z]{1,3})$/)?.[1];
+              // As in the existing watchlists, unqualified equity tickers represent USD listings.
+              return suffix?(suffixCurrencies[suffix]??null):(/^[A-Z][A-Z0-9-]*$/.test(symbol)?'USD':null);
+            };
+            const rows=ids.map(id=>{
+              const a=attributesFor(id);
+              const fallback=fallbackSymbol(id);
+              const symbol=String(first(a.symbol,fallback));
+              const name=String(first(a.shortName,a.longName,a.friendly_name,symbol));
+              const unit=first(cleanCurrency(a.unit_of_measurement),cleanCurrency(a.currency),fallbackCurrency(symbol));
+              const group=String(unit).toUpperCase()==='USD'?'USD listings':'Other currencies';
+              const ok=available(id);
+              return {
+                id,name,symbol,unit,
+                group,
+                available:ok,
+                price:ok?(numeric(a.regularMarketPrice)??numeric(raw(id))):null,
+                pct:ok?numeric(a.regularMarketChangePercent):null,
+                change:ok?numeric(a.regularMarketChange):null,
+                t:ok?timestamp(a.regularMarketTime):null,
+                market:ok?a.marketState:null
+              };
+            });
 
-          const quotes=[["sensor.yahoofinance_aapl", "AAPL", "Apple Inc.", "USD"], ["sensor.yahoofinance_adsk", "ADSK", "Autodesk, Inc.", "USD"], ["sensor.yahoofinance_amc", "AMC", "AMC Entertainment Holdings, Inc", "USD"], ["sensor.yahoofinance_amzn", "AMZN", "Amazon.com, Inc.", "USD"], ["sensor.yahoofinance_brk_b_2", "BRK-B", "Berkshire Hathaway Inc. New", "USD"], ["sensor.yahoofinance_cmcsa", "CMCSA", "Comcast Corporation", "USD"], ["sensor.yahoofinance_cost", "COST", "Costco Wholesale Corporation", "USD"], ["sensor.yahoofinance_csco", "CSCO", "Cisco Systems, Inc.", "USD"], ["sensor.yahoofinance_dxc", "DXC", "DXC Technology Company", "USD"], ["sensor.yahoofinance_f", "F", "Ford Motor Company", "USD"], ["sensor.yahoofinance_fwona", "FWONA", "Formula One (Series A)", "USD"], ["sensor.yahoofinance_fwonk", "FWONK", "Formula One (Series C)", "USD"], ["sensor.yahoofinance_ge", "GE", "GE Aerospace", "USD"], ["sensor.yahoofinance_gm", "GM", "General Motors Company", "USD"], ["sensor.yahoofinance_gme", "GME", "GameStop Corporation", "USD"], ["sensor.yahoofinance_goog", "GOOG", "Alphabet Inc.", "USD"], ["sensor.yahoofinance_googl", "GOOGL", "Alphabet Inc.", "USD"], ["sensor.yahoofinance_ibm", "IBM", "International Business Machines", "USD"], ["sensor.yahoofinance_manu", "MANU", "Manchester", "USD"], ["sensor.yahoofinance_mcd", "MCD", "McDonald's Corporation", "USD"], ["sensor.yahoofinance_msft", "MSFT", "Microsoft Corporation", "USD"], ["sensor.yahoofinance_nflx", "NFLX", "Netflix, Inc.", "USD"], ["sensor.yahoofinance_orcl", "ORCL", "Oracle Corporation", "USD"], ["sensor.yahoofinance_rddt", "RDDT", "Reddit, Inc.", "USD"], ["sensor.yahoofinance_rio", "RIO", "Rio Tinto Plc", "USD"], ["sensor.yahoofinance_spcx", "SPCX", "Space Exploration Technologies", "USD"], ["sensor.yahoofinance_t", "T", "AT&T Inc.", "USD"], ["sensor.yahoofinance_team", "TEAM", "Atlassian Corporation", "USD"], ["sensor.yahoofinance_tsla", "TSLA", "Tesla, Inc.", "USD"], ["sensor.yahoofinance_txt", "TXT", "Textron Inc.", "USD"], ["sensor.yahoofinance_vwagy", "VWAGY", "Volkswagen AG", "USD"], ["sensor.yahoofinance_wmt", "WMT", "Walmart Inc.", "USD"]],mode="equity",limit=7,label="USD listings";
-          const rows=quotes.map(([id,symbol,name,unit])=>{const a=attributesFor(id);return {name:mode==='index'||mode==='currency'?name:first(a.friendly_name,name),symbol:first(a.symbol,symbol),unit:mode==='index'?'pts':first(a.unit_of_measurement,unit),available:available(id),price:numeric(get(id,'regularMarketPrice'))??numeric(raw(id)),pct:numeric(get(id,'regularMarketChangePercent')),change:numeric(get(id,'regularMarketChange')),t:timestamp(get(id,'regularMarketTime')),market:get(id,'marketState')};});
-          const amount=v=>v===null?'—':mode==='index'?fmt(v,2):mode==='currency'?v.toFixed(4):v===0?'0':mode==='crypto'&&Math.abs(v)<1?v.toFixed(10).replace(/0+$/,'').replace(/\.$/,''):fmt(v,Math.abs(v)<1?4:2);
-          const signed=v=>v===null?'—':(v>0?'+':v<0?'−':'')+amount(Math.abs(v));
-          const show=r=>{const col=r.pct===null||r.pct===0?NEUTRAL:r.pct>0?GREEN:RED;const market={REGULAR:'Open',CLOSED:'Closed',PRE:'Pre-market',POST:'After-hours',PREPRE:'Pre-market',POSTPOST:'After-hours'}[r.market]||title(r.market);
-          return '<div style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.85fr) minmax(0,.66fr);gap:6px;align-items:center;border-top:1px solid rgba(128,128,128,.12);padding:8px 0;overflow-wrap:anywhere"><div><strong>'+esc(mode==='index'||mode==='currency'?r.name:r.symbol)+'</strong>'+((mode==='index'||mode==='currency'||r.symbol===r.name)?'':note(r.name))+note(r.available?market+(r.t!==null?' · '+localTime(r.t):''):'Unavailable')+'</div><div style="text-align:right"><strong>'+esc(amount(r.price))+'</strong>'+note(r.unit)+'</div><div style="text-align:right;color:'+col+'"><strong>'+esc(r.pct===null?'—':(r.pct>0?'+':'')+fmt(r.pct,2)+'%')+'</strong>'+note(r.change===null?'':signed(r.change))+'</div></div>';};
-          const ordered=[...rows].sort((a,b)=>(b.pct===null?-1:Math.abs(b.pct))-(a.pct===null?-1:Math.abs(a.pct))||a.symbol.localeCompare(b.symbol));
-          const moves=rows.filter(r=>r.pct!==null),up=moves.filter(r=>r.pct>0).length,down=moves.filter(r=>r.pct<0).length,flat=moves.length-up-down;
-          return (label?heading(label):'')+(limit>0?box(note('▲ '+up+' · ▼ '+down+' · Unchanged '+flat+' · '+moves.length+'/'+rows.length+' reported changes')+(moves.length?bar([[up/moves.length*100,GREEN],[down/moves.length*100,RED],[flat/moves.length*100,NEUTRAL]]):'')):'')+(limit>0?ordered.slice(0,limit):rows).map(show).join('');
-      - selector: '[data-other-0]'
-        type: html
-        bind: |
-          const raw = id => hass.states[id]?.state;
-          const attributesFor = id => hass.states[id]?.attributes || {};
-          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
-          const available = id => usable(raw(id));
-          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
-          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
-          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
-          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
-          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
-          const countFmt = v => fmt(count(v));
-          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
-          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
-          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
-          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
-          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
-          const reading = (id,places=1,kind='number') => {
-            if(!available(id))return '—';
-            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
-            if(kind==='state')return title(v);
-            if(kind==='version')return String(v);
-            if(kind==='count')return countFmt(v);
-            if(n===null)return '—';
-            return fmt(n,places)+(usable(unit)?' '+unit:'');
-          };
-          const timestamp = v => {
-            if(!usable(v))return null;
-            const num=numeric(v);
-            if(num!==null)return num>0&&num<8.64e15?(num<1e11?num*1000:num):null;
-            const t=typeof v==='string'?Date.parse(v):NaN;return Number.isFinite(t)&&t>0?t:null;
-          };
-          const localTime = (v,year=false) => {
-            const t=timestamp(v); if(t===null)return '—';
-            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
-            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
-          };
-          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
-          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+            const amount=v=>v===null?'—':mode==='index'?fmt(v,2):mode==='currency'?v.toFixed(4):v===0?'0':mode==='crypto'&&Math.abs(v)<1?v.toFixed(10).replace(/0+$/,'').replace(/\.$/,''):fmt(v,Math.abs(v)<1?4:2);
+            const signed=v=>v===null?'—':(v>0?'+':v<0?'−':'')+amount(Math.abs(v));
 
-          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
-          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
-          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
-          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
-          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
-          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
-          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
-          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
-          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
-          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
-          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
-          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
-          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
-          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
 
-          const tz=hass.config?.time_zone||'Australia/Sydney';
-          const day = v => {const t=timestamp(v);if(t===null)return '';try{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(t).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;}catch{return '';}};
-          const hm = v => {const t=timestamp(v);if(t===null)return '—';try{return new Intl.DateTimeFormat('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t);}catch{return '—';}};
-          const list = (id,k) => {const a=get(id,k);return Array.isArray(a)?a.filter(object):null;};
-          const first = (...v) => v.find(usable)??'—';
-          const joined = (...v) => v.filter(usable).join(' · ');
-          const valueUnit = (v,u,d=0) => numeric(v)===null?'—':fmt(v,d)+(u?' '+u:'');
-          const val = (id,u,d=0) => valueUnit(raw(id),attributesFor(id).unit_of_measurement||u,d);
-          const textRow = (label,details,right='',colour=BLUE) => box('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(label)+'</strong>'+ (details?note(details):'')+'</div><strong style="text-align:right;min-width:0;overflow-wrap:anywhere;color:'+colour+'">'+esc(right)+'</strong></div>');
-          const linkOk = v => typeof v==='string'&&/^https?:\/\//i.test(v);
+            const secondary='font-size:10.5px;line-height:1.25;color:var(--secondary-text-color);overflow-wrap:anywhere';
+            const note=txt=>'<div style="'+secondary+'">'+esc(txt)+'</div>';
+            const show=r=>{
+             const col=r.pct===null||r.pct===0?'var(--secondary-text-color)':r.pct>0?'#4ade80':'#f87171';
+             const market=({REGULAR:'Open',CLOSED:'Closed',PRE:'Pre-market',POST:'After-hours',PREPRE:'Pre-market',POSTPOST:'After-hours'})[r.market]||title(r.market);
+             const main=mode==='index'||mode==='currency'?r.name:r.symbol;
+             const full=mode==='index'||mode==='currency'||r.symbol===r.name?'':' <span style="'+secondary+'">'+esc(r.name)+'</span>';
+             const when=r.available?market+(r.t!==null?' · '+localTime(r.t):''):'Unavailable';
+             const value=esc(amount(r.price))+' <span style="'+secondary+'">'+esc(r.unit)+'</span>';
+             const movement=esc(r.pct===null?'—':(r.pct>0?'+':'')+fmt(r.pct,2)+'%');
+             const absolute=r.change===null?'':note(signed(r.change));
+             return '<div style="display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,.8fr);gap:5px;align-items:center;border-bottom:1px solid rgba(128,128,128,.14);padding:4px 0;font-size:12px;line-height:1.3;overflow-wrap:anywhere"><div><strong>'+esc(main)+'</strong>'+full+note(when)+'</div><div style="text-align:right;font-variant-numeric:tabular-nums"><strong>'+value+'</strong></div><div style="text-align:right;color:'+col+';font-variant-numeric:tabular-nums"><strong>'+movement+'</strong>'+absolute+'</div></div>';
+            };
+            const heading=name=>'<div style="font-size:12px;font-weight:650;color:var(--secondary-text-color);padding:6px 0 3px">'+esc(name)+'</div>';
+            const group=this?.dataset?.quoteGroup==='usd'?'USD listings':'Other currencies';
+            const selected=rows.filter(r=>r.group===group);
+            const ordered=[...selected].sort((a,b)=>(b.pct===null?-1:Math.abs(b.pct))-(a.pct===null?-1:Math.abs(a.pct))||a.symbol.localeCompare(b.symbol));
+            const moves=selected.filter(r=>r.pct!==null),up=moves.filter(r=>r.pct>0).length,down=moves.filter(r=>r.pct<0).length,flat=moves.length-up-down;
+            const breadth=()=>'<div style="display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;font-size:11px;line-height:1.3;padding:4px 0"><span style="color:#4ade80">▲ '+up+'</span><span style="color:#f87171">▼ '+down+'</span><span style="color:var(--secondary-text-color)">Flat '+flat+' · '+moves.length+'/'+selected.length+' reported</span></div>'+(moves.length?'<div style="display:flex;height:3px;border-radius:3px;overflow:hidden;margin-bottom:4px">'+[[up,'#4ade80'],[down,'#f87171'],[flat,'var(--secondary-text-color)']].filter(([n])=>n>0).map(([n,c])=>'<span style="background:'+c+';width:'+(100*n/moves.length)+'%"></span>').join('')+'</div>':'');
 
-          const quotes=[["sensor.yahoofinance_aapl", "AAPL", "Apple Inc.", "USD"], ["sensor.yahoofinance_adsk", "ADSK", "Autodesk, Inc.", "USD"], ["sensor.yahoofinance_amc", "AMC", "AMC Entertainment Holdings, Inc", "USD"], ["sensor.yahoofinance_amzn", "AMZN", "Amazon.com, Inc.", "USD"], ["sensor.yahoofinance_brk_b_2", "BRK-B", "Berkshire Hathaway Inc. New", "USD"], ["sensor.yahoofinance_cmcsa", "CMCSA", "Comcast Corporation", "USD"], ["sensor.yahoofinance_cost", "COST", "Costco Wholesale Corporation", "USD"], ["sensor.yahoofinance_csco", "CSCO", "Cisco Systems, Inc.", "USD"], ["sensor.yahoofinance_dxc", "DXC", "DXC Technology Company", "USD"], ["sensor.yahoofinance_f", "F", "Ford Motor Company", "USD"], ["sensor.yahoofinance_fwona", "FWONA", "Formula One (Series A)", "USD"], ["sensor.yahoofinance_fwonk", "FWONK", "Formula One (Series C)", "USD"], ["sensor.yahoofinance_ge", "GE", "GE Aerospace", "USD"], ["sensor.yahoofinance_gm", "GM", "General Motors Company", "USD"], ["sensor.yahoofinance_gme", "GME", "GameStop Corporation", "USD"], ["sensor.yahoofinance_goog", "GOOG", "Alphabet Inc.", "USD"], ["sensor.yahoofinance_googl", "GOOGL", "Alphabet Inc.", "USD"], ["sensor.yahoofinance_ibm", "IBM", "International Business Machines", "USD"], ["sensor.yahoofinance_manu", "MANU", "Manchester", "USD"], ["sensor.yahoofinance_mcd", "MCD", "McDonald's Corporation", "USD"], ["sensor.yahoofinance_msft", "MSFT", "Microsoft Corporation", "USD"], ["sensor.yahoofinance_nflx", "NFLX", "Netflix, Inc.", "USD"], ["sensor.yahoofinance_orcl", "ORCL", "Oracle Corporation", "USD"], ["sensor.yahoofinance_rddt", "RDDT", "Reddit, Inc.", "USD"], ["sensor.yahoofinance_rio", "RIO", "Rio Tinto Plc", "USD"], ["sensor.yahoofinance_spcx", "SPCX", "Space Exploration Technologies", "USD"], ["sensor.yahoofinance_t", "T", "AT&T Inc.", "USD"], ["sensor.yahoofinance_team", "TEAM", "Atlassian Corporation", "USD"], ["sensor.yahoofinance_tsla", "TSLA", "Tesla, Inc.", "USD"], ["sensor.yahoofinance_txt", "TXT", "Textron Inc.", "USD"], ["sensor.yahoofinance_vwagy", "VWAGY", "Volkswagen AG", "USD"], ["sensor.yahoofinance_wmt", "WMT", "Walmart Inc.", "USD"]],mode="equity",limit=7,label="USD listings";
-          const rows=quotes.map(([id,symbol,name,unit])=>{const a=attributesFor(id);return {name:mode==='index'||mode==='currency'?name:first(a.friendly_name,name),symbol:first(a.symbol,symbol),unit:mode==='index'?'pts':first(a.unit_of_measurement,unit),available:available(id),price:numeric(get(id,'regularMarketPrice'))??numeric(raw(id)),pct:numeric(get(id,'regularMarketChangePercent')),change:numeric(get(id,'regularMarketChange')),t:timestamp(get(id,'regularMarketTime')),market:get(id,'marketState')};});
-          const amount=v=>v===null?'—':mode==='index'?fmt(v,2):mode==='currency'?v.toFixed(4):v===0?'0':mode==='crypto'&&Math.abs(v)<1?v.toFixed(10).replace(/0+$/,'').replace(/\.$/,''):fmt(v,Math.abs(v)<1?4:2);
-          const signed=v=>v===null?'—':(v>0?'+':v<0?'−':'')+amount(Math.abs(v));
-          const show=r=>{const col=r.pct===null||r.pct===0?NEUTRAL:r.pct>0?GREEN:RED;const market={REGULAR:'Open',CLOSED:'Closed',PRE:'Pre-market',POST:'After-hours',PREPRE:'Pre-market',POSTPOST:'After-hours'}[r.market]||title(r.market);
-          return '<div style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.85fr) minmax(0,.66fr);gap:6px;align-items:center;border-top:1px solid rgba(128,128,128,.12);padding:8px 0;overflow-wrap:anywhere"><div><strong>'+esc(mode==='index'||mode==='currency'?r.name:r.symbol)+'</strong>'+((mode==='index'||mode==='currency'||r.symbol===r.name)?'':note(r.name))+note(r.available?market+(r.t!==null?' · '+localTime(r.t):''):'Unavailable')+'</div><div style="text-align:right"><strong>'+esc(amount(r.price))+'</strong>'+note(r.unit)+'</div><div style="text-align:right;color:'+col+'"><strong>'+esc(r.pct===null?'—':(r.pct>0?'+':'')+fmt(r.pct,2)+'%')+'</strong>'+note(r.change===null?'':signed(r.change))+'</div></div>';};
-          const ordered=[...rows].sort((a,b)=>(b.pct===null?-1:Math.abs(b.pct))-(a.pct===null?-1:Math.abs(a.pct))||a.symbol.localeCompare(b.symbol));
-          return ordered.slice(limit).sort((a,b)=>a.symbol.localeCompare(b.symbol)).map(show).join("")||note("No additional listings");
-      - selector: '[data-market-1]'
-        type: html
-        bind: |
-          const raw = id => hass.states[id]?.state;
-          const attributesFor = id => hass.states[id]?.attributes || {};
-          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
-          const available = id => usable(raw(id));
-          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
-          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
-          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
-          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
-          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
-          const countFmt = v => fmt(count(v));
-          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
-          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
-          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
-          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
-          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
-          const reading = (id,places=1,kind='number') => {
-            if(!available(id))return '—';
-            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
-            if(kind==='state')return title(v);
-            if(kind==='version')return String(v);
-            if(kind==='count')return countFmt(v);
-            if(n===null)return '—';
-            return fmt(n,places)+(usable(unit)?' '+unit:'');
-          };
-          const timestamp = v => {
-            if(!usable(v))return null;
-            const num=numeric(v);
-            if(num!==null)return num>0&&num<8.64e15?(num<1e11?num*1000:num):null;
-            const t=typeof v==='string'?Date.parse(v):NaN;return Number.isFinite(t)&&t>0?t:null;
-          };
-          const localTime = (v,year=false) => {
-            const t=timestamp(v); if(t===null)return '—';
-            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
-            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
-          };
-          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
-          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
-
-          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
-          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
-          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
-          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
-          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
-          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
-          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
-          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
-          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
-          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
-          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
-          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
-          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
-          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
-
-          const tz=hass.config?.time_zone||'Australia/Sydney';
-          const day = v => {const t=timestamp(v);if(t===null)return '';try{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(t).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;}catch{return '';}};
-          const hm = v => {const t=timestamp(v);if(t===null)return '—';try{return new Intl.DateTimeFormat('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t);}catch{return '—';}};
-          const list = (id,k) => {const a=get(id,k);return Array.isArray(a)?a.filter(object):null;};
-          const first = (...v) => v.find(usable)??'—';
-          const joined = (...v) => v.filter(usable).join(' · ');
-          const valueUnit = (v,u,d=0) => numeric(v)===null?'—':fmt(v,d)+(u?' '+u:'');
-          const val = (id,u,d=0) => valueUnit(raw(id),attributesFor(id).unit_of_measurement||u,d);
-          const textRow = (label,details,right='',colour=BLUE) => box('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(label)+'</strong>'+ (details?note(details):'')+'</div><strong style="text-align:right;min-width:0;overflow-wrap:anywhere;color:'+colour+'">'+esc(right)+'</strong></div>');
-          const linkOk = v => typeof v==='string'&&/^https?:\/\//i.test(v);
-
-          const quotes=[["sensor.yahoofinance_9432_t", "9432.T", "Nippon Telegraph and Telephone Group", "JPY"], ["sensor.yahoofinance_aal_l", "AAL.L", "Anglo American plc", "GBP"], ["sensor.yahoofinance_bhp_l", "BHP.L", "BHP GROUP LIMITED ORD NPV (DI)", "GBP"], ["sensor.yahoofinance_bmw_hm", "BMW.HM", "BAYERISCHE MOTOREN WERKE AG   S", "EUR"], ["sensor.yahoofinance_mbg_de", "MBG.DE", "Mercedes-Benz Group AG        N", "EUR"], ["sensor.yahoofinance_rio_l", "RIO.L", "RIO TINTO PLC ORD 10P", "GBP"], ["sensor.yahoofinance_vod_l", "VOD.L", "VODAFONE GROUP PLC ORD USD0.20", "GBP"], ["sensor.yahoofinance_vow3_f", "VOW3.F", "VOLKSWAGEN AG                 V", "EUR"], ["sensor.yahoofinance_vow_f", "VOW.F", "VOLKSWAGEN AG                 I", "EUR"]],mode="equity",limit=7,label="Other currencies";
-          const rows=quotes.map(([id,symbol,name,unit])=>{const a=attributesFor(id);return {name:mode==='index'||mode==='currency'?name:first(a.friendly_name,name),symbol:first(a.symbol,symbol),unit:mode==='index'?'pts':first(a.unit_of_measurement,unit),available:available(id),price:numeric(get(id,'regularMarketPrice'))??numeric(raw(id)),pct:numeric(get(id,'regularMarketChangePercent')),change:numeric(get(id,'regularMarketChange')),t:timestamp(get(id,'regularMarketTime')),market:get(id,'marketState')};});
-          const amount=v=>v===null?'—':mode==='index'?fmt(v,2):mode==='currency'?v.toFixed(4):v===0?'0':mode==='crypto'&&Math.abs(v)<1?v.toFixed(10).replace(/0+$/,'').replace(/\.$/,''):fmt(v,Math.abs(v)<1?4:2);
-          const signed=v=>v===null?'—':(v>0?'+':v<0?'−':'')+amount(Math.abs(v));
-          const show=r=>{const col=r.pct===null||r.pct===0?NEUTRAL:r.pct>0?GREEN:RED;const market={REGULAR:'Open',CLOSED:'Closed',PRE:'Pre-market',POST:'After-hours',PREPRE:'Pre-market',POSTPOST:'After-hours'}[r.market]||title(r.market);
-          return '<div style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.85fr) minmax(0,.66fr);gap:6px;align-items:center;border-top:1px solid rgba(128,128,128,.12);padding:8px 0;overflow-wrap:anywhere"><div><strong>'+esc(mode==='index'||mode==='currency'?r.name:r.symbol)+'</strong>'+((mode==='index'||mode==='currency'||r.symbol===r.name)?'':note(r.name))+note(r.available?market+(r.t!==null?' · '+localTime(r.t):''):'Unavailable')+'</div><div style="text-align:right"><strong>'+esc(amount(r.price))+'</strong>'+note(r.unit)+'</div><div style="text-align:right;color:'+col+'"><strong>'+esc(r.pct===null?'—':(r.pct>0?'+':'')+fmt(r.pct,2)+'%')+'</strong>'+note(r.change===null?'':signed(r.change))+'</div></div>';};
-          const ordered=[...rows].sort((a,b)=>(b.pct===null?-1:Math.abs(b.pct))-(a.pct===null?-1:Math.abs(a.pct))||a.symbol.localeCompare(b.symbol));
-          const moves=rows.filter(r=>r.pct!==null),up=moves.filter(r=>r.pct>0).length,down=moves.filter(r=>r.pct<0).length,flat=moves.length-up-down;
-          return (label?heading(label):'')+(limit>0?box(note('▲ '+up+' · ▼ '+down+' · Unchanged '+flat+' · '+moves.length+'/'+rows.length+' reported changes')+(moves.length?bar([[up/moves.length*100,GREEN],[down/moves.length*100,RED],[flat/moves.length*100,NEUTRAL]]):'')):'')+(limit>0?ordered.slice(0,limit):rows).map(show).join('');
-      - selector: '[data-other-1]'
-        type: html
-        bind: |
-          const raw = id => hass.states[id]?.state;
-          const attributesFor = id => hass.states[id]?.attributes || {};
-          const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
-          const available = id => usable(raw(id));
-          const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
-          const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
-          const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
-          const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
-          const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
-          const countFmt = v => fmt(count(v));
-          const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-          const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
-          const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
-          const get = (id,k) => available(id)?attributesFor(id)[k]:null;
-          const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
-          const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
-          const reading = (id,places=1,kind='number') => {
-            if(!available(id))return '—';
-            const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
-            if(kind==='state')return title(v);
-            if(kind==='version')return String(v);
-            if(kind==='count')return countFmt(v);
-            if(n===null)return '—';
-            return fmt(n,places)+(usable(unit)?' '+unit:'');
-          };
-          const timestamp = v => {
-            if(!usable(v))return null;
-            const num=numeric(v);
-            if(num!==null)return num>0&&num<8.64e15?(num<1e11?num*1000:num):null;
-            const t=typeof v==='string'?Date.parse(v):NaN;return Number.isFinite(t)&&t>0?t:null;
-          };
-          const localTime = (v,year=false) => {
-            const t=timestamp(v); if(t===null)return '—';
-            const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
-            try{return new Intl.DateTimeFormat('en-AU',options).format(t);}catch{return '—';}
-          };
-          const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
-          const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
-
-          const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
-          const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
-          const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
-          const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
-          const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
-          const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
-          const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
-          const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
-          const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
-          const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
-          const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
-          const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
-          const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
-          const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
-
-          const tz=hass.config?.time_zone||'Australia/Sydney';
-          const day = v => {const t=timestamp(v);if(t===null)return '';try{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(t).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;}catch{return '';}};
-          const hm = v => {const t=timestamp(v);if(t===null)return '—';try{return new Intl.DateTimeFormat('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t);}catch{return '—';}};
-          const list = (id,k) => {const a=get(id,k);return Array.isArray(a)?a.filter(object):null;};
-          const first = (...v) => v.find(usable)??'—';
-          const joined = (...v) => v.filter(usable).join(' · ');
-          const valueUnit = (v,u,d=0) => numeric(v)===null?'—':fmt(v,d)+(u?' '+u:'');
-          const val = (id,u,d=0) => valueUnit(raw(id),attributesFor(id).unit_of_measurement||u,d);
-          const textRow = (label,details,right='',colour=BLUE) => box('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(label)+'</strong>'+ (details?note(details):'')+'</div><strong style="text-align:right;min-width:0;overflow-wrap:anywhere;color:'+colour+'">'+esc(right)+'</strong></div>');
-          const linkOk = v => typeof v==='string'&&/^https?:\/\//i.test(v);
-
-          const quotes=[["sensor.yahoofinance_9432_t", "9432.T", "Nippon Telegraph and Telephone Group", "JPY"], ["sensor.yahoofinance_aal_l", "AAL.L", "Anglo American plc", "GBP"], ["sensor.yahoofinance_bhp_l", "BHP.L", "BHP GROUP LIMITED ORD NPV (DI)", "GBP"], ["sensor.yahoofinance_bmw_hm", "BMW.HM", "BAYERISCHE MOTOREN WERKE AG   S", "EUR"], ["sensor.yahoofinance_mbg_de", "MBG.DE", "Mercedes-Benz Group AG        N", "EUR"], ["sensor.yahoofinance_rio_l", "RIO.L", "RIO TINTO PLC ORD 10P", "GBP"], ["sensor.yahoofinance_vod_l", "VOD.L", "VODAFONE GROUP PLC ORD USD0.20", "GBP"], ["sensor.yahoofinance_vow3_f", "VOW3.F", "VOLKSWAGEN AG                 V", "EUR"], ["sensor.yahoofinance_vow_f", "VOW.F", "VOLKSWAGEN AG                 I", "EUR"]],mode="equity",limit=7,label="Other currencies";
-          const rows=quotes.map(([id,symbol,name,unit])=>{const a=attributesFor(id);return {name:mode==='index'||mode==='currency'?name:first(a.friendly_name,name),symbol:first(a.symbol,symbol),unit:mode==='index'?'pts':first(a.unit_of_measurement,unit),available:available(id),price:numeric(get(id,'regularMarketPrice'))??numeric(raw(id)),pct:numeric(get(id,'regularMarketChangePercent')),change:numeric(get(id,'regularMarketChange')),t:timestamp(get(id,'regularMarketTime')),market:get(id,'marketState')};});
-          const amount=v=>v===null?'—':mode==='index'?fmt(v,2):mode==='currency'?v.toFixed(4):v===0?'0':mode==='crypto'&&Math.abs(v)<1?v.toFixed(10).replace(/0+$/,'').replace(/\.$/,''):fmt(v,Math.abs(v)<1?4:2);
-          const signed=v=>v===null?'—':(v>0?'+':v<0?'−':'')+amount(Math.abs(v));
-          const show=r=>{const col=r.pct===null||r.pct===0?NEUTRAL:r.pct>0?GREEN:RED;const market={REGULAR:'Open',CLOSED:'Closed',PRE:'Pre-market',POST:'After-hours',PREPRE:'Pre-market',POSTPOST:'After-hours'}[r.market]||title(r.market);
-          return '<div style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.85fr) minmax(0,.66fr);gap:6px;align-items:center;border-top:1px solid rgba(128,128,128,.12);padding:8px 0;overflow-wrap:anywhere"><div><strong>'+esc(mode==='index'||mode==='currency'?r.name:r.symbol)+'</strong>'+((mode==='index'||mode==='currency'||r.symbol===r.name)?'':note(r.name))+note(r.available?market+(r.t!==null?' · '+localTime(r.t):''):'Unavailable')+'</div><div style="text-align:right"><strong>'+esc(amount(r.price))+'</strong>'+note(r.unit)+'</div><div style="text-align:right;color:'+col+'"><strong>'+esc(r.pct===null?'—':(r.pct>0?'+':'')+fmt(r.pct,2)+'%')+'</strong>'+note(r.change===null?'':signed(r.change))+'</div></div>';};
-          const ordered=[...rows].sort((a,b)=>(b.pct===null?-1:Math.abs(b.pct))-(a.pct===null?-1:Math.abs(a.pct))||a.symbol.localeCompare(b.symbol));
-          return ordered.slice(limit).sort((a,b)=>a.symbol.localeCompare(b.symbol)).map(show).join("")||note("No additional listings");
+            if(this?.dataset?.quoteView==='other'){
+              return ordered.slice(limit).sort((a,b)=>a.symbol.localeCompare(b.symbol)).map(show).join('')||note('No additional listings');
+            }
+            return heading(group)+(selected.length?breadth()+ordered.slice(0,limit).map(show).join(''):note('No configured listings'));
+          })();

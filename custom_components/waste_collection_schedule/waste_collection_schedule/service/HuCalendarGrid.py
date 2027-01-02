@@ -129,8 +129,10 @@ from waste_collection_schedule.service.HuStreetTable import (
     read_part_tables,
     read_route_page,
     read_row_table,
+    read_script_table,
     read_search_table,
     read_sheet_table,
+    read_weekday_list,
     read_zone_list,
 )
 from waste_collection_schedule.service.ICS import IcsEvent
@@ -152,6 +154,7 @@ _LOGGER = logging.getLogger(__name__)
 MIXED = "Vegyes"
 SELECTIVE = "Szelektív"
 GREEN = "Zöldhulladék"
+BULKY = "Lomtalanítás"
 GLASS = "Üveg"
 
 # The year in the PDF heading: "2026. évi hulladéknaptár", "2025. 1. féléves",
@@ -194,6 +197,36 @@ _MIXED_FLATS_LINE = re.compile(
     r"(?!\s*(?:[,;/–-]|és\b))",
     re.IGNORECASE,
 )
+# A part's own day on a line of its own, below the town's: "Vegyes
+# hulladékgyűjtési nap Dióspuszta: PÉNTEK".
+_PART_LINE = re.compile(
+    r"Vegyes\s+hulladék\s*gyűjtési\s+nap[ \t]+(?P<part>[^\W\d_][\w-]*)\s*:\s*"
+    r"(?P<day>hétfő|kedd|szerda|csütörtök|péntek|szombat)\b(?!\s*(?:[,;/–-]|és\b))",
+    re.IGNORECASE,
+)
+# The town's own line, to put a part's day on it.
+_TOWN_LINE = re.compile(
+    r"(Vegyes\s+hulladék\s*gyűjtési\s+nap\s*:\s*)"
+    r"(?:hétfő|kedd|szerda|csütörtök|péntek|szombat)\b",
+    re.IGNORECASE,
+)
+
+
+def _own_part(text: str, part: str) -> tuple[str, bool]:
+    """The text with the mixed-waste day of one part of the town only.
+
+    Where ``part`` has a line of its own, its day replaces the town's and the
+    second value is true. The parts' lines are dropped either way.
+    """
+    lines = list(_PART_LINE.finditer(text))
+    text = _PART_LINE.sub("", text)
+    for line in lines:
+        if _letters(line["part"]) == _letters(part):
+            text, found = _TOWN_LINE.subn(rf"\g<1>{line['day']}", text, count=1)
+            return text, bool(found)
+    return text, False
+
+
 # "PÉNTEK (01.01. helyett 01.02. szombat)": the weekday in the remark is that of
 # the one moved collection.
 _MIXED_MOVED = re.compile(
@@ -286,8 +319,9 @@ _MOVE = re.compile(
     rf"(?P<new>{_DATE})\s*,?\s*(?P<day>{_WEEKDAY})(?:ra|re)\b",
     re.IGNORECASE,
 )
+# ("2027.08.20-" / "ról 2027.08.21-re" over two lines.)
 _FROM_TO = re.compile(
-    rf"(?P<old>{_DATE})\s?-r[óő]l\s+(?P<new>{_DATE})\s?-r[ea]\b", re.IGNORECASE
+    rf"(?P<old>{_DATE})\s?-\s?r[óő]l\s+(?P<new>{_DATE})\s?-r[ea]\b", re.IGNORECASE
 )
 # A day announced as moved whose new day the pattern above did not find.
 _MOVE_START = re.compile(
@@ -923,6 +957,12 @@ def _rows(
             or not any(abs(cell.x1 - x0) < 3 for x0 in edges)
         ):
             continue
+        # (Nor does the dash that ends a line of such a sidebar: Szeged's
+        # "(Baktó–" / "Béketelep –" / "Kombinált köz)".)
+        if not _letters(word.text) and any(
+            abs(o.y - word.y) < 2 and left - 40 < o.x < left for o in label_area
+        ):
+            continue
         if cell is not None and (
             len(rows) > 1 and all(cell.y0 - 1 <= r.label.y <= cell.y1 + 1 for r in rows)
         ):
@@ -989,6 +1029,21 @@ def _rows(
         if _loose(lower.label.text).startswith("fenyo") and upper.waste_type == GREEN:
             lower.labelled, lower.group, lower.extra = upper.labelled, upper.group, True
     return rows
+
+
+def _names_the_whole(row: _Row, rows: Sequence[_Row], settlement: str) -> bool:
+    """Whether a row prints the settlement alone, beside its districts' rows.
+
+    Vasvár's one green row under "Vasvár KELET" and "Vasvár NYUGAT": this says
+    whose it is also where the table's lines do not bound the row.
+    """
+    name = _letters(settlement)
+    districts = [_letters(other.printed) for other in rows if other.group]
+    return (
+        _letters(row.printed) == name
+        and bool(districts)
+        and all(d != name and d.startswith(name) for d in districts)
+    )
 
 
 def _name_whole_settlement(
@@ -1363,15 +1418,18 @@ def _clean(text: str) -> str:
     return re.sub(r"(?<=[\d.])\s*[!*]+", " ", _CELL_NOTE.sub(" ", text))
 
 
-def _day_numbers(text: str) -> list[int] | None:
+def _day_numbers(text: str, trees: bool = False) -> list[int] | None:
     """The day numbers in a cell's text; ``None`` for a range of days.
 
     "09-10" is a two-day window: the bin goes out on the first day. "30-" /
     "-01" is such a window running into the next month. "5-9" (a week in
-    which the day depends on the street) is not a collection day.
+    which the day depends on the street) is not a collection day, but the
+    Christmas trees (``trees``) of a window of three days are out by its
+    first day too: "CSAK FENYŐ: 6-8., 12.".
     """
+    longest = 2 if trees else 1
     for first, last in re.findall(r"(\d{1,2})\s*[-–]\s*(\d{1,2})", text):
-        if int(last) != int(first) + 1:
+        if not 1 <= int(last) - int(first) <= longest:
             return None
     text = re.sub(r"(\d{1,2})\s*[-–]\s*\d{1,2}", r"\1", text)
     text = re.sub(r"(?<![\d.])[-–]\s*\d{1,2}", " ", text)
@@ -1394,17 +1452,17 @@ def _cell_days(lines: Sequence[str], trees: bool = False) -> list[int] | None:
     "2.5.9.12.16.1" / "9.23.26" is 2, 5, 9, 12, 16, 19, 23, 26. The lines are
     joined without a space when only that gives ascending days.
     """
-    days = _day_numbers(" ".join(lines))
+    days = _day_numbers(" ".join(lines), trees)
     if _ascending(days):
         return days
     glued = lines[0] if lines else ""
     for line in lines[1:]:
         joint = glued[-1:].isdigit() and (line[:1].isdigit() or line[:1] == ".")
         glued += line if joint else " " + line
-    days = _day_numbers(glued)
+    days = _day_numbers(glued, trees)
     if _ascending(days):
         return days
-    days = _day_numbers(" ".join(lines))
+    days = _day_numbers(" ".join(lines), trees)
     if trees and days and all(1 <= day <= 31 for day in days):
         runs = sum(a >= b for a, b in pairwise(days))
         return sorted(set(days)) if runs == 1 else None
@@ -2124,8 +2182,26 @@ def _table_rounds(
     return found
 
 
+_SHORT_DATE = re.compile(r"([^\W\d]+)\. (\d{1,2})\.")
+
+
+def _short_dates(text: str, year: int) -> frozenset[datetime.date]:
+    """ "márc. 10.; szept. 01.": all the dates, or none where one is not read."""
+    found = set()
+    for part in filter(None, re.split(r"\s*;\s*", text)):
+        match = _SHORT_DATE.fullmatch(part)
+        month = match and recurrence.month(match[1], "hu", abbreviated=True)
+        if not match or month is None:
+            return frozenset()
+        try:
+            found.add(datetime.date(year, month, int(match[2])))
+        except ValueError:
+            return frozenset()
+    return frozenset(found)
+
+
 def _row_rounds(layout: PdfWordLayout, year: int) -> _StreetRounds:
-    """Pécs's selective column, a rule per street.
+    """Pécs's selective column, a rule per street, and its dated bulky waste.
 
     The green column names no season (the round pauses in winter): not read.
     """
@@ -2133,8 +2209,19 @@ def _row_rounds(layout: PdfWordLayout, year: int) -> _StreetRounds:
     bands: list[tuple[int, float, float, _Entry]] = []
     if not heads or _row_streets(layout, bands) is None:
         return {}
+    bulky_heads = {w.page: w.x for w in layout.lines if w.text.strip() == "LOM"}
     found = []
+    bulky = []
     for page, high, low, entry in bands:
+        if page in bulky_heads:
+            dates_said = " ".join(
+                w.text.strip()
+                for w in layout.lines
+                if w.page == page
+                and low < w.y < high
+                and abs(w.x - bulky_heads[page]) < 35
+            )
+            bulky.append(_dated(entry, _short_dates(dates_said, year)))
         at = [w.x for w in heads if w.page == page]
         said = " ".join(
             w.text.strip()
@@ -2155,7 +2242,7 @@ def _row_rounds(layout: PdfWordLayout, year: int) -> _StreetRounds:
             else []
         )
         found.append(_dated(entry, set(dates)))
-    return {SELECTIVE: found}
+    return {SELECTIVE: found, BULKY: bulky}
 
 
 class _WeeklyRow(NamedTuple):
@@ -2242,6 +2329,29 @@ def _weekly_key(text: str) -> tuple[str, str, frozenset[int]]:
     return "", parity[1].lower() if parity else "", _weekdays_in(text)
 
 
+def _day_cells_of(
+    word: PdfTextFragment, heads: Sequence[tuple[float, list[float]]]
+) -> list[tuple[int, PdfTextFragment, list[float]]]:
+    """(month, days, columns) of the month cells one text fragment holds.
+
+    Neighbouring cells can be read as one fragment, centred between them:
+    "2, 9, 16, 23, 30 6, 13, 20, 27".
+    """
+    above = [h for h in heads if h[0] > word.y + 3]
+    parts = re.split(r"(?<=\d)\s+(?=\d)", word.text.strip())
+    if not above or not all(_DAY_CELL.fullmatch(part) for part in parts):
+        return []
+    columns = min(above, key=lambda h: h[0])[1]
+    pitch = (columns[11] - columns[0]) / 11
+    found = []
+    for index, part in enumerate(parts):
+        x = word.x + (index - (len(parts) - 1) / 2) * pitch
+        month = min(range(12), key=lambda m: abs(columns[m] - x))
+        if abs(columns[month] - x) <= 0.55 * pitch:
+            found.append((month + 1, word._replace(text=part), columns))
+    return found
+
+
 def _weekly_rows(
     layout: PdfWordLayout, year: int, first: int = 1
 ) -> list[_WeeklyRow | None]:
@@ -2262,16 +2372,7 @@ def _weekly_rows(
         bands: list[list[tuple[int, PdfTextFragment, list[float]]]] = []
         cells = []
         for word in here:
-            if not _DAY_CELL.fullmatch(word.text.strip()):
-                continue
-            above = [h for h in heads if h[0] > word.y + 3]
-            if not above:
-                continue
-            columns = min(above, key=lambda h: h[0])[1]
-            pitch = (columns[11] - columns[0]) / 11
-            month = min(range(12), key=lambda m: abs(columns[m] - word.x))
-            if abs(columns[month] - word.x) <= 0.55 * pitch:
-                cells.append((month + 1, word, columns))
+            cells.extend(_day_cells_of(word, heads))
         for cell in sorted(cells, key=lambda c: (-c[1].y, c[0])):
             if bands and bands[-1][-1][1].y - cell[1].y <= 14:
                 bands[-1].append(cell)
@@ -2279,7 +2380,7 @@ def _weekly_rows(
                 bands.append([cell])
         months = min(6, 13 - first)
         bands = [b for b in bands if len({month for month, _w, _c in b}) >= months]
-        # The mixed round's table and the bulky waste are not read here.
+        # The bulky waste is not read here, nor a mixed row without a district.
         for index, band in enumerate(bands):
             top, bottom = band[0][1].y, band[-1][1].y
             columns = band[0][2]
@@ -2305,13 +2406,17 @@ def _weekly_rows(
                 for kind, word in ((SELECTIVE, "szelektiv"), (GREEN, "zoldhull"))
                 if word in said
             )
+            # "Kommunális kedd I. Körzet": a district's mixed round.
+            mixed = "kommunalis" in said and "korzet" in said
             if not kinds and not re.search(r"kommunalis|vegyes|lom", said):
                 kinds = tuple(
                     kind
                     for kind, word in ((SELECTIVE, "SZELEKTÍV"), (GREEN, "ZÖLD"))
                     if word in title
                 )
-            if not kinds or re.search(r"kommunalis|vegyes|lom", said):
+            if mixed:
+                kinds = (MIXED,)
+            elif not kinds or re.search(r"kommunalis|vegyes|lom", said):
                 continue
             days: dict[int, list[int]] = {}
             for month, word, _columns in band:
@@ -2320,7 +2425,8 @@ def _weekly_rows(
                 )
             dates = _weekly_dates(days, label, year, first)
             if dates is None:
-                out.extend([None] * len(kinds))
+                # (An unread mixed row says nothing about the other types.)
+                out.extend([] if mixed else [None] * len(kinds))
                 continue
             # The streets stand between this row and whatever comes next.
             floor = max(
@@ -2468,10 +2574,159 @@ def _notice_rounds(
     return town
 
 
+def _zone_round(layout: PdfWordLayout, year: int) -> list[_Entry]:
+    """Dél-Kom's year-round zone "I/A" (Orfű): dated rows, the streets below.
+
+    The holiday zones after it depend on the kind of property as well as on the
+    street, so they are not read. Nothing is given unless the dates cover every
+    month and fall on the weekdays the row labels name.
+    """
+    for page in sorted({line.page for line in layout.lines}):
+        here = [w for w in layout.lines if w.page == page and w.text.strip()]
+        heads = _month_heads(here)
+        top = [w.y for w in here if w.text.startswith("I/A. övezet (lakóingatlanok")]
+        end = [w.y for w in here if w.text.startswith("I/B. övezet")]
+        if not heads or len(top) != 1 or len(end) != 1:
+            continue
+        inside = [w for w in here if end[0] + 3 < w.y < top[0] - 3]
+        cells = [cell for w in inside for cell in _day_cells_of(w, heads)]
+        if not cells or {month for month, _w, _c in cells} != set(range(1, 13)):
+            return []
+        left = cells[0][2][0] - 20
+        days = _weekdays_in(" ".join(w.text for w in inside if w.x < left))
+        try:
+            dates = frozenset(
+                datetime.date(year, month, int(day))
+                for month, word, _columns in cells
+                for day in re.findall(r"\d+", word.text)
+            )
+        except ValueError:
+            return []
+        if {date.weekday() for date in dates} != days:
+            return []
+        floor = min(word.y for _m, word, _c in cells) - 8
+        streets = [
+            w.text
+            for w in sorted(inside, key=lambda w: (-w.y, w.x))
+            if w.y < floor and len(w.text) > 30
+        ]
+        found = _list_entries(streets, days) or []
+        return [entry._replace(dates=dates) for entry in found]
+    return []
+
+
+_DAY_RUN = re.compile(
+    rf"(?:(?P<name>{_MONTH_NAMES})|(?P<number>\d\d)\.(?=\d\d\.))?\s*"
+    r"(?P<day>\d{1,2})(?:\s*[-–]\s*(?P<to>\d{1,2}))?\.",
+    re.IGNORECASE,
+)
+
+
+def _day_runs(text: str, year: int) -> list[list[datetime.date]]:
+    """ "2027. május 31., június 1-3.": each day or run of days; [] if unclear."""
+    text = re.sub(r"\([^()]*\)", "", text)
+    text, titled = re.subn(rf"^\s*{year}\.\s?(?=\D|\d\d\.\d\d\.)", ".", text)
+    if not titled:
+        text = f".{text}"
+    found: list[list[datetime.date]] = []
+    month = None
+    end = 1
+    for match in _DAY_RUN.finditer(text):
+        if re.sub(rf"{_WEEKDAY}|[\s,.]", "", text[end : match.start()]):
+            return []
+        end = match.end()
+        if match["name"]:
+            month = recurrence.month(match["name"], "hu")
+        elif match["number"]:
+            month = int(match["number"])
+        if month is None:
+            return []
+        try:
+            first = datetime.date(year, month, int(match["day"]))
+            last = datetime.date(year, month, int(match["to"] or match["day"]))
+        except ValueError:
+            return []
+        if last < first:
+            return []
+        found.append(
+            [first + datetime.timedelta(n) for n in range((last - first).days + 1)]
+        )
+    if re.sub(rf"{_WEEKDAY}|[\s,.]", "", text[end:]):
+        return []
+    return found
+
+
+def _streets_below(
+    lines: Sequence[PdfTextFragment], left: float, right: float, top: float
+) -> list[str]:
+    """The paragraph in a column below ``top``, up to the next wider gap."""
+    rows: list[tuple[float, list[PdfTextFragment]]] = []
+    for word in sorted(
+        (w for w in lines if left < w.x < right and w.y < top and w.text.strip()),
+        key=lambda w: -w.y,
+    ):
+        if rows and rows[-1][0] - word.y < 3:
+            rows[-1][1].append(word)
+        elif (rows[-1][0] if rows else top) - word.y > (14 if rows else 32):
+            break
+        else:
+            rows.append((word.y, [word]))
+    return [
+        " ".join(w.text.strip() for w in sorted(row, key=lambda w: w.x))
+        for _y, row in rows
+    ]
+
+
+def _bulky_streets(layout: PdfWordLayout, text: str, year: int) -> list[_Entry]:
+    """Dél-Kom's bulky waste by street: a dated head, its streets below.
+
+    The heads stand in boxes side by side or below each other under "LOMHULLADÉK",
+    or beside "lomhulladék" in the table of a district. Nothing is given unless they
+    have exactly the days that the calendar's "Lomtalanítás" section names.
+    """
+    section = re.search(
+        r"A lomtalanítás időpontja: (20\d\d\..*?)(?=\s(?:Az egyes|Kizárólag|Hulladékud))",
+        re.sub(r"\s+", " ", text),
+    )
+    if not section:
+        return []
+    named = {day for run in _day_runs(section[1], year) for day in run}
+    found: list[_Entry] = []
+    seen: set[datetime.date] = set()
+    for page in sorted({line.page for line in layout.lines}):
+        here = [line for line in layout.lines if line.page == page]
+        title = [w.y for w in here if w.text.strip().startswith("LOMHULLADÉK")]
+        row = [w for w in here if w.text.strip() == "lomhulladék"]
+        heads = [
+            (w, 0.0, 10000.0, w.y - 3)
+            for label in row
+            for w in here
+            if w is not label and abs(w.y - label.y) < 3 and w.x > label.x
+        ]
+        for box in layout.vectors:
+            if not title or box.page != page or not 8 < box.y1 - box.y0 < 45:
+                continue
+            heads += [
+                (w, box.x0, box.x1, box.y0)
+                for w in here
+                if box.y0 < w.y < box.y1 and box.x0 < w.x < box.x1 and w.y < title[0]
+            ]
+        for head, left, right, top in heads:
+            runs = _day_runs(head.text, year)
+            if not runs:
+                continue
+            entries = _list_entries(_streets_below(here, left, right, top), frozenset())
+            if not entries:
+                return []
+            seen |= {day for run in runs for day in run}
+            found += [_dated(entry, {run[0] for run in runs}) for entry in entries]
+    return found if named and seen == named else []
+
+
 def _delkom_rounds(
     layout: PdfWordLayout, text: str, year: int
 ) -> tuple[_StreetRounds, dict[str, frozenset[datetime.date]]]:
-    """Dél-Kom's selective and green days: (by street, the whole town's).
+    """Dél-Kom's printed days: (by street, the whole town's).
 
     A type whose every row has its streets under it is told by street; a type
     with one row and no streets is the town's. Anything else is not read.
@@ -2491,7 +2746,7 @@ def _delkom_rounds(
         rows = [row for row in rows if row is not None and row.streets]
     elif any(row is None for row in rows):
         return by_street, town
-    for kind in (SELECTIVE, GREEN):
+    for kind in (MIXED, SELECTIVE, GREEN):
         own = [row for row in rows if row is not None and kind in row.kinds]
         if own and all(row.streets for row in own):
             entries: list[_Entry] = []
@@ -2502,8 +2757,10 @@ def _delkom_rounds(
                 entries.extend(e._replace(dates=row.dates) for e in found)
             else:
                 by_street[kind] = entries
-        elif len(own) == 1 and not own[0].streets:
+        elif kind != MIXED and len(own) == 1 and not own[0].streets:
             town[kind] = own[0].dates
+    if not since and (zone := _zone_round(layout, year)):
+        by_street[MIXED] = zone
     return by_street, town
 
 
@@ -2856,17 +3113,26 @@ def _read_street_rounds(
     street: str,
     moves: Sequence[_Move],
     number: int | None = None,
+    spelled: Mapping[str, str] | None = None,
 ) -> list[tuple[datetime.date, str, str]]:
-    """One street's selective and green days, for types the table did not give."""
+    """One street's own days, for the types the table did not give."""
     have = {kind for _when, kind, _group in document.rows}
     rows = []
-    for kind, entries in _street_rounds(layout, text, document, moves).items():
+    rounds = _street_rounds(layout, text, document, moves)
+    if BULKY not in rounds:
+        rounds = {**rounds, BULKY: _bulky_streets(layout, text, document.year)}
+    for kind, entries in rounds.items():
         if kind in have or not entries:
             continue
+        name = (spelled or {}).get(kind, street)
+        listed, _name, entry, needs = _lookup_street(entries, name, number)
+        # (A district's mixed list may leave out whole zones: a street that
+        # is not on it keeps its other types rather than raising.)
+        if kind in (MIXED, BULKY) and not listed:
+            continue
         document.streets = sorted({*document.streets, *_streets_of(entries)})
-        listed, _name, entry, needs = _lookup_street(entries, street, number)
         document.listed |= listed
-        document.needs_number |= needs
+        document.needs_number |= needs and kind != BULKY
         if entry and entry.dates:
             rows += [(when, kind, "") for when in sorted(entry.dates)]
     return rows
@@ -3031,7 +3297,9 @@ def _read_table(
     # row is everybody's.
     for waste_type, same in districts.items():
         row = same[0]
-        if len(same) > 1 or row.group or not row.bounded:
+        if len(same) > 1 or row.group:
+            continue
+        if not (row.bounded or _names_the_whole(row, rows, document.name)):
             continue
         if row.printed and _letters(row.printed) not in settlement:
             continue
@@ -4775,7 +5043,10 @@ def _row_streets(
             name = _join_lines([w.text for w in names])
             # (A short street name runs into its postal codes.)
             name = re.sub(r"^7\d{3}(?:,\s*7\d{3})*\s+", "", name)
-            partial = bool(sides) or "*" in name
+            # "KISKERTI DŰLŐ * (Gyűjtőpont: ...)" is a whole street, "BOGÁNCS
+            # DŰLŐ * Szőlőhegy egy része ..." a part of one.
+            name, star, note = name.partition("*")
+            partial = bool(sides) or (bool(star) and not re.match(r"\s*\(?Gyűjt", note))
             # "... páros oldal": only one side.
             name, cut = re.subn(r"\s+(?:páros|páratlan)(?:\s+oldal)?\b.*$", "", name)
             partial = partial or bool(cut)
@@ -4783,7 +5054,7 @@ def _row_streets(
             if name.count("(") != name.count(")"):
                 name, partial = name.split("(")[0], True
             entry = _entry(
-                name.replace("*", ""),
+                name,
                 frozenset(
                     _weekday_of(d)
                     for d in re.findall(_DAY_NAME, days[0].text, re.IGNORECASE)
@@ -6133,6 +6404,64 @@ def _lookup_street(
     return True, name, found, False
 
 
+def _spelled_alike(one: Sequence[str], other: Sequence[str]) -> bool:
+    """Whether two lists can mean one street by these names.
+
+    "Muskátli utca" and "Muskátli út", "Gál völgye út" and "Gálvölgye út",
+    "Mekcsey István út" and "Mekcsey út", "Nefelejcs utca" and "Nefelejts utca".
+    """
+    if [w for w in one if w.isdigit()] != [w for w in other if w.isdigit()]:
+        return False
+    (first, kind), (second, other_kind) = _name_of(one), _name_of(other)
+    if not first or not second:
+        return False
+    if kind != other_kind and not {kind, other_kind} <= {None, "utca", "ut"}:
+        return False
+    # ("Rózsadombi főút" is not "Rózsadombi utca".)
+    if ("fout" in one) != ("fout" in other):
+        return False
+    joined, other_joined = "".join(first), "".join(second)
+    if joined == other_joined:
+        return True
+    if min(len(joined), len(other_joined)) > 6 and _one_letter_off(
+        joined, other_joined
+    ):
+        return True
+    # (The given name left out.)
+    short, long = sorted((first, second), key=len)
+    return len(short) < len(long) and long[: len(short)] == short
+
+
+def _spellings(lists: Mapping[str, Sequence[_Entry]], street: str) -> dict[str, str]:
+    """{waste type: the name its list has for ``street``}, where it is another.
+
+    A name counts as the street's only if no list prints both, so they are not
+    two streets, and if it is the only such name of its list. An entry for a part
+    of a street ("Kandó Kálmán út egy része") never stands for the whole.
+    """
+    wanted = tuple(_words_of(street))
+    names = {
+        kind: {tuple(_words_of(e.name)): e.name for e in entries}
+        for kind, entries in lists.items()
+    }
+    beside = {name for listed in names.values() if wanted in listed for name in listed}
+    if not beside:
+        return {}
+    found = {}
+    for kind, listed in names.items():
+        alike = [
+            printed
+            for name, printed in listed.items()
+            if name not in beside and _spelled_alike(wanted, name)
+        ]
+        # (Split by house numbers, the street is listed under its own name.)
+        own = {tuple(_words_of(e.plain or e.name)) for e in lists[kind]}
+        parts = {e.name for e in lists[kind] if e.partial}
+        if wanted not in own and len(alike) == 1 and alike[0] not in parts:
+            found[kind] = alike[0]
+    return found
+
+
 class _TableList(NamedTuple):
     """A street list published apart from the calendar, for one settlement."""
 
@@ -6149,6 +6478,53 @@ class _TableList(NamedTuple):
     zones: tuple[ZoneStreet, ...] = ()
     # What stands beside the table (on the other rounds).
     note: str = ""
+    # A change of day announced apart from the list (see ``DayChange``).
+    change: DayChange | None = None
+
+
+class DayChange(NamedTuple):
+    """Streets the provider announced to move to another mixed waste day.
+
+    For calendars from ``since`` on, while the street list still has the old
+    day. ``old`` and ``new`` are weekdays (Monday is 0), ``streets`` are
+    written as the list prints them.
+    """
+
+    since: datetime.date
+    old: int
+    new: int
+    streets: tuple[str, ...]
+
+
+def _changed_days(table: _TableList, first: datetime.date) -> _TableList:
+    """The list with the announced change, for a calendar starting ``first``.
+
+    A listed street takes the new day where the list has the old one or none
+    for it; any other day means the list is newer, and wins. A street the list
+    lacks is added only while the list still shows another on the old day.
+    """
+    change = table.change
+    if change is None or first < change.since:
+        return table
+    announced = {tuple(_words_of(name)): name for name in change.streets}
+    missing = dict(announced)
+    old, new = frozenset({change.old}), frozenset({change.new})
+    stale = False
+    entries = []
+    for entry in table.entries:
+        words = tuple(_words_of(entry.name))
+        if words in announced:
+            missing.pop(words, None)
+            stale |= entry.days == old
+            if not entry.days or entry.days == old:
+                # (A name under no weekday is read as unclear.)
+                entry = entry._replace(
+                    days=new, partial=entry.partial and bool(entry.days)
+                )
+        entries.append(entry)
+    if stale:
+        entries += [_Entry(name, new, False) for name in missing.values()]
+    return table._replace(entries=entries)
 
 
 def _table_entry(listing: Listing) -> _Entry:
@@ -6179,7 +6555,8 @@ def _table_list(
     title, listings = read
     # ("Tiszafüred" also serves as the page of its outlying parts, whose
     # streets it does not say it lists.)
-    if _letters(title) != _letters(settlement):
+    # ("Létavértes 4281": the calendar of one postal code of the town.)
+    if _letters(title) != _letters(re.sub(r"\s+\d{4}\s*$", "", settlement)):
         return None
     years = frozenset(int(y) for y in re.findall(r"\b20\d\d\b", text))
     return _TableList(
@@ -6198,8 +6575,23 @@ _PRINTED_DAYS = re.compile(
     r"\s*[;,]?\s*(?:\([^()]*\)\s*)?"
     # Dorog: "... honlapon található településfelosztási lista szerint".
     r"(?:honlapon található (?:településfelosztási )?lista szerint\s*)?"
+    # A.K.S.D.: whose they are is in its street finder; moves and a remark follow.
+    r"(?:A pontos körzetbeosztást (?:\(ürítési napot\) )?a www\.aksd\.hu/"
+    r"hulladeknaptar oldalon találja\.\s*"
+    r"(?:A 20\d\d-[aáeéoö]s körzetbeosztás \(ürítési nap\) azonos a "
+    r"20\d\d-[abekn]{2,3} érvényessel!\s*)?"
+    r"(?:Áthelyezett gyűjtési nap(?:ok)?: [^;•]*?-r[ae]\.\s*)?)?"
     # (A holiday move printed after the days; the notices are read apart.)
     r"(?:A \d\d\.\d\d\..*áthelyezésre kerül \d\d\.\d\d-r[ae]!\s*)?",
+    re.IGNORECASE,
+)
+
+
+# SZOVA: "Vegyes hulladékgyűjtés hétfő- kedd-szerda-csütörtök-péntek - napok
+# utcánkénti besorolása https://szova.hu/": all the days the streets are spread
+# over, not one street's.
+_BY_STREET_LIST = re.compile(
+    r"vegyes\s+hulladékgyűjtés[\s\w,–-]{0,80}napok\s+utcánkénti\s+besorolása",
     re.IGNORECASE,
 )
 
@@ -6213,6 +6605,8 @@ def _refers_to_plan(text: str) -> bool:
     """
     match = _MIXED_DAY.search(text)
     note = _MIXED_DAY_END.split(match[1], maxsplit=1)[0] if match else ""
+    if _BY_STREET_LIST.search(text):
+        return True
     return bool(re.search("járatterv|utcaszintű", note)) and not _weekdays_in(note)
 
 
@@ -7484,6 +7878,7 @@ def read_document(
     table: _TableList | None = None,
     zone: str | None = None,
     mixed_days: AbstractSet[int] | None = None,
+    part: str | None = None,
 ) -> Document:
     # Ruled borders (stroke-only paths) only tell the cells of a rule in
     # words; everything else reads the filled cells.
@@ -7493,6 +7888,8 @@ def read_document(
         vectors=[v for v in layout.vectors if v.fill_color is not None]
     )
     text = _spell_months("\n".join(line.text for line in layout.lines))
+    if part is not None:
+        text = _own_part(text, part)[0]
     since = _since(text)
     year = _PDF_YEAR.search(text)
     if not year and since is None:
@@ -7608,15 +8005,27 @@ def read_document(
         table = own or None
     elif table:
         note = table.note
+    spelled: dict[str, str] = {}
+    if street and _PLAN_HEADING.search(text):
+        lists = _plan_rounds(text, document.pooled, moves)
+        spelled = _spellings({MIXED: _street_entries(listing) or [], **lists}, street)
     if by_street and street:
         # A list of its own only serves a calendar that has none, and only for
         # its year.
         listed = None
         if table and not document.street_list:
             if not table.years or table.years == {document.year}:
-                listed = table
+                listed = _changed_days(table, document.first)
         document.rows += _read_street(
-            listing, text, document, settlement, street, moves, back, house, listed
+            listing,
+            text,
+            document,
+            settlement,
+            spelled.get(MIXED, street),
+            moves,
+            back,
+            house,
+            listed,
         )
     document.headed = bool(_headed_streets(layout, document.rows))
     if street and zone_lists is not None:
@@ -7627,7 +8036,7 @@ def read_document(
         document.town_wide = False
     elif street:
         document.rows += _read_street_rounds(
-            layout, text, document, street, moves, house
+            layout, text, document, street, moves, house, spelled
         )
         _street_district(layout, document, street, house)
         if table and table.zones:
@@ -8247,7 +8656,32 @@ def choose_districts(
                     sorted(groups),
                 )
         chosen.add((kind, matched[0]))
+    _check_same_places(chosen, districts, argument)
     return [row for row in rows if not row[2] or (row[1], row[2]) in chosen]
+
+
+def _check_same_places(
+    chosen: AbstractSet[tuple[str, str]],
+    districts: Mapping[str, AbstractSet[str]],
+    argument: str,
+) -> None:
+    """One place named by two types' districts is chosen for both or neither.
+
+    Sárhida's selective "szűk utcák" are the mixed round's "Szűk utcákban":
+    "Sárhida; Szűk utcákban" would be nobody's calendar.
+    """
+    for _kind, name in chosen:
+        forms = {_key(name) + ending for ending in ("ban", "ben")}
+        forms |= {_key(name)[:-3]} if _key(name).endswith(("ban", "ben")) else set()
+        for other, groups in districts.items():
+            same = {group for group in groups if _key(group) in forms}
+            if same and not any(k == other and n in same for k, n in chosen):
+                raise SourceArgumentRequiredWithSuggestions(
+                    argument,
+                    f"{name!r} is also a {other} district under another name: "
+                    "give both names of one place",
+                    sorted(same),
+                )
 
 
 # More answers than this are no help in a list.
@@ -8483,14 +8917,21 @@ def _season_rounds(
         ]
 
 
+# "A szelektív-, zöld és lomhulladék szállítási napokról a következő oldalakon
+# tájékozódhat!" says nothing of the mixed day.
+_OTHER_PAGES = re.compile(r"A szelektív[^!.]*tájékozódhat\s*!")
+
+
 def _prints_days(layout: PdfWordLayout, parts: Mapping[str, AbstractSet[int]]) -> bool:
     """Whether the calendar still prints exactly the weekdays the source knows."""
     if not parts:
         return False
     match = _MIXED_DAY.search("\n".join(line.text for line in layout.lines))
-    head = _MIXED_HEAD_END.split(match[1], maxsplit=1)[0] if match else ""
+    note = _MIXED_DAY_END.split(match[1], maxsplit=1)[0] if match else ""
+    note = _OTHER_PAGES.sub("", note)
+    head = _MIXED_HEAD_END.split(note, maxsplit=1)[0]
     # Weekdays and nothing else: any word beside them says something new.
-    only = not re.sub(rf"{_WEEKDAY}|[\s,;–-]", "", head, flags=re.IGNORECASE)
+    only = not re.sub(rf"{_WEEKDAY}|\bés\b|[\s,;–-]", "", head, flags=re.IGNORECASE)
     return only and _weekdays_in(head) == frozenset().union(*parts.values())
 
 
@@ -8559,6 +9000,11 @@ class GridCalendarParser(Parser["list[IcsEvent]"]):
             set of weekdays.
         part: name of the optional source parameter naming the part of the
             town for ``mixed_days``; without it the first part's days are given.
+        day_changes: ``{settlement: DayChange}`` of the changes of day that
+            the ``street_lists`` do not show yet.
+        named_parts: read a part's own mixed-waste line ("... nap Dióspuszta:
+            PÉNTEK"). Its day is given where ``district`` names that part,
+            else the town's.
     """
 
     def __init__(
@@ -8574,14 +9020,21 @@ class GridCalendarParser(Parser["list[IcsEvent]"]):
         contract: str | None = None,
         mixed_days: Mapping[str, Mapping[str, AbstractSet[int]]] | None = None,
         part: str | None = None,
+        day_changes: Mapping[str, DayChange] | None = None,
+        named_parts: bool = False,
     ) -> None:
         self.contract = contract
+        self.named_parts = named_parts
         self.part = part
         self.mixed_days = {
             _letters(settlement): parts
             for settlement, parts in (mixed_days or {}).items()
         }
         self.change_notices = change_notices
+        self.day_changes = {
+            _letters(settlement): change
+            for settlement, change in (day_changes or {}).items()
+        }
         self.municipality = municipality
         self.district = district
         self.street = street
@@ -8682,12 +9135,20 @@ class GridCalendarParser(Parser["list[IcsEvent]"]):
                         columns = read_column_table(layout)
                         rows = None
                         if not columns:
-                            rows = read_row_table(layout) or read_mark_table(layout)
+                            rows = (
+                                read_row_table(layout)
+                                or read_mark_table(layout)
+                                or read_weekday_list(layout)
+                            )
                         read = columns or rows or read_day_table(layout)
                         stated = bool(columns or rows)
                         reads.append((read, lines, stated, bool(columns)))
                 else:
-                    page = read_html_table(item) or read_search_table(item)
+                    page = (
+                        read_html_table(item)
+                        or read_search_table(item)
+                        or read_script_table(item)
+                    )
                     reads = [(page, [], False, False)]
                 for read, lines, stated, exact in reads:
                     table = _table_list(
@@ -8750,10 +9211,23 @@ class GridCalendarParser(Parser["list[IcsEvent]"]):
                 seasons = seasons or read_folded_tables(item, settlement)
         elif street:
             table = self._table(lists, settlement, source)
+            if table:
+                change = self.day_changes.get(_letters(settlement))
+                table = table._replace(change=change)
+        named_part = False
         for item in responses:
             try:
                 for layout in self.layout(item, source):
                     known = part_days if _prints_days(layout, parts) else None
+                    own_part = None
+                    district = wanted
+                    if self.named_parts:
+                        own_part = str(wanted or "")
+                        text = "\n".join(line.text for line in layout.lines)
+                        if _own_part(text, own_part)[1]:
+                            # (It names a part, not a district of the table.)
+                            district = None
+                            named_part = True
                     document = read_document(
                         layout,
                         settlement,
@@ -8762,8 +9236,9 @@ class GridCalendarParser(Parser["list[IcsEvent]"]):
                         self._back(item, layout, source) if street else None,
                         number,
                         table,
-                        wanted,
+                        district,
                         known,
+                        own_part,
                     )
                     if self.contract:
                         _season_rounds(
@@ -8867,7 +9342,7 @@ class GridCalendarParser(Parser["list[IcsEvent]"]):
                     self.municipality,
                     "This town's district layout is not supported: " + reason + ".",
                 )
-            chosen = wanted or document.street_district
+            chosen = (None if named_part else wanted) or document.street_district
             if not chosen and document.needs_number and any(g for _d, _k, g in rows):
                 raise self._number_needed(street)
             for when, kind, group in choose_districts(

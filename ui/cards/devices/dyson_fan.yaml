@@ -33,61 +33,49 @@ cards:
     parse_jinja: true
     ignore_line_breaks: true
     card_mod:
-      style: |-
-        ha-card { box-shadow: none !important; min-width: 0; overflow: hidden; }
+      style: 'ha-card { box-shadow: none !important; min-width: 0; overflow: hidden; }'
     content: |-
       {% macro value(e, digits=none) -%}
         {%- set s=states(e) -%}
         {%- set u=state_attr(e,'unit_of_measurement') or '' -%}
-        {%- if s in ['unknown','unavailable','none','None',''] -%}—
+        {%- if s|lower in ['unknown','unavailable','none','','nan','inf','-inf','infinity','-infinity'] -%}—
         {%- elif digits is not none and s|float(none) is not none -%}
           {{- '%.*f'|format(digits,s|float) }}{{ ' '~u if u else '' }}
         {%- else -%}
-          {{- s|replace('_',' ')|truncate(80,true,'…')|e }}{{ ' '~u|e if u else '' }}
+          {{- s|replace('_',' ')|truncate(100,true,'…') }}{{ ' '~u if u else '' }}
         {%- endif -%}
       {%- endmacro %}
-      {% macro metric(label,e,colour='var(--primary-text-color)',digits=none) %}
-        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
-          <div class="text-xs opacity-70">{{ label|e }}</div>
-          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value(e,digits) }}</div>
+      {% macro textmetric(label,text,colour='var(--primary-text-color)') -%}
+        <div style="min-width:0;padding:5px 2px;border-bottom:1px solid rgba(128,128,128,.13)">
+          <div style="font-size:11px;line-height:1.3;color:var(--secondary-text-color)">{{ label|e }}</div>
+          <div style="font-size:15px;line-height:1.3;font-weight:600;color:{{ 'var(--secondary-text-color)' if text|string == '—' else colour }};font-variant-numeric:tabular-nums;overflow-wrap:anywhere">{{ text|e }}</div>
         </div>
-      {% endmacro %}
-      {% macro textmetric(label,text,colour='var(--primary-text-color)') %}
-        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
-          <div class="text-xs opacity-70">{{ label|e }}</div>
-          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ text|e }}</div>
-        </div>
-      {% endmacro %}
-      {% macro status(label,e,on,off,good='on') %}
-        {% set s=states(e) %}
-        <div class="flex justify-between items-center gap-2 py-1.5" style="border-bottom:1px solid rgba(128,128,128,.12)">
-          <span class="text-sm">{{ label|e }}</span>
-          <span class="text-xs font-semibold" style="color:{{ '#4ade80' if s==good else '#fbbf24' if s in ['on','off'] else 'var(--secondary-text-color)' }}">{{ on|e if s=='on' else off|e if s=='off' else 'Unavailable' }}</span>
-        </div>
-      {% endmacro %}
-      {% macro bar(label,e,colour='#60a5fa') %}
+      {%- endmacro %}
+      {% macro metric(label,e,colour='var(--primary-text-color)',digits=none) -%}
+        {%- set n=states(e)|float(none) -%}
+        {%- set color=colour -%}
+        {%- if label=='Battery' and n is not none and state_attr(e,'unit_of_measurement')=='%' -%}
+          {%- set color='#f87171' if n<=10 else '#fbbf24' if n<=20 else 'var(--primary-text-color)' -%}
+        {%- endif -%}
+        {{ textmetric(label,value(e,digits),color) }}
+      {%- endmacro %}
+      {% macro bar(label,e,colour='#60a5fa') -%}
         {% set n=states(e)|float(none) %}
-        <div class="mt-2">
-          <div class="flex justify-between text-xs"><span>{{ label|e }}</span><span class="font-semibold">{{ value(e,0) }}</span></div>
-          <div style="height:6px;background:rgba(128,128,128,.17);border-radius:8px;overflow:hidden;margin-top:4px">
-          {% if n is not none %}<div style="height:100%;width:{{ [100,[0,n]|max]|min }}%;background:{{ colour }}"></div>{% endif %}
+        {% set ok=n is not none and 0<=n<=100 and state_attr(e,'unit_of_measurement')=='%' %}
+        {% set c=('#f87171' if n<=10 else '#fbbf24' if n<=20 else '#4ade80') if ok and label in ['Battery level','Filter remaining'] else colour %}
+        <div style="padding:5px 2px">
+          <div style="display:flex;justify-content:space-between;gap:6px;font-size:12px"><span style="color:var(--secondary-text-color)">{{ label|e }}</span><strong style="color:{{ c if ok else 'var(--primary-text-color)' }}">{{ value(e,0)|e }}</strong></div>
+          <div style="height:4px;background:rgba(128,128,128,.20);border-radius:4px;overflow:hidden;margin-top:4px">
+            {% if ok %}<div style="height:100%;width:{{ n }}%;background:{{ c }}"></div>{% endif %}
           </div>
         </div>
-      {% endmacro %}
-      {% macro date(e) -%}
-        {%- set d=as_datetime(states(e),none) -%}
-        {{- as_local(d).strftime('%d %b %Y · %H:%M') if d is not none else '—' -}}
-      {%- endmacro %}
-      {% macro uptime(e) -%}
-        {%- set s=states(e)|int(none) -%}
-        {{- (s//86400)~'d '~((s%86400)//3600)~'h' if s is not none and s>=0 else '—' -}}
       {%- endmacro %}
 
-      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
-      <div class="grid grid-cols-2 gap-2">
+      <div style="padding:8px 12px;min-width:0;overflow-wrap:anywhere">
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;row-gap:2px">
       {{ metric('Temperature','sensor.bedroom_temperature','#7eb5e8',1) }}
       {{ metric('Humidity','sensor.bedroom_humidity','#7eb5e8',0) }}
-      {{ metric('Air quality','sensor.dyson_sz2_au_kka0995a_air_quality_category','#4ade80',none) }}
+      {{ metric('Air quality','sensor.dyson_sz2_au_kka0995a_air_quality_category','var(--primary-text-color)',none) }}
       {{ metric('Particulates','sensor.dyson_sz2_au_kka0995a_particulates','#a78bfa',1) }}
       {{ metric('VOC','sensor.dyson_sz2_au_kka0995a_voc','var(--primary-text-color)',3) }}
       {{ metric('Wi-Fi','sensor.dyson_sz2_au_kka0995a_wifi_signal','var(--primary-text-color)',0) }}
@@ -102,21 +90,25 @@ cards:
       {% endfor %}
       <div class="text-xs mt-2" style="color:{{ '#f87171' if ns.active else '#4ade80' if ns.known==5 else 'var(--secondary-text-color)' }}">{{ 'Faults: '~(ns.active|join(', ')) if ns.active else 'No reported hardware faults' if ns.known==5 else 'Fault monitoring incomplete' }}</div>
       </div>
-  - type: entities
-    show_header_toggle: false
-    state_color: true
-    entities:
-      - entity: switch.bedroom_continuous_monitoring
-        name: Continuous monitoring
-      - entity: switch.bedroom_focus_mode
-        name: Focus mode
-      - entity: switch.bedroom_night_mode
-        name: Night mode
-      - entity: number.dyson_sz2_au_kka0995a_sleep_timer
-        name: Sleep timer
-      - entity: update.dyson_sz2_au_kka0995a_firmware_update
-        name: Firmware
-    card_mod:
-      style: |-
-        #states > * { margin: 0 !important; }
-        ha-card { box-shadow: none !important; }
+  - type: custom:expander-card
+    title: Fan settings & firmware
+    expanded: false
+    cards:
+      - type: entities
+        show_header_toggle: false
+        state_color: true
+        entities:
+          - entity: switch.bedroom_continuous_monitoring
+            name: Continuous monitoring
+          - entity: switch.bedroom_focus_mode
+            name: Focus mode
+          - entity: switch.bedroom_night_mode
+            name: Night mode
+          - entity: number.dyson_sz2_au_kka0995a_sleep_timer
+            name: Sleep timer
+          - entity: update.dyson_sz2_au_kka0995a_firmware_update
+            name: Firmware
+        card_mod:
+          style: |-
+            #states > * { margin: 0 !important; }
+            ha-card { box-shadow: none !important; }

@@ -12,31 +12,35 @@ cards:
       }
   - type: media-control
     entity: media_player.office_sonos
-  - type: entities
-    show_header_toggle: false
-    state_color: true
-    entities:
-      - entity: number.office_sonos_bass
-        name: Bass
-      - entity: number.office_sonos_treble
-        name: Treble
-      - entity: number.sonos_one_office_balance
-        name: Balance
-      - entity: switch.office_sonos_loudness
-        name: Loudness
-      - entity: switch.sonos_office_sonos_crossfade
-        name: Crossfade
-      - entity: switch.sonos_office_sonos_status_light
-        name: Status light
-      - entity: switch.sonos_office_sonos_touch_controls
-        name: Touch controls
-      - entity: switch.sonos_one_office_tv_autoplay
-        name: TV autoplay
-      - entity: switch.sonos_one_office_ungroup_on_autoplay
-        name: Ungroup on autoplay
-      - entity: binary_sensor.office_sonos_microphone
-        name: Microphone
-    card_mod:
-      style: |-
-        #states > * { margin: 0 !important; }
-        ha-card { box-shadow: none !important; }
+  - type: custom:expander-card
+    title: Sound & speaker settings
+    expanded: false
+    cards:
+      - type: entities
+        show_header_toggle: false
+        state_color: true
+        entities:
+          - entity: number.office_sonos_bass
+            name: Bass
+          - entity: number.office_sonos_treble
+            name: Treble
+          - entity: number.sonos_one_office_balance
+            name: Balance
+          - entity: switch.office_sonos_loudness
+            name: Loudness
+          - entity: switch.sonos_office_sonos_crossfade
+            name: Crossfade
+          - entity: switch.sonos_office_sonos_status_light
+            name: Status light
+          - entity: switch.sonos_office_sonos_touch_controls
+            name: Touch controls
+          - entity: switch.sonos_one_office_tv_autoplay
+            name: TV autoplay
+          - entity: switch.sonos_one_office_ungroup_on_autoplay
+            name: Ungroup on autoplay
+          - entity: binary_sensor.office_sonos_microphone
+            name: Microphone
+        card_mod:
+          style: |-
+            #states > * { margin: 0 !important; }
+            ha-card { box-shadow: none !important; }

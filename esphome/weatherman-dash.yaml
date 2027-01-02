@@ -1,981 +1,654 @@
+---
+# Weatherman 4.2-inch weather station (400 x 300).
+# Install the companion HA template at entities/templates/weatherman.yaml first.
+# The panel setting below enables red on a Waveshare 4.2" B V2 tri-colour panel.
+# If your actual screen is monochrome, revert to 4.20in-bV2 AND render_red: "false".
 substitutions:
-  software_version: Date 2023 11 17
-
-  log_level: debug  # Enable levels logging https://esphome.io/components/logger.html
-                    # none, error, warn, info, debug (default), verbose, very_verbose
-
-  esphome_name: "weatherman-dash"
-  esp_name: "weatherman-dash"
-  node_name: "weathermandash"
-  esphome_friendly_name: Weatherman Dashboard
-  esphome_board: esp32dev # ESP32-D0WDQ6(version 1)
-  esphome_framework_type: esp-idf
-  esphome_comment: Weatherman, HA Dashboard
-  esphome_project_name: tbSH.Weatherman, HA Dashboard
-  esphome_project_version: Weatherman, $software_version
-  devicename: weatherman_dashboard
-  upper_devicename: "Weatherman Dashboard"
-
+  esp_name: weatherman-dash
+  friendly_name: Weatherman Dashboard
   ip_address: 192.168.1.179
   ip_gw: 192.168.1.1
   ip_netmask: 255.255.255.0
-
-  gpio_sda_pin: GPIO21
-  gpio_scl_pin: GPIO22
+  panel_model: 4.20in-bV2
+  render_red: "false"
 
 esphome:
-  name: $esphome_name
-  friendly_name: $esphome_friendly_name
-  comment: $esphome_comment
+  name: ${esp_name}
+  friendly_name: ${friendly_name}
+  comment: Tamworth e-paper weather dashboard
   compile_process_limit: 2
-  project:
-    name: $esphome_project_name
-    version: $esphome_project_version
-  includes:
-    - common.h
-  on_boot:
-      priority: 200.0
-      then:
-        - component.update: eink_display
-        - wait_until:
-            condition:
-              lambda: 'return id(data_updated) == true;'
-              # Wait a bit longer so all the items are received
-        - delay: 8s
-        - logger.log: "Initial sensor data received: Refreshing display..."
-        - lambda: 'id(initial_data_received) = true;'
-        - script.execute: update_screen
 
 esp32:
-  board: $esphome_board
+  board: esp32dev
   framework:
-    type: $esphome_framework_type
-
-i2c:
-  id: bus_a
-  sda: $gpio_sda_pin
-  scl: $gpio_scl_pin
+    type: esp-idf
 
 logger:
-  level: ${log_level}
-  logs:
-    text_sensor: WARN
+  level: INFO
 
-# Enable Home Assistant API
 api:
   encryption:
     key: !secret btpb_apikey
+  # A HA outage should not cause repeated reboots and blank the display.
+  reboot_timeout: 0s
 
 ota:
-  - platform: esphome  # Your existing OTA method
-  - platform: web_server  # Add this for web-based OTA uploads
+  - platform: esphome
+    encryption:
 
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
+  reboot_timeout: 0s
   manual_ip:
     static_ip: ${ip_address}
     gateway: ${ip_gw}
     subnet: ${ip_netmask}
   ap:
-    ssid: ${esphome_name} Fallback"
+    ssid: "${esp_name} Fallback"
     password: !secret ap_password
 
+# Native authenticated OTA is used; regular web server / web OTA removed.
 captive_portal:
-
-web_server:
-  port: 80
-
-time:
-  - platform: homeassistant
-    id: ntp
-    on_time_sync:
-      - then:
-          - component.update: sunrise
-          - component.update: sunset
-          - logger.log: Time has been set and is valid!
-    on_time:
-      - seconds: 0
-        minutes: /5
-        then:
-          - if:
-              condition:
-                lambda: 'return id(data_updated) == true;'
-              then:
-                - logger.log: "Sensor data updated and activity in home detected: Refreshing display..."
-                - script.execute: update_screen
-              else:
-                - logger.log: "No sensors updated - skipping display refresh."
-
-script:
-  - id: update_screen
-    then:
-      - lambda: 'id(data_updated) = false;'
-      - component.update: eink_display
-      - lambda: 'id(recorded_display_refresh) += 1;'
-      - lambda: "id(display_last_update).publish_state(id(ntp).now().timestamp);"
-
-sun:
-  latitude: !secret home_latitude
-  longitude: !secret home_longitude
-
-button:
-  - platform: shutdown
-    name: "${esphome_name} Shutdown"
-  - platform: restart
-    name: "${esphome_name} Restart"
-  - platform: template
-    name: "${esphome_name} Refresh"
-    icon: "mdi:update"
-    entity_category: config
-    on_press:
-      - script.execute: update_screen
-
-light:
-  - platform: status_led
-    pin:
-      number: GPIO2
-      allow_other_uses: true
-    id: led_status_light
-    restore_mode: ALWAYS_ON
-    internal: true
-    effects:
-    - strobe:
-        name: "Slow Blink" # 0.1s on, 2s off
-        colors:
-          - state: true
-            brightness: 100%
-            duration: 100ms
-          - state: false
-            duration: 5s
-    on_turn_on:
-      then:
-      - light.turn_on:
-          id: led_status_light
-          effect: "Slow Blink"
-
-globals:
-  - id: data_updated
-    type: bool
-    restore_value: no
-    initial_value: 'false'
-  - id: initial_data_received
-    type: bool
-    restore_value: no
-    initial_value: 'false'
-  - id: recorded_display_refresh
-    type: int
-    restore_value: yes
-    initial_value: '0'
-  - id: moon_phase_text
-    type: std::string
-    restore_value: no
-    initial_value: ''
-
-switch:
-  - platform: gpio
-    id: statusLED
-    name: "${esphome_name} Status LED"
-    pin:
-      number: GPIO2
-      mode: OUTPUT
-      allow_other_uses: true
-    restore_mode: ALWAYS_OFF
-
-text_sensor:
-  # Expose ESPHome version as sensor.
-  - platform: version
-    name: "${esp_name} ESPHome Version"
-    entity_category: diagnostic
-    hide_timestamp: true
-
-  # Expose WiFi information as sensor.
-  - platform: wifi_info
-    ip_address:
-      id: our_ip_address
-      name: IP
-    ssid:
-      id: network_ssid
-      name: SSID
-
-  - platform: wifi_info
-    ip_address:
-      name: "${esp_name} IP Address"
-      id: ip_address
-      icon: "mdi:server-network"
-      entity_category: diagnostic
-    ssid:
-      name: "${esp_name} Connected SSID"
-      id: ssid
-      icon: mdi:wifi-strength-2
-      entity_category: diagnostic
-    bssid:
-      name: "${esp_name} Connected BSSID"
-      id: bssid
-      icon: mdi:wifi-strength-2
-      entity_category: diagnostic
-    mac_address:
-      name: "${esp_name} WiFi Mac Address"
-      id: macaddress
-      icon: mdi:wifi-strength-2
-      entity_category: diagnostic
-    scan_results:
-      name: "${esp_name} Latest Scan Results"
-      id: wifiscanresults
-      icon: mdi:wifi
-      entity_category: diagnostic
-
-  - platform: sun
-    id: sunrise
-    name: Sun Next Sunrise
-    type: sunrise
-    format: "%H:%M"
-    internal: true
-    update_interval: never
-
-  - platform: sun
-    id: sunset
-    name: Sun Next Sunset
-    type: sunset
-    format: "%H:%M"
-    internal: true
-    update_interval: never
-
-  - platform: template
-    name: ${esphome_name} Uptime
-    id: ${node_name}_uptime
-    icon: mdi:clock-start
-    entity_category: "diagnostic"
-
-  # Pressure Trend
-  - platform: homeassistant
-    entity_id: sensor.weatherflow_forecast_pressure_trend
-    id: pressure_trend
-    internal: true
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  # Temp Trend
-  - platform: homeassistant
-    entity_id: sensor.weather_temperature_trend
-    id: temp_trend
-    internal: true
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  # Weather Alert
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: weather_alert
-    id: weather_alert
-    internal: true
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: weather_condition_now
-    id: weather_condition_now
-    internal: true
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: weather_condition_0
-    id: weather_condition_0
-    internal: true
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: weather_timestamp_0
-    id: weather_timestamp_0
-    internal: true
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: weather_condition_1
-    id: weather_condition_1
-    internal: true
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: weather_timestamp_1
-    id: weather_timestamp_1
-    internal: true
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: weather_condition_2
-    id: weather_condition_2
-    internal: true
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: weather_timestamp_2
-    id: weather_timestamp_2
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: weather_condition_3
-    id: weather_condition_3
-    internal: true
-    on_value:
-      then:
-
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: weather_timestamp_3
-    id: weather_timestamp_3
-    internal: true
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  # Sunrise
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: sunrise_time
-    id: sunrise_time
-    internal: true
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  # Sunset
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: sunset_time
-    id: sunset_time
-    internal: true
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  # Sun Position
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: sun_position
-    id: sun_position
-    internal: true
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  # Moon phase
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: moon_phase
-    id: moon_phase
-    internal: true
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-sensor:
-  - platform: uptime
-    name: "${esphome_name} Uptime Sensor"
-    id: ${node_name}_uptime_raw
-    update_interval: 60s
-    entity_category: "diagnostic"
-    on_raw_value:
-      then:
-        - logger.log:
-            format: "Raw Value of Uptime sensor: %f"
-            args: ['id(${node_name}_uptime_raw).raw_state']
-            level: INFO
-        - text_sensor.template.publish:
-            id: ${node_name}_uptime
-            state: !lambda |-
-              int total = (int) round(id(${node_name}_uptime_raw).raw_state);
-
-              int days = total / 86400;
-              total %= 86400;
-              int hours = total / 3600;
-              total %= 3600;
-              int minutes = total / 60;
-              int seconds = total % 60;
-
-              if (days > 0) {
-                return str_sprintf("%dd %dh %dm %ds", days, hours, minutes, seconds);
-              } else if (hours > 0) {
-                return str_sprintf("%dh %dm %ds", hours, minutes, seconds);
-              } else if (minutes > 0) {
-                return str_sprintf("%dm %ds", minutes, seconds);
-              } else {
-                return str_sprintf("%ds", seconds);
-              }
-
-  - platform: wifi_signal
-    name: "${esphome_name} WiFi RSSI dBm"
-    id: wifisignal
-    unit_of_measurement: "dBm"
-    entity_category: "diagnostic"
-    update_interval: 60s
-    on_value:
-      - component.update: wifisignal_percentage
-
-  - platform: template
-    id: wifisignal_percentage
-    name: "${esphome_name} Wi-Fi Signal Percentage"
-    icon: "mdi:wifi"
-    unit_of_measurement: "%"
-    entity_category: "diagnostic"
-    update_interval: never
-    lambda: |-
-      if (id(wifisignal).state) {
-        if (id(wifisignal).state <= -100 ) {
-          return 0;
-        } else if (id(wifisignal).state >= -50) {
-          return 100;
-        } else {
-          return 2 * (id(wifisignal).state + 100);
-        }
-      } else {
-        return NAN;
-      }
-
-  - platform: template
-    name: "${esphome_name} Display Last Update"
-    device_class: timestamp
-    entity_category: "diagnostic"
-    id: display_last_update
-
-  - platform: template
-    name: "${esphome_name} Recorded Display Refresh"
-    accuracy_decimals: 0
-    unit_of_measurement: "Refreshes"
-    state_class: "total_increasing"
-    entity_category: "diagnostic"
-    lambda: 'return id(recorded_display_refresh);'
-
-  - platform: homeassistant
-    entity_id: weather.weather_home_hourly
-    attribute: temperature
-    id: weather_temperature
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: humidity
-    id: humidity
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: barometric_pressure
-    id: barometric_pressure
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: wind_bearing
-    id: wind_bearing
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: wind_speed
-    id: wind_speed
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: uv_index
-    id: uv_index
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: aqhi
-    id: aqhi
-    internal: true
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: visibility
-    id: visibility
-    internal: true
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: weather_temperature_0
-    id: weather_temperature_0
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: weather_temperature_1
-    id: weather_temperature_1
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: weather_temperature_2
-    id: weather_temperature_2
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
-  - platform: homeassistant
-    entity_id: sensor.weatherman_data
-    attribute: weather_temperature_3
-    id: weather_temperature_3
-    on_value:
-      then:
-        - lambda: 'id(data_updated) = true;'
-
 
 spi:
   clk_pin: GPIO13
   mosi_pin: GPIO14
 
-font:
-  - file:
-      type: gfonts
-      family: Ubuntu
-      weight: 500
-    id: Medium_10pt
-    size: 10
-  - file:
-      type: gfonts
-      family: Ubuntu
-      weight: 500
-    id: Medium_12pt
-    size: 12
-  - file:
-      type: gfonts
-      family: Ubuntu
-      weight: 500
-    id: Medium_14pt
-    size: 14
-    glyphs: "'!%()+=,-_.:°0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ íëabcdefghijklmnopqrstuvwxyz&/"
-  - file:
-      type: gfonts
-      family: Ubuntu
-      weight: 700
-    id: Bold_24pt
-    size: 24
-    glyphs: "'!%()+=,-_.:°0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ íëabcdefghijklmnopqrstuvwxyz&/"
-  - file:
-      type: gfonts
-      family: Ubuntu
-      weight: 700
-    id: Bold_60pt
-    size: 60
-    glyphs: "'!%()+=,-_.:°0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ íëabcdefghijklmnopqrstuvwxyz&/"
+time:
+  - platform: homeassistant
+    id: ha_time
+    timezone: Australia/Sydney
 
-  - file: 'fonts/materialdesignicons-webfont.ttf'
-    id: mdi_font_22pt
-    size: 22
-    glyphs: &mdi-weather-glyphs
-      - "\U000F0590" # mdi-weather-cloudy
-      - "\U000F0E6E" # mdi-weather-cloudy-arrow-right
-      - "\U000F0592" # mdi-weather-hail
-      - "\U000F0F30" # mdi-weather-hazy
-      - "\U000F0593" # mdi-weather-lightning
-      - "\U000F0594" # mdi-weather-clear-night
-      - "\U000F0F31" # mdi-weather-night-partly-cloudy
-      - "\U000F0595" # mdi-weather-partly-cloudy
-      - "\U000F0F32" # mdi-weather-partly-lightning
-      - "\U000F0F33" # mdi-weather-partly-rainy
-      - "\U000F0F34" # mdi-weather-partly-snowy
-      - "\U000F0597" # mdi-weather-rainy
-      - "\U000F067F" # mdi-weather-snowy-rainy
-      - "\U000F0599" # mdi-weather-sunny
-      - "\U000F0F37" # mdi-weather-sunny-alert
-      - "\U000F14E4" # mdi-weather-sunny-off
-      - "\U000F059A" # mdi-weather-sunset
-      - "\U000F059B" # mdi-weather-sunset-down
-      - "\U000F059C" # mdi-weather-sunset-up
-      - "\U000F0D43" # mdi-air-filter
-      - "\U000F058E" # mdi-water-percent
-      - "\U000F0F61" # mdi-moon-first-quarter
-      - "\U000F0F62" # mdi-moon-full
-      - "\U000F0F63" # mdi-moon-last-quarter
-      - "\U000F0F64" # mdi-moon-new
-      - "\U000F0F65" # mdi-moon-waning-crescent
-      - "\U000F0F66" # mdi-moon-waning-gibbous
-      - "\U000F0F67" # mdi-moon-waxing-crescent
-      - "\U000F0F68" # mdi-moon-waxing-gibbous
-      - "\U000F15FA" # mdi-windsock
-      - "\U000F0535" # mdi-trending-up
-      - "\U000F0533" # mdi-trending-down
-      - "\U000F00A5" # mdi-binoculars
-      - "\U000F018C" # mdi-compass-outline
-      - "\U000F0928" # mdi-wifi-strength-4
-      - "\U000F0925" # mdi-wifi-strength-3
-      - "\U000F0922" # mdi-wifi-strength-2
-      - "\U000F091F" # mdi-wifi-strength-1
-      - "\U000F092B" # mdi-wifi-strength-alert-outline
-      - "\U000F0E03" # mdi-thermometer-chevron-up
-      - "\U000F0E02" # mdi-thermometer-chevron-down
-      - "\U000F0F36" # mdi-weather-snowy-heavy, Blizzard, Winter storm, WATCH, WARNING
-      - "\U000F059E" # mdi-weather-windy-variant, Blowing snow, ADVISORY
-      - "\U000F0E04" # mdi-thermometer-minus, Extreme cold, WARNING
-      - "\U000F0E01" # mdi-thermometer-alert, Flash freeze, WARNING
-      - "\U000F0591" # mdi-weather-fog, Fog, ADVISORY
-      - "\U000F0F35" # mdi-weather-partly-snowy-rainy, Freezing drizzle, Freezing rain, WARNING, ADVISORY
-      - "\U000F0F29" # mdi-snowflake-alert, Frost, ADVISORY
-      - "\U000F1A45" # mdi-heat-wave, heat, WARNING
-      - "\U000F0898" # mdi-weather-hurricane, Hurricane, WATCH, WARNING
-      - "\U000F0596" # mdi-weather-pouring, Rainfall, WARNING
-      - "\U000F067E" # mdi-weather-lightning-rainySevere thunderstorm, WATCH, WARNING
-      - "\U000F0598" # mdi-weather-snowy, Snowfall, WARNING
-      - "\U000F0026" # mdi-alert, Snow squall, WATCH, WARNING
-      - "\U000F0F38" # mdi-weather-tornado, Tornado, WATCH, WARNING
-      - "\U000F1C78" # mdi-weather-hurricane-outline, Tropical storm, WATCH, WARNING
-      - "\U000F0F2F" # mdi-weather-cloudy-alert, Weather, ADVISORY, WARNING
-      - "\U000F059D" # mdi-weather-windy, Wind, WARNING
+globals:
+  - id: last_refresh_ms
+    type: uint32_t
+    restore_value: false
+    initial_value: '0'
+  - id: has_refreshed
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+  - id: refresh_requested
+    type: bool
+    restore_value: false
+    initial_value: 'true'
+  - id: ha_connected
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+  - id: draw_fresh
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+  - id: last_draw_fresh
+    type: bool
+    restore_value: false
+    initial_value: 'false'
+  - id: cached_body
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: cached_stamp
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: last_draw_body
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: last_draw_priority
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: recorded_display_refresh
+    type: uint32_t
+    restore_value: false
+    initial_value: '0'
 
-  - file: 'fonts/materialdesignicons-webfont.ttf'
-    id: mdi_font_36pt
-    size: 36
-    glyphs: *mdi-weather-glyphs
+select:
+  - platform: template
+    name: Display Page
+    id: display_page
+    icon: mdi:monitor-dashboard
+    options:
+      - Weather
+      - Forecast
+      - Rain & storms
+    initial_option: Weather
+    optimistic: true
+    restore_value: true
+    set_action:
+      - lambda: id(refresh_requested) = true;
 
-color:
-  - id: color_bg
-    red: 0%
-    green: 0%
-    blue: 0%
-    white: 0%
-  - id: color_text
-    red: 0%
-    green: 0%
-    blue: 0%
-    white: 50%
+number:
+  - platform: template
+    name: Display Refresh Minutes
+    id: refresh_minutes
+    icon: mdi:timer-outline
+    min_value: 3
+    max_value: 60
+    step: 1
+    mode: box
+    unit_of_measurement: min
+    initial_value: 10
+    restore_value: true
+    optimistic: true
+
+switch:
+  - platform: template
+    name: Display Auto Rotate
+    id: auto_rotate
+    icon: mdi:autorenew
+    restore_mode: RESTORE_DEFAULT_OFF
+    optimistic: true
+  - platform: template
+    name: Display Slow Overnight
+    id: slow_at_night
+    icon: mdi:weather-night
+    restore_mode: RESTORE_DEFAULT_ON
+    optimistic: true
+  # Preserve the existing GPIO2 control without a second status LED component.
+  - platform: gpio
+    id: statusLED
+    name: "${esp_name} Status LED"
+    pin: GPIO2
+    restore_mode: ALWAYS_OFF
+
+button:
+  - platform: shutdown
+    name: "${esp_name} Shutdown"
+  - platform: restart
+    name: "${esp_name} Restart"
+  - platform: template
+    name: "${esp_name} Refresh"
+    icon: mdi:update
+    entity_category: config
+    on_press:
+      - lambda: id(refresh_requested) = true;
+  - platform: template
+    name: Next Page
+    icon: mdi:chevron-right
+    on_press:
+      - select.set:
+          id: display_page
+          option: !lambda |-
+            const auto p=id(display_page).current_option();
+            return p=="Weather" ? std::string("Forecast") :
+                   p=="Forecast" ? std::string("Rain & storms") : std::string("Weather");
+  - platform: template
+    name: Previous Page
+    icon: mdi:chevron-left
+    on_press:
+      - select.set:
+          id: display_page
+          option: !lambda |-
+            const auto p=id(display_page).current_option();
+            return p=="Rain & storms" ? std::string("Forecast") :
+                   p=="Forecast" ? std::string("Weather") : std::string("Rain & storms");
+
+text_sensor:
+  - platform: homeassistant
+    id: weather_payload
+    entity_id: sensor.weatherman_data
+    attribute: display_payload
+    internal: true
+  - platform: version
+    name: "${esp_name} ESPHome Version"
+    hide_timestamp: true
+    entity_category: diagnostic
+  - platform: wifi_info
+    ip_address:
+      name: "${esp_name} IP Address"
+      entity_category: diagnostic
+    ssid:
+      name: "${esp_name} Connected SSID"
+      entity_category: diagnostic
+    bssid:
+      name: "${esp_name} Connected BSSID"
+      entity_category: diagnostic
+    mac_address:
+      name: "${esp_name} WiFi Mac Address"
+      entity_category: diagnostic
+
+sensor:
+  - platform: uptime
+    name: "${esp_name} Uptime Sensor"
+    update_interval: 60s
+    entity_category: diagnostic
+  - platform: wifi_signal
+    name: "${esp_name} WiFi RSSI dBm"
+    id: wifisignal
+    update_interval: 60s
+    entity_category: diagnostic
+  - platform: copy
+    source_id: wifisignal
+    name: "${esp_name} Wi-Fi Signal Percentage"
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    filters:
+      - lambda: |-
+          return std::isfinite(x) ? std::max(0.0f,std::min(100.0f,2.0f*(x+100.0f))) : NAN;
+  - platform: template
+    name: "${esp_name} Display Last Update"
+    id: display_last_update
+    device_class: timestamp
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
+    name: "${esp_name} Recorded Display Refresh"
+    id: refresh_count
+    entity_category: diagnostic
+    state_class: total_increasing
+    unit_of_measurement: "Refreshes"
+    accuracy_decimals: 0
+    update_interval: never
+    # This is a since-boot count; no repeated flash writes.
+
+interval:
+  - interval: 15s
+    then:
+      - script.execute: refresh_if_due
+
+script:
+  - id: refresh_if_due
+    mode: single
+    then:
+      - if:
+          condition:
+            api.connected:
+              state_subscription_only: true
+          then:
+            - lambda: id(ha_connected) = true;
+          else:
+            - lambda: id(ha_connected) = false;
+      - lambda: |-
+          // All updates pass through this one scheduler.
+          // The panel keeps its previous image during the first 3 minutes after a reboot.
+          const uint32_t elapsed = millis() - id(last_refresh_ms);
+          if (elapsed < 180000UL) return;
+          auto now = id(ha_time).now();
+          std::string raw = id(weather_payload).has_state() ? id(weather_payload).state : "";
+          std::string body, stamp;
+          bool fresh = false;
+          if (id(ha_connected) && now.is_valid() && raw.size() <= 4096 && raw.compare(0,4,"WM2;")==0) {
+            size_t a=raw.find(';',4), b=a==std::string::npos ? a : raw.find(';',a+1);
+            if (a!=std::string::npos && b!=std::string::npos && a>4 && b>a+1) {
+              std::string epoch=raw.substr(4,a-4);
+              char *end=nullptr;
+              long long ts=strtoll(epoch.c_str(),&end,10);
+              long long age=static_cast<long long>(now.timestamp)-ts;
+              if (end && *end=='\0' && ts>0 && age>=-60 && age<=300) {
+                body=raw.substr(b+1);
+                stamp=raw.substr(a+1,b-a-1);
+                // Require structural markers so a partial/malformed record isn't fresh.
+                fresh=body.compare(0,6,"alert=")==0 && body.find(";date=")!=std::string::npos &&
+                      body.find(";temp=")!=std::string::npos && stamp.size()==5 &&
+                      body.size()>=8 && body.compare(body.size()-8,8,";end=WM2")==0;
+              }
+            }
+          }
+          if (fresh) {
+            id(cached_body)=body;
+            id(cached_stamp)=stamp;
+          }
+          std::string priority;
+          if (fresh) {
+            size_t stop=body.find(';');
+            priority=body.substr(0,stop);
+          }
+          const bool manual=id(refresh_requested) || !id(has_refreshed);
+          const bool changed_status=id(has_refreshed) && fresh!=id(last_draw_fresh);
+          const bool changed_alert=fresh && priority!=id(last_draw_priority);
+          const bool night=now.is_valid() && (now.hour>=22 || now.hour<5);
+          float interval=id(refresh_minutes).state;
+          if (!std::isfinite(interval) || interval<3 || interval>60) interval=10;
+          const uint32_t period=night && id(slow_at_night).state ? 3600000UL :
+            static_cast<uint32_t>(interval*60000.0f);
+          const bool periodic=elapsed>=21600000UL; // At least every 6h, even if unchanged.
+          const bool due=elapsed>=period;
+          const bool changed=fresh && body!=id(last_draw_body);
+          if (!manual && !changed_status && !changed_alert && !periodic &&
+              !(due && (changed || (fresh && id(auto_rotate).state)))) return;
+          if (!manual && !changed_status && !changed_alert && due && fresh &&
+              id(auto_rotate).state) {
+            auto current=id(display_page).current_option();
+            auto call=id(display_page).make_call();
+            call.set_option(current=="Weather" ? "Forecast" : current=="Forecast" ? "Rain & storms" : "Weather");
+            call.perform();
+          }
+          // A stale frame retains the last complete snapshot, with an explicit stale banner.
+          id(draw_fresh)=fresh;
+          id(refresh_requested)=false;
+          id(eink_display).update();
+          id(last_refresh_ms)=millis();
+          id(has_refreshed)=true;
+          id(last_draw_fresh)=fresh;
+          id(last_draw_body)=id(cached_body);
+          id(last_draw_priority)=priority;
+          id(recorded_display_refresh)++;
+          id(refresh_count).publish_state(id(recorded_display_refresh));
+          if (now.is_valid()) id(display_last_update).publish_state(now.timestamp);
 
 display:
   - platform: waveshare_epaper
     id: eink_display
+    model: ${panel_model}
     cs_pin: GPIO15
     dc_pin: GPIO27
     busy_pin: GPIO25
     reset_pin: GPIO26
     update_interval: never
-    model: 4.20in-bV2
     lambda: |-
-      // Map weather states to MDI characters.
-      std::map<std::string, std::string> weather_icon_map
-        {
-          {"cloudy", "\U000F0590"},
-          {"cloudy-alert", "\U000F0F2F"},
-          {"cloudy-arrow-right", "\U000F0E6E"},
-          {"fog", "\U000F0591"},
-          {"hail", "\U000F0592"},
-          {"hazy", "\U000F0F30"},
-          {"hurricane", "\U000F0898"},
-          {"lightning", "\U000F0593"},
-          {"lightning-rainy", "\U000F067E"},
-          {"clear-night", "\U000F0594"},
-          {"night-partly-cloudy", "\U000F0F31"},
-          {"partlycloudy", "\U000F0595"},
-          {"partly-lightning", "\U000F0F32"},
-          {"partly-rainy", "\U000F0F33"},
-          {"partly-snowy", "\U000F0F34"},
-          {"partly-snowy-rainy", "\U000F0F35"},
-          {"pouring", "\U000F0596"},
-          {"rainy", "\U000F0597"},
-          {"snowy", "\U000F0598"},
-          {"snowy-heavy", "\U000F0F36"},
-          {"snowy-rainy", "\U000F067F"},
-          {"sunny", "\U000F0599"},
-          {"sunny-alert", "\U000F0F37"},
-          {"sunny-off", "\U000F14E4"},
-          {"sunset", "\U000F059A"},
-          {"sunset-down", "\U000F059B"},
-          {"sunset-up", "\U000F059C"},
-          {"tornado", "\U000F0F38"},
-          {"windy", "\U000F059D"},
-          {"windy-variant", "\U000F059E"},
-        };
-      std::map<std::string, std::string> moon_icon_map
-        {
-          {"first_quarter", "\U000F0F61"},
-          {"full_moon", "\U000F0F62"},
-          {"last_quarter", "\U000F0F63"},
-          {"new_moon", "\U000F0F64"},
-          {"waning_crescent", "\U000F0F65"},
-          {"waning_gibbous", "\U000F0F66"},
-          {"waxing_crescent", "\U000F0F67"},
-          {"waxing_gibbous", "\U000F0F68"},
-        };
-      std::map<std::string, std::string> warning_icon_map
-        {
-          {"Blizzard", "\U000F0F36"},
-          {"Blowing snow", "\U000F059E"},
-          {"Extreme cold", "\U000F0E04"},
-          {"Flash freeze", "\U000F0E01"},
-          {"Fog", "\U000F0591"},
-          {"Freezing drizzle", "\U000F0F35"},
-          {"Freezing rain", "\U000F0F35"},
-          {"Frost", "\U000F0F29"},
-          {"Heat", "\U000F1A45"},
-          {"Hurricane", "\U000F0898"},
-          {"Rainfall", "\U000F0596"},
-          {"Severe thunderstorm", "\U000F067E"},
-          {"Snowfall", "\U000F0598"},
-          {"Snow squall", "\U000F0026"},
-          {"Tornadao", "\U000F0F38"},
-          {"Tropical storm", "\U000F1C78"},
-          {"Weather", "\U000F0F2F"},
-          {"Wind", "\U000F059D"},
-          {"Winter storm", "\U000F0F36"},
-        };
+      const Color WHITE(0,0,0), BLACK(255,255,255);
+      const Color RED=${render_red} ? Color(255,0,0) : BLACK;
+      const auto page=id(display_page).current_option();
+      const bool live=id(draw_fresh);
+      const std::string body=id(cached_body);
+      it.fill(WHITE);
 
-      // Fill background.
-      it.fill(color_bg);
+      // All values are display-ready ASCII fields from the atomic HA snapshot.
+      // Unknown and missing values remain "-", never zero.
+      auto get=[&](const std::string &key) -> std::string {
+        size_t p=0;
+        while (p<body.size()) {
+          size_t end=body.find(';',p);
+          if (body.compare(p,key.size(),key)==0 && p+key.size()<body.size() && body[p+key.size()]=='=') {
+            return body.substr(p+key.size()+1,end==std::string::npos?end:end-p-key.size()-1);
+          }
+          if (end==std::string::npos) break;
+          p=end+1;
+        }
+        return "";
+      };
+      auto split=[](const std::string &row,int index)->std::string {
+        size_t p=0;
+        for (int i=0;i<index;i++) {
+          p=row.find('|',p);
+          if(p==std::string::npos)return "";
+          ++p;
+        }
+        size_t end=row.find('|',p);
+        return row.substr(p,end==std::string::npos?end:end-p);
+      };
+      auto clean=[](std::string s)->std::string {
+        if(s.empty()||s=="unknown"||s=="unavailable"||s=="None"||s=="null")return "-";
+        for(char &c:s) if(static_cast<unsigned char>(c)<32||static_cast<unsigned char>(c)>126)c=' ';
+        return s;
+      };
+      auto with_unit=[&](const std::string &s,const std::string &unit)->std::string {
+        auto v=clean(s); return v=="-"?v:v+unit;
+      };
+      auto numeric=[](const std::string &s)->float {
+        if(s.empty()||s=="-")return NAN;
+        char *end=nullptr;
+        float f=strtof(s.c_str(),&end);
+        return end && end!=s.c_str() && *end=='\0' && std::isfinite(f)?f:NAN;
+      };
+      auto fit=[&](int x,int y,auto *font, Color c, TextAlign align,int maxw,std::string s) {
+        int bx,by,w,h;
+        it.get_text_bounds(0,0,s.c_str(),font,TextAlign::TOP_LEFT,&bx,&by,&w,&h);
+        if(w>maxw) {
+          while(!s.empty()) {
+            size_t pos=s.size()-1;
+            while(pos>0&&(static_cast<unsigned char>(s[pos])&0xC0)==0x80)--pos;
+            s.erase(pos);
+            std::string t=s+"...";
+            it.get_text_bounds(0,0,t.c_str(),font,TextAlign::TOP_LEFT,&bx,&by,&w,&h);
+            if(w<=maxw) {s=t;break;}
+          }
+        }
+        it.print(x,y,font,c,align,s.c_str());
+      };
+      auto left=[&](int x,int y,auto *f,const std::string &s,Color c=Color(255,255,255)){it.print(x,y,f,c,TextAlign::TOP_LEFT,s.c_str());};
+      auto right=[&](int x,int y,auto *f,const std::string &s,Color c=Color(255,255,255)){it.print(x,y,f,c,TextAlign::TOP_RIGHT,s.c_str());};
+      auto center=[&](int x,int y,auto *f,const std::string &s,Color c=Color(255,255,255)){it.print(x,y,f,c,TextAlign::TOP_CENTER,s.c_str());};
+      auto hline=[&](int y){it.line(10,y,389,y,BLACK);};
+      auto metric=[&](int x,int y,int w,const std::string &label,const std::string &value,Color c=Color(255,255,255)){
+        fit(x,y,id(f_12),BLACK,TextAlign::TOP_LEFT,w,label);
+        fit(x,y+14,id(f_b19),c,TextAlign::TOP_LEFT,w,value);
+      };
+      auto weather_label = [](const std::string &c) -> std::string {
+        if (c=="sunny") return "Sunny";
+        if (c=="clear-night") return "Clear night";
+        if (c=="partlycloudy" || c=="partly-cloudy") return "Partly cloudy";
+        if (c=="night-partly-cloudy") return "Partly cloudy";
+        if (c=="cloudy") return "Cloudy";
+        if (c=="rainy") return "Rain";
+        if (c=="pouring") return "Heavy rain";
+        if (c=="lightning" || c=="lightning-rainy") return "Thunderstorms";
+        if (c=="fog") return "Fog";
+        if (c=="windy" || c=="windy-variant") return "Windy";
+        if (c=="snowy" || c=="snowy-rainy") return "Snow";
+        if (c=="hail") return "Hail";
+        if (c=="exceptional") return "Exceptional";
+        return "Condition unavailable";
+      };
+      auto weather_icon = [&](int x, int y, int size, const std::string &c) {
+        auto X = [&](int a) { return x + a*size/64; };
+        auto Y = [&](int a) { return y + a*size/64; };
+        auto R = [&](int a) { return std::max(1, a*size/64); };
+        auto line = [&](int a, int b, int d, int e, Color col = Color(255,255,255)) {
+          int t=std::max(1,size/25);
+          for(int k=0;k<t;k++) it.line(X(a),Y(b)+k,X(d),Y(e)+k,col);
+        };
+        auto disc = [&](int a,int b,int r,Color col) { it.filled_circle(X(a),Y(b),R(r),col); };
+        auto sun = [&](int cx,int cy,int r) {
+          disc(cx,cy,r,BLACK); disc(cx,cy,r-3,WHITE);
+          for(int i=0;i<8;i++){
+            float a=i*0.78539816f;
+            line(cx+int((r+4)*std::cos(a)), cy+int((r+4)*std::sin(a)),
+                 cx+int((r+10)*std::cos(a)),cy+int((r+10)*std::sin(a)));
+          }
+        };
+        auto cloud = [&](int dy) {
+          disc(17,32+dy,12,BLACK); disc(31,22+dy,16,BLACK); disc(48,32+dy,12,BLACK);
+          it.filled_rectangle(X(17),Y(32+dy),R(31),R(12),BLACK);
+          disc(17,32+dy,9,WHITE); disc(31,22+dy,13,WHITE); disc(48,32+dy,9,WHITE);
+          it.filled_rectangle(X(17),Y(32+dy),R(31),R(9),WHITE);
+        };
+        if(c=="sunny"){sun(32,32,15);return;}
+        if(c=="clear-night"){
+          disc(30,31,23,BLACK); disc(40,23,21,WHITE); return;
+        }
+        if(c=="partlycloudy"||c=="partly-cloudy"){sun(23,23,11);cloud(12);return;}
+        if(c=="night-partly-cloudy"){disc(22,22,16,BLACK);disc(30,14,15,WHITE);cloud(12);return;}
+        if(c=="cloudy"){cloud(5);return;}
+        if(c=="rainy"||c=="pouring"||c=="lightning"||c=="lightning-rainy"||
+           c=="snowy"||c=="snowy-rainy"||c=="hail"){
+          cloud(-4);
+          if(c=="lightning"||c=="lightning-rainy"){
+            line(35,38,25,51,RED); line(25,51,37,51,RED); line(37,51,29,62,RED);
+          } else if(c=="snowy"||c=="snowy-rainy"||c=="hail"){
+            for(int a=17;a<=47;a+=15){line(a-3,48,a+3,54);line(a-3,54,a+3,48);}
+          } else {
+            for(int a=19;a<=49;a+=15) line(a,47,a-6,59);
+          }
+          return;
+        }
+        if(c=="fog"){cloud(-5);line(10,47,54,47);line(16,55,48,55);return;}
+        if(c=="windy"||c=="windy-variant"){
+          line(6,17,49,17);line(12,30,58,30);line(6,43,43,43);return;
+        }
+        if(size<20) center(x+size/2,y+size/5,id(f_b12),"?",c=="exceptional"?RED:BLACK);
+        else center(x+size/2,y+size/5,id(f_b19),"?",c=="exceptional"?RED:BLACK);
+      };
 
-      // Show loading screen before data is received.
-      if (id(initial_data_received) == false) {
-        it.printf(200, 150, id(Medium_14pt), color_text, TextAlign::TOP_CENTER, "WAITING FOR DATA...");
+      const bool have_data=!body.empty();
+      const auto date=clean(get("date"));
+      const std::string title=page=="Forecast"?"Tamworth / Forecast":page=="Rain & storms"?"Tamworth / Rain":"Tamworth";
+      left(10,8,id(f_b22),title);
+      right(390,11,id(f_12),date);
+      hline(34);
+
+      const auto warnings=get("warnings");
+      const float count=numeric(get("warning_count"));
+      const float known=numeric(get("warning_known"));
+      const bool storm=get("lightning")=="on";
+      const bool active=std::isfinite(count)&&count>0;
+      const bool coverage=std::isfinite(known)&&known==13;
+      const auto first_warning=split(warnings,0);
+      const bool heat=get("hot")=="on";
+      const float uv=numeric(get("uv"));
+      auto notice=[&](){
+        std::string s;
+        if(!live) s=have_data?"STALE DATA - check HA connection":"Waiting for Home Assistant data";
+        else if(active) {
+          s="BoM: "+first_warning;
+          if(count>1)s+=" +"+std::to_string(static_cast<int>(count)-1);
+          if(storm)s+=" / Lightning";
+        } else if(storm)s="Lightning detected nearby";
+        else if(!coverage)s="BoM warnings: incomplete data";
+        else s="No active BoM warnings";
+        bool alert=!live||active||storm||!coverage;
+        if(alert)it.filled_rectangle(10,259,3,16,RED);
+        fit(alert?18:10,259,id(f_b15),alert?RED:BLACK,TextAlign::TOP_LEFT,alert?370:379,s);
+      };
+      auto forecast_hour=[&](int cx,int y,int width,int i){
+        const auto row=get("h"+std::to_string(i));
+        center(cx,y,id(f_12),clean(split(row,0)));
+        weather_icon(cx-12,y+14,24,split(row,1));
+        center(cx,y+39,id(f_b15),with_unit(split(row,2),"°"));
+        fit(cx,y+56,id(f_12),BLACK,TextAlign::TOP_CENTER,width,with_unit(split(row,3),"%"));
+      };
+
+      if(!have_data) {
+        center(200,103,id(f_b22),"Waiting for weather data",RED);
+        center(200,135,id(f_15),"Check Home Assistant and the");
+        center(200,154,id(f_15),"Weatherman Data sensor.");
+      } else if(page=="Forecast") {
+        left(10,40,id(f_b15),"Next hours");
+        right(390,42,id(f_12),clean(get("hsource")));
+        for(int i=0;i<6;i++){
+          forecast_hour(42+i*63,57,60,i);
+          if(i<5)it.line(73+i*63,57,73+i*63,124,BLACK);
+        }
+        hline(127);
+        left(10,132,id(f_b15),"Five-day outlook");
+        right(390,134,id(f_12),clean(get("dsource")));
+        right(241,151,id(f_12),"High");
+        right(301,151,id(f_12),"Low");
+        right(389,151,id(f_12),"Rain");
+        for(int i=0;i<5;i++){
+          const auto row=get("d"+std::to_string(i));
+          int y=166+17*i;
+          // Text conditions stay legible at this small row height.
+          left(10,y,id(f_12),clean(split(row,0)));
+          fit(78,y,id(f_12),BLACK,TextAlign::TOP_LEFT,116,weather_label(split(row,1)));
+          right(241,y,id(f_b12),with_unit(split(row,2),"°"));
+          right(301,y,id(f_12),with_unit(split(row,3),"°"));
+          right(389,y,id(f_12),with_unit(split(row,4),"%"));
+        }
+      } else if(page=="Rain & storms") {
+        left(10,40,id(f_b15),"Rainfall");
+        right(390,42,id(f_12),with_unit(get("rain_rate")," mm/h"));
+        metric(10,60,180,"Today",with_unit(get("rain_today")," mm"));
+        metric(207,60,180,"This week",with_unit(get("rain_week")," mm"));
+        metric(10,102,180,"This month",with_unit(get("rain_month")," mm"));
+        metric(207,102,180,"This year",with_unit(get("rain_year")," mm"));
+        hline(143);
+        left(10,150,id(f_b15),"Lightning");
+        right(390,151,id(f_12),storm?"Nearby":get("lightning")=="off"?"No nearby alert":"Status unknown",storm?RED:BLACK);
+        metric(10,170,119,"Last hour",clean(get("lightning_hour")),storm?RED:BLACK);
+        metric(139,170,119,"Last 3 hours",clean(get("lightning_three")),storm?RED:BLACK);
+        metric(268,170,122,"Last distance",with_unit(get("distance")," km"),storm?RED:BLACK);
+        left(10,212,id(f_12),"Last strike");
+        right(390,211,id(f_b15),clean(get("strike")));
+        left(10,233,id(f_12),"BoM reporting");
+        right(390,233,id(f_b15),clean(get("warning_known"))+"/13 sensors");
       } else {
-
-        // Weather Section
-        it.printf(200, 4, id(Bold_24pt), color_text, TextAlign::TOP_CENTER, "Tamworth Weather");
-
-
-        // ----------------------------------------------------------------------------------- WEATHER STATE ICON
-        it.printf(57, 76, id(mdi_font_36pt), color_text, TextAlign::BASELINE_CENTER, "%s", weather_icon_map[id(weather_condition_now).state.c_str()].c_str());
-
-        // ----------------------------------------------------------------------------------- WARNINGS
-        if(id(weather_alert).has_state ()) {
-            if(id(weather_alert).state != "") {
-              it.printf(10, 81, id(mdi_font_22pt), color_text, TextAlign::BASELINE_LEFT, "\U000F0026");
-              it.printf(10, 90, id(Medium_10pt), color_text, TextAlign::BASELINE_LEFT, id(weather_alert).state.c_str());
-            }
+        const std::string cond=get("condition");
+        weather_icon(10,42,51,cond);
+        fit(67,42,id(f_b42),heat?RED:BLACK,TextAlign::TOP_LEFT,167,with_unit(get("temp"),"°C"));
+        fit(10,92,id(f_b15),BLACK,TextAlign::TOP_LEFT,143,weather_label(cond));
+        fit(10,110,id(f_12),BLACK,TextAlign::TOP_LEFT,212,"Feels "+with_unit(get("feels"),"°C"));
+        const std::string trend=get("trend");
+        if(trend=="rising"||trend=="falling"||trend=="steady")
+          fit(229,91,id(f_12),trend=="rising"?RED:BLACK,TextAlign::TOP_RIGHT,85,
+              trend=="rising"?"Rising":trend=="falling"?"Falling":"Steady");
+        it.line(236,42,236,123,BLACK);
+        left(246,46,id(f_12),"High / low");
+        fit(390,44,id(f_b15),BLACK,TextAlign::TOP_RIGHT,80,with_unit(get("high"),"°")+"/"+with_unit(get("low"),"°"));
+        left(246,72,id(f_12),"Wind");
+        fit(390,70,id(f_b15),BLACK,TextAlign::TOP_RIGHT,106,clean(get("wind")));
+        left(246,98,id(f_12),"Humidity");
+        fit(390,96,id(f_b15),BLACK,TextAlign::TOP_RIGHT,70,with_unit(get("humidity"),"%"));
+        hline(128);
+        left(10,133,id(f_b15),"Next hours");
+        right(390,135,id(f_12),clean(get("hsource")));
+        for(int i=0;i<4;i++) {
+          forecast_hour(57+i*95,149,90,i);
+          if(i<3)it.line(104+i*95,149,104+i*95,214,BLACK);
         }
-
-        // ----------------------------------------------------------------------------------- CURRENT TEMPERATURE
-        it.printf(215, 90, id(Bold_60pt), color_text, TextAlign::BASELINE_RIGHT, "%2.1f", id(weather_temperature).state);
-        it.printf(218, 40, id(Bold_24pt), color_text, TextAlign::TOP_LEFT, "°C");
-
-        if(id(temp_trend).has_state ()) {
-          if(id(temp_trend).state == "on") {
-            it.printf(218, 90, id(mdi_font_22pt), color_text, TextAlign::BASELINE_LEFT, "\U000F0E03");
-          } else if(id(temp_trend).state == "off") {
-            it.printf(218, 90, id(mdi_font_22pt), color_text, TextAlign::BASELINE_LEFT, "\U000F0E02");
-          }
-        }
-
-        // ----------------------------------------------------------------------------------- WIND
-        if(id(wind_speed).has_state ()) {
-          it.printf(280, 76, id(mdi_font_36pt), color_text, TextAlign::BASELINE_CENTER, "\U000F15FA");
-          it.printf(280, 90, id(Medium_12pt), color_text, TextAlign::BASELINE_CENTER, "%2.0f kmh", id(wind_speed).state);
-        }
-
-        // ----------------------------------------------------------------------------------- WIND DIRECTION
-        if(id(wind_bearing).has_state ()) {
-          it.printf(350, 76, id(mdi_font_36pt), color_text, TextAlign::BASELINE_CENTER, "\U000F018C");
-          if (id(wind_bearing).state > 337.5) {
-              it.printf(350, 42, id(Medium_12pt), color_text, TextAlign::BASELINE_CENTER, "N");
-          } else if(id(wind_bearing). state > 292.5) {
-              it.printf(338, 45, id(Medium_12pt), color_text, TextAlign::CENTER_RIGHT, "NW");
-          } else if(id(wind_bearing). state > 247.5) {
-              it.printf(330, 62, id(Medium_12pt), color_text, TextAlign::CENTER_RIGHT, "W");
-          } else if(id(wind_bearing). state > 202.5) {
-              it.printf(338, 78, id(Medium_12pt), color_text, TextAlign::CENTER_RIGHT, "SW");
-          } else if(id(wind_bearing). state > 157.5) {
-              it.printf(350, 90, id(Medium_12pt), color_text, TextAlign::BASELINE_CENTER, "S");
-          } else if(id(wind_bearing). state > 112.5) {
-              it.printf(362, 78, id(Medium_12pt), color_text, TextAlign::CENTER_LEFT, "SE");
-          } else if(id(wind_bearing). state > 67.5) {
-              it.printf(370, 62, id(Medium_12pt), color_text, TextAlign::CENTER_LEFT, "E");
-          } else if(id(wind_bearing). state > 22.5) {
-              it.printf(362, 45, id(Medium_12pt), color_text, TextAlign::CENTER_LEFT, "NE");
-          } else if(id(wind_bearing). state >= 0) {
-              it.printf(350, 42, id(Medium_12pt), color_text, TextAlign::BASELINE_CENTER, "N");
-          }
-        }
-
-        // ----------------------------------------------------------------------------------- LINE
-        it.filled_rectangle(10, 100, 380, 2, color_text);
-
-        // ----------------------------------------------------------------------------------- FORECAST
-
-        it.printf(57, 110, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "%s", id(weather_timestamp_0).state.c_str());
-        it.printf(57, 128, id(mdi_font_36pt), color_text, TextAlign::TOP_CENTER, "%s", weather_icon_map[id(weather_condition_0).state.c_str()].c_str());
-        it.printf(57, 166, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "%2.0f°C", id(weather_temperature_0).state);
-
-        it.printf(114, 110, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "%s", id(weather_timestamp_1).state.c_str());
-        it.printf(114, 128, id(mdi_font_36pt), color_text, TextAlign::TOP_CENTER, "%s", weather_icon_map[id(weather_condition_1).state.c_str()].c_str());
-        it.printf(114, 166, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "%2.0f°C", id(weather_temperature_1).state);
-
-        it.printf(171, 110, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "%s", id(weather_timestamp_2).state.c_str());
-        it.printf(171, 128, id(mdi_font_36pt), color_text, TextAlign::TOP_CENTER, "%s", weather_icon_map[id(weather_condition_2).state.c_str()].c_str());
-        it.printf(171, 166, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "%2.0f°C", id(weather_temperature_2).state);
-
-        it.printf(228, 110, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "%s", id(weather_timestamp_3).state.c_str());
-        it.printf(228, 128, id(mdi_font_36pt), color_text, TextAlign::TOP_CENTER, "%s", weather_icon_map[id(weather_condition_3).state.c_str()].c_str());
-        it.printf(228, 166, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "%2.0f°C", id(weather_temperature_3).state);
-
-        // ----------------------------------------------------------------------------------- AQHI
-        if(id(aqhi).has_state ()) {
-          it.printf(285, 110, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "AQI");
-          it.printf(285, 128, id(mdi_font_36pt), color_text, TextAlign::TOP_CENTER, "\U000F0D43");
-          it.printf(285, 166, id(Medium_12pt), color_text, TextAlign::TOP_RIGHT, "%2.1f", id(aqhi).state);
-          if (id(aqhi).state <= 3) {
-              // Low Risk # 1-3  Low health risk
-              it.printf(286, 166, id(Medium_12pt), color_text, TextAlign::TOP_LEFT, "(L)");
-          } else if (id(aqhi).state  <= 6) {
-              //Moderate Rsik # 4-6  Moderate health risk
-              it.printf(286, 166, id(Medium_12pt), color_text, TextAlign::TOP_LEFT, "(M)");
-          } else if (id(aqhi).state  <= 10) {
-              //High Risk # 7-10  High health risk
-              it.printf(286, 166, id(Medium_12pt), color_text, TextAlign::TOP_LEFT, "(H)");
-          } else {
-              //Extreme # 10 +  Very high health risk
-              it.printf(286, 166, id(Medium_12pt), color_text, TextAlign::TOP_LEFT, "(E)");
-          }
-        }
-
-        // ----------------------------------------------------------------------------------- UV INDEX
-        if(id(uv_index).has_state ()) {
-          it.printf(343, 110, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "UV Index");
-          it.printf(343, 128, id(mdi_font_36pt), color_text, TextAlign::TOP_CENTER, "\U000F0F37");
-          it.printf(343, 166, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "%2.0f", id(uv_index).state);
-        }
-
-        // ----------------------------------------------------------------------------------- LINE
-        it.filled_rectangle(10, 186, 380, 2, color_text);
-
-        // ----------------------------------------------------------------------------------- VISIBILITY
-        if(id(visibility).has_state ()) {
-          it.printf(66, 196, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "Visibility");
-          it.printf(66, 214, id(mdi_font_36pt), color_text, TextAlign::TOP_CENTER, "\U000F00A5");
-          it.printf(66, 252, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "%2.1f km", id(visibility).state);
-        }
-
-        // ----------------------------------------------------------------------------------- HUMIDITY
-        if(id(humidity).has_state ()) {
-          it.printf(133, 196, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "Humidity");
-          it.printf(133, 214, id(mdi_font_36pt), color_text, TextAlign::TOP_CENTER, "\U000F058E");
-          it.printf(133, 252, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "%2.0f %%", id(humidity).state);
-        }
-
-        // ----------------------------------------------------------------------------------- PRESSURE
-        if(id(barometric_pressure).has_state ()) {
-          // pressure trend
-          it.printf(200, 196, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "Pressure");
-          if(id(pressure_trend).state == "rising") {
-            it.printf(200, 214, id(mdi_font_36pt), color_text, TextAlign::TOP_CENTER, "\U000F0535");
-          } else if(id(pressure_trend).state == "falling") {
-            it.printf(200, 214, id(mdi_font_36pt), color_text, TextAlign::TOP_CENTER, "\U000F0533");
-          }
-          it.printf(200, 252, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "%2.0f hPa", id(barometric_pressure).state);
-        }
-
-        if(id(sun_position).state == "above_horizon") {
-          // ------------------------------------------------------------------------------------ SUNSET
-          it.printf(267, 196, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "Sunset");
-          it.printf(267, 214, id(mdi_font_36pt), color_text, TextAlign::TOP_CENTER, "\U000F059B");
-          it.printf(267, 252, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "%s", id(sunset_time).state.c_str());
-        } else {
-          // ----------------------------------------------------------------------------------- SUNRISE
-          it.printf(267, 196, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "Sunrise");
-          it.printf(267, 214, id(mdi_font_36pt), color_text, TextAlign::TOP_CENTER, "\U000F059C");
-          it.printf(267, 252, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "%s", id(sunrise_time).state.c_str());
-        }
-
-        // ------------------------------------------------------------------------------------- MOON PHASE ICON
-        if(id(moon_phase).has_state ()) {
-          if(id(moon_phase).state.c_str() == "new_moon") {
-            id(moon_phase_text) = "New Moon";
-          } else if(id(moon_phase).state == "waxing_crescent") {
-            id(moon_phase_text) = "Waxing Crescent";
-          } else if(id(moon_phase).state == "first_quarter") {
-            id(moon_phase_text) = "First Quarter";
-          } else if(id(moon_phase).state == "waxing_gibbous") {
-            id(moon_phase_text) = "Waxing Gibbous";
-          } else if(id(moon_phase).state == "full_moon") {
-            id(moon_phase_text) = "Full Moon";
-          } else if(id(moon_phase).state == "waning_gibbous") {
-            id(moon_phase_text) = "Waning Gibbous";
-          } else if(id(moon_phase).state == "last_quarter") {
-            id(moon_phase_text) = "Last Quarter";
-          } else if(id(moon_phase).state == "waning_crescent") {
-            id(moon_phase_text) = "Waning Crescent";
-          } else {
-            id(moon_phase_text) = "Unknown";
-          }
-
-          it.printf(334, 196, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "Moon Phase");
-          it.printf(334, 214, id(mdi_font_36pt), color_text, TextAlign::TOP_CENTER, "%s", moon_icon_map[id(moon_phase).state.c_str()].c_str());
-          it.printf(334, 252, id(Medium_12pt), color_text, TextAlign::TOP_CENTER, "%s", id(moon_phase_text).c_str());
-        }
-
-        // ------------------------------------------------------------------------------------- LINE
-        it.filled_rectangle(10, 272, 380, 2, color_text);
-
-        // ----------------------------------------------------------------------------------- WiFi
-        if(id(wifisignal).has_state ()) {
-          if (id(wifisignal).state >= -50) {
-              // Excellent # mdi-wifi-strength-4 "\U000F0928" 255, 230
-              it.printf(350, 285, id(mdi_font_22pt), color_text, TextAlign::CENTER, "\U000F0928");
-          } else if (id(wifisignal).state  >= -60) {
-              //Good # mdi-wifi-strength-3 "\U000F0925"
-              it.printf(350, 285, id(mdi_font_22pt), color_text, TextAlign::CENTER, "\U000F0925");
-          } else if (id(wifisignal).state  >= -67) {
-              //Fair # mdi-wifi-strength-2 "\U000F0922"
-              it.printf(350, 285, id(mdi_font_22pt), color_text, TextAlign::CENTER, "\U000F0922");
-          } else if (id(wifisignal).state  >= -70) {
-              //Weak # mdi-wifi-strength-1 "\U000F091F"
-              it.printf(350, 285, id(mdi_font_22pt), color_text, TextAlign::CENTER, "\U000F091F");
-          } else {
-              //Unlikely working signal # mdi-wifi-strength-alert-outline "\U000F092B"
-              it.printf(350, 285, id(mdi_font_22pt), color_text, TextAlign::CENTER, "\U000F092B");
-          }
-        }
-          // Refresh Timestamp
-          // Code by EnsconcE from https://community.home-assistant.io/t/esphome-show-time/348903
-          char str[40];
-          time_t currTime = id(ntp).now().timestamp;
-          strftime(str, sizeof(str), "%A %B %d, %Y at %I:%M %p", localtime(&currTime));
-          it.printf(200, 285, id(Medium_12pt), color_text, TextAlign::CENTER, "%s", str);
+        hline(217);
+        // A compact strip for the most useful secondary observations.
+        const std::string pressure=with_unit(get("pressure")," hPa");
+        auto pressuretrend=get("pressure_trend");
+        if(pressure!="-"&&pressuretrend=="rising")pressuretrend=" +";
+        else if(pressure!="-"&&pressuretrend=="falling")pressuretrend=" -";
+        else pressuretrend="";
+        fit(10,222,id(f_b12),BLACK,TextAlign::TOP_LEFT,132,"Rain "+with_unit(get("rain_today")," mm"));
+        fit(200,222,id(f_b12),BLACK,TextAlign::TOP_CENTER,114,pressure+pressuretrend);
+        fit(390,222,id(f_b12),std::isfinite(uv)&&uv>=8?RED:BLACK,TextAlign::TOP_RIGHT,90,"UV "+clean(get("uv")));
+        fit(10,239,id(f_12),BLACK,TextAlign::TOP_LEFT,130,"Rise "+clean(get("sunrise")));
+        fit(200,239,id(f_12),BLACK,TextAlign::TOP_CENTER,120,"Set "+clean(get("sunset")));
+        fit(390,239,id(f_12),BLACK,TextAlign::TOP_RIGHT,95,"AQI "+clean(get("aqi")));
       }
+      hline(255);
+      notice();
+      hline(279);
+      fit(10,284,id(f_12),live?BLACK:RED,TextAlign::TOP_LEFT,190,have_data?"Data "+clean(id(cached_stamp)):"No snapshot");
+      const std::string footer=page=="Forecast"?"2/3 Forecast":page=="Rain & storms"?"3/3 Rain & storms":"1/3 Weather";
+      fit(390,284,id(f_12),BLACK,TextAlign::TOP_RIGHT,180,footer);
+
+font:
+  - file:
+      type: gfonts
+      family: Roboto
+      weight: 400
+    id: f_12
+    size: 12
+    glyphs: [' ', '!', '"', '#', $, '%', '&', '''', (, ), '*', +, ',', '-', ., /, '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ':', ;, <, '=', '>', '?', '@', A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, '[', \, ']', ^, _, '`', a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, '{', '|', '}', '~', °]
+  - file:
+      type: gfonts
+      family: Roboto
+      weight: 700
+    id: f_b12
+    size: 12
+    glyphs: [' ', '!', '"', '#', $, '%', '&', '''', (, ), '*', +, ',', '-', ., /, '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ':', ;, <, '=', '>', '?', '@', A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, '[', \, ']', ^, _, '`', a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, '{', '|', '}', '~', °]
+  - file:
+      type: gfonts
+      family: Roboto
+      weight: 400
+    id: f_15
+    size: 15
+    glyphs: [' ', '!', '"', '#', $, '%', '&', '''', (, ), '*', +, ',', '-', ., /, '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ':', ;, <, '=', '>', '?', '@', A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, '[', \, ']', ^, _, '`', a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, '{', '|', '}', '~', °]
+  - file:
+      type: gfonts
+      family: Roboto
+      weight: 700
+    id: f_b15
+    size: 15
+    glyphs: [' ', '!', '"', '#', $, '%', '&', '''', (, ), '*', +, ',', '-', ., /, '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ':', ;, <, '=', '>', '?', '@', A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, '[', \, ']', ^, _, '`', a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, '{', '|', '}', '~', °]
+  - file:
+      type: gfonts
+      family: Roboto
+      weight: 700
+    id: f_b19
+    size: 19
+    glyphs: [' ', '!', '"', '#', $, '%', '&', '''', (, ), '*', +, ',', '-', ., /, '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ':', ;, <, '=', '>', '?', '@', A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, '[', \, ']', ^, _, '`', a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, '{', '|', '}', '~', °]
+  - file:
+      type: gfonts
+      family: Roboto
+      weight: 700
+    id: f_b22
+    size: 22
+    glyphs: [' ', '!', '"', '#', $, '%', '&', '''', (, ), '*', +, ',', '-', ., /, '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ':', ;, <, '=', '>', '?', '@', A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z, '[', \, ']', ^, _, '`', a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, '{', '|', '}', '~', °]
+  - file:
+      type: gfonts
+      family: Roboto
+      weight: 700
+    id: f_b42
+    size: 42
+    glyphs: [' ', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', ., '-', °, C]

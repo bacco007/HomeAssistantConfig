@@ -48,10 +48,10 @@ _Stats as at 07:35, unknown_
 | Stat | Qty |
 | ---|--- |
 | HA Version | 2027.1.0b0 |
-| No. Integrations | 216 |
-| No. Custom Integrations | 90 |
-| No. Entities | 6328 |
-| No. Sensors | 4593 |
+| No. Integrations | 217 |
+| No. Custom Integrations | 91 |
+| No. Entities | 6299 |
+| No. Sensors | 4583 |
 | No. Automations | 98 |
 
 <details>
@@ -62,8 +62,8 @@ Type | Qty
 Air quality | 0
 Alarm control panels | 0
 Areas | 9
-Binary sensors | 376
-Buttons | 130
+Binary sensors | 378
+Buttons | 129
 Calendars | 105
 Cameras | 0
 Climate | 3
@@ -71,7 +71,7 @@ Covers | 0
 Dates | 0
 Date/times | 0
 Device trackers | 84
-Devices | 646
+Devices | 650
 Fans | 4
 Humidifiers | 0
 Images | 5
@@ -79,19 +79,19 @@ Input booleans | 32
 Input buttons | 0
 Input date/times | 3
 Input numbers | 24
-Input selects | 6
+Input selects | 7
 Input texts | 9
 Lights | 17
 Locks | 0
-Media players | 17
+Media players | 16
 Numbers | 59
-Persistent notifications | 4
+Persistent notifications | 5
 Persons | 4
 Remotes | 8
 Scenes | 2
 Scripts | 20
 Selects | 44
-Sensors | 4593
+Sensors | 4583
 Sirens | 0
 Speech-to-text | 1
 Suns | 1
@@ -99,7 +99,7 @@ Switches | 147
 Texts | 15
 Times | 0
 Text-to-speech | 1
-Update | 209
+Update | 210
 Vacuums | 0
 Water heaters | 0
 Weather | 13
@@ -115,7 +115,7 @@ Zones | 4
 Here is a list of all the integrations I use, including any Custom Components (which are also listed below)
 
 
-<details><summary>705 Integrations</summary>
+<details><summary>717 Integrations</summary>
 
 | Name |
 | --- |
@@ -213,6 +213,7 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [browser_mod.sensor](https://www.home-assistant.io/components/browser_mod.sensor) |
 | [bubble_card_tools](https://www.home-assistant.io/components/bubble_card_tools) |
 | [bureau_of_meteorology](https://www.home-assistant.io/components/bureau_of_meteorology) |
+| [bureau_of_meteorology.binary_sensor](https://www.home-assistant.io/components/bureau_of_meteorology.binary_sensor) |
 | [bureau_of_meteorology.sensor](https://www.home-assistant.io/components/bureau_of_meteorology.sensor) |
 | [bureau_of_meteorology.weather](https://www.home-assistant.io/components/bureau_of_meteorology.weather) |
 | [button](https://www.home-assistant.io/components/button) |
@@ -365,6 +366,8 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [health_bridge](https://www.home-assistant.io/components/health_bridge) |
 | [health_bridge.device_tracker](https://www.home-assistant.io/components/health_bridge.device_tracker) |
 | [health_bridge.sensor](https://www.home-assistant.io/components/health_bridge.sensor) |
+| [health_coach](https://www.home-assistant.io/components/health_coach) |
+| [health_coach.sensor](https://www.home-assistant.io/components/health_coach.sensor) |
 | [here_travel_time](https://www.home-assistant.io/components/here_travel_time) |
 | [here_travel_time.sensor](https://www.home-assistant.io/components/here_travel_time.sensor) |
 | [history](https://www.home-assistant.io/components/history) |
@@ -596,7 +599,17 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [slack.notify](https://www.home-assistant.io/components/slack.notify) |
 | [slack.sensor](https://www.home-assistant.io/components/slack.sensor) |
 | [smartthinq_sensors](https://www.home-assistant.io/components/smartthinq_sensors) |
+| [smartthinq_sensors.binary_sensor](https://www.home-assistant.io/components/smartthinq_sensors.binary_sensor) |
+| [smartthinq_sensors.button](https://www.home-assistant.io/components/smartthinq_sensors.button) |
+| [smartthinq_sensors.climate](https://www.home-assistant.io/components/smartthinq_sensors.climate) |
+| [smartthinq_sensors.fan](https://www.home-assistant.io/components/smartthinq_sensors.fan) |
+| [smartthinq_sensors.humidifier](https://www.home-assistant.io/components/smartthinq_sensors.humidifier) |
+| [smartthinq_sensors.light](https://www.home-assistant.io/components/smartthinq_sensors.light) |
 | [smartthinq_sensors.number](https://www.home-assistant.io/components/smartthinq_sensors.number) |
+| [smartthinq_sensors.select](https://www.home-assistant.io/components/smartthinq_sensors.select) |
+| [smartthinq_sensors.sensor](https://www.home-assistant.io/components/smartthinq_sensors.sensor) |
+| [smartthinq_sensors.switch](https://www.home-assistant.io/components/smartthinq_sensors.switch) |
+| [smartthinq_sensors.water_heater](https://www.home-assistant.io/components/smartthinq_sensors.water_heater) |
 | [solar_illuminance](https://www.home-assistant.io/components/solar_illuminance) |
 | [solar_illuminance.sensor](https://www.home-assistant.io/components/solar_illuminance.sensor) |
 | [solcast_solar](https://www.home-assistant.io/components/solcast_solar) |
@@ -627,7 +640,6 @@ Here is a list of all the integrations I use, including any Custom Components (w
 | [spook.time](https://www.home-assistant.io/components/spook.time) |
 | [spook.update](https://www.home-assistant.io/components/spook.update) |
 | [sports_ticker](https://www.home-assistant.io/components/sports_ticker) |
-| [sports_ticker.sensor](https://www.home-assistant.io/components/sports_ticker.sensor) |
 | [sportsradar](https://www.home-assistant.io/components/sportsradar) |
 | [sportsradar.sensor](https://www.home-assistant.io/components/sportsradar.sensor) |
 | [spotify](https://www.home-assistant.io/components/spotify) |

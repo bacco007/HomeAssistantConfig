@@ -538,7 +538,7 @@ def _env_settings_url(base_url: str, env_id: int) -> str | None:
 
 
 def _schedules_url(base_url: str) -> str | None:
-    return _section_url(base_url, "settings/schedules")
+    return _section_url(base_url, "schedules")
 
 
 # --------------------------------------------------------------------------- #

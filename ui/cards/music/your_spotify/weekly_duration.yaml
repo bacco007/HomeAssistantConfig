@@ -1,5 +1,6 @@
 ---
 type: custom:statistics-graph-chart-card
+height: 155
 title: This week · daily minutes
 group_by: date
 hours_to_show: 168

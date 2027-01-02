@@ -13,7 +13,7 @@ entities:
       colorscale: Greens
       colors: $ex (hass.states["sensor.thomas_baxter_all_time_top_artist"]?.attributes.items ?? []).map(r=>r.plays)
 layout:
-  height: 350
+  height: 230
   margin:
     l: 5
     r: 5

@@ -60,9 +60,11 @@ TYPE_VALUE_MAP = {
     "mycie pojemników zmieszane": wt.OTHER,
     "mpszok/ratowice, teren zrekultywowanego składowiska": wt.OTHER,
     "odzież i tekstylia": wt.TEXTILES,
+    "tekstylia i odzież": wt.TEXTILES,
     "zmieszane": wt.GENERAL_WASTE,
     "odpady zmieszane": wt.GENERAL_WASTE,
     "odpady komunalne zmieszane": wt.GENERAL_WASTE,
+    "odpady niesegregowane": wt.GENERAL_WASTE,
     "zmieszane odpady komunalne": wt.GENERAL_WASTE,
     "tylko odpady zmieszane": wt.GENERAL_WASTE,
     "niesegregowane (zmieszane) odpady komunalne": wt.GENERAL_WASTE,
@@ -87,6 +89,7 @@ TYPE_VALUE_MAP = {
     "plastik, metal": wt.RECYCLABLES,
     "odpady segregowane": wt.RECYCLABLES,
     "szkło, papier, tworzywa sztuczne, opakowania wielomateriałowe, metal": wt.RECYCLABLES,
+    "papier, tworzywa sztuczne, szkło": wt.RECYCLABLES,
     "odpady wielkogabarytowe": wt.BULKY_WASTE,
     # The provider's own spelling (missing an "a"); mapped verbatim since the
     # key must match the label it actually sends.
@@ -95,6 +98,7 @@ TYPE_VALUE_MAP = {
     "wielkogabaryty i zseie": wt.BULKY_WASTE,
     "gabaryty": wt.BULKY_WASTE,
     "choinki": wt.GARDEN_WASTE,
+    "choinki bożonarodzeniowe": wt.GARDEN_WASTE,
     # Ukrainian names, sent for language "uk".
     "термін платежу": None,
     "змішані відходи": wt.GENERAL_WASTE,
@@ -167,7 +171,10 @@ class Source(BaseSource):
         "en": (
             "Fill in Town, Street, House number and District and press confirm. "
             "If any other field is required, the error will list the available "
-            "options as suggestions. If your Town is not found, you might need "
+            "options as suggestions. Where a street has separate single-family "
+            "and multi-family schedules, set Additional Sides Matcher to "
+            "'Zabudowa jednorodzinna' or 'Zabudowa wielorodzinna'. "
+            "If your Town is not found, you might need "
             "to provide the App argument (see the linked documentation below for "
             "a list of towns with their corresponding App argument). "
             "For Legnica, select the Legnica provider or set App to legnica."
@@ -221,11 +228,19 @@ class Source(BaseSource):
             "house_number": "1",
             "district": "Zawiercie",
         },
-        "Case for multi id separated with comma": {
+        "Zabrze, Leśna 1 (single-family)": {
             "town": "Zabrze",
             "street": "Leśna",
             "district": "Zabrze",
             "house_number": "1",
+            "additional_sides_matcher": "Zabudowa jednorodzinna",
+        },
+        "Zabrze, Leśna 1 (multi-family)": {
+            "town": "Zabrze",
+            "street": "Leśna",
+            "district": "Zabrze",
+            "house_number": "1",
+            "additional_sides_matcher": "Zabudowa wielorodzinna",
         },
         "Case for multiple schedules for the same house": {
             "town": "Nadolice Wielkie",
@@ -284,6 +299,13 @@ class Source(BaseSource):
     }
 
     ERROR_TEST_CASES: ClassVar[dict] = {
+        # One street, two housing types: never merge them silently.
+        "Missing housing type": {
+            "town": "Zabrze",
+            "street": "Leśna",
+            "district": "Zabrze",
+            "house_number": "1",
+        },
         # Częstochowa used to offer these choices and now has a single schedule.
         "Outdated sides matcher": {
             "town": "Częstochowa",

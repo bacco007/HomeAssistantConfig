@@ -16,6 +16,8 @@ printed in the calendar's street list) adds them:
   gain mixed waste and recyclables;
 * Gesztely has only recyclables without it, and gains mixed waste and, on some
   streets, garden waste;
+* where the lists of one calendar spell a street differently (Ózd: "Mekcsey István
+  út" and "Mekcsey út"), either name gives all its types;
 * elsewhere (e.g. Hernádkak, Szendrő, Szikszó) it adds the mixed waste dates.
 
 Edelény and Kazincbarcika need the street too and have dates from 2027 only:
@@ -41,6 +43,7 @@ from waste_collection_schedule import waste_types as wt
 from waste_collection_schedule.base_source import BaseSource
 from waste_collection_schedule.config_params import district, municipality, street
 from waste_collection_schedule.service import HuCalendarGrid as grid
+from waste_collection_schedule.service.MohuProviderFinder import PROVIDER_FINDER
 from waste_collection_schedule.transformers import ICSTransformer
 
 _CALENDARS_URL = "https://zoldvolgy.hu/hulladeknaptar/"
@@ -90,6 +93,10 @@ class Source(BaseSource):
             "street": "Jókai Mór utca",
         },
         "Onga street": {"municipality": "Onga", "street": "Hernád utca"},
+        "Ózd street spelled in two ways": {
+            "municipality": "Ózd",
+            "street": "Mekcsey út",
+        },
         "Edelény street": {"municipality": "Edelény", "street": "Ady Endre út"},
     }
 
@@ -106,7 +113,7 @@ class Source(BaseSource):
             "only; some streets, mostly in Kazincbarcika, get nothing or only "
             "some types. Where the calendar prints the mixed-waste day per housing zone (e.g. Berente, "
             "Mucsony, Rudabánya), also enter the zone as printed; leave it empty "
-            "to be shown the zones on offer."
+            "to be shown the zones on offer." + PROVIDER_FINDER["en"]
         ),
         "hu": (
             "A települést úgy írd be, ahogy a https://zoldvolgy.hu/hulladeknaptar/ "
@@ -120,7 +127,7 @@ class Source(BaseSource):
             "a naptár lakóövezetenként adja meg a vegyes hulladék napját (például "
             "Berente, Mucsony, Rudabánya), a „Körzet” mezőbe az övezetet is írd be, "
             "ahogy a naptárban áll; ha üresen hagyod, megkapod a választható "
-            "övezeteket."
+            "övezeteket." + PROVIDER_FINDER["hu"]
         ),
     }
 

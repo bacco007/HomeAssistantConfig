@@ -3,7 +3,7 @@ type: custom:tailwind-template-card
 card_mod:
   style: 'ha-card { box-shadow: none !important; border: none !important; }'
 content: |
-  <div style="padding:8px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums"><div data-main>Waiting for data…</div></div>
+  <div style="padding:6px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums"><div data-main>Waiting for data…</div></div>
 parse_jinja: false
 entities:
   - sensor.oxygen_saturation_thomas
@@ -13,87 +13,91 @@ bindings:
   - selector: '[data-main]'
     type: html
     bind: |
-      const formatterCache = new Map();
-      const getFormatter = (locale, options) => {
-        const key = JSON.stringify([locale, options]);
-        if (!formatterCache.has(key)) formatterCache.set(key, new Intl.DateTimeFormat(locale, options));
-        return formatterCache.get(key);
-      };
-      const raw = id => hass.states[id]?.state;
-      const attributesFor = id => hass.states[id]?.attributes || {};
-      const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
-      const available = id => usable(raw(id));
-      const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
-      const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
-      const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
-      const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
-      const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
-      const countFmt = v => fmt(count(v));
-      const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-      const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
-      const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
-      const get = (id,k) => available(id)?attributesFor(id)[k]:null;
-      const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
-      const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
-      const reading = (id,places=1,kind='number') => {
-        if(!available(id))return '—';
-        const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
-        if(kind==='state')return title(v);
-        if(kind==='version')return String(v);
-        if(kind==='count')return countFmt(v);
-        if(n===null)return '—';
-        return fmt(n,places)+(usable(unit)?' '+unit:'');
-      };
-      const timestamp = v => {
-        if(!usable(v))return null;
-        const num=numeric(v);
-        if(num!==null)return num>0&&num<8.64e15?(num<1e11?num*1000:num):null;
-        const t=typeof v==='string'?Date.parse(v):NaN;return Number.isFinite(t)&&t>0?t:null;
-      };
-      const localTime = (v,year=false) => {
-        const t=timestamp(v); if(t===null)return '—';
-        const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
-        try{return getFormatter('en-AU',options).format(t);}catch{return '—';}
-      };
-      const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
-      const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
+      return (() => {
+        const formatterCache = new Map();
+        const getFormatter = (locale, options) => {
+          const key = JSON.stringify([locale, options]);
+          if (!formatterCache.has(key)) formatterCache.set(key, new Intl.DateTimeFormat(locale, options));
+          return formatterCache.get(key);
+        };
+        const raw = id => hass.states[id]?.state;
+        const attributesFor = id => hass.states[id]?.attributes || {};
+        const usable = v => (typeof v==='number' && Number.isFinite(v)) || (typeof v==='string' && v.trim()!=='' && !['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase()));
+        const available = id => usable(raw(id));
+        const numeric = v => (typeof v==='number'||typeof v==='string')&&usable(v)&&Number.isFinite(Number(v))?Number(v):null;
+        const nn = v => {const n=numeric(v);return n!==null&&n>=0?n:null;};
+        const percent = v => {const n=nn(v);return n!==null&&n<=100?n:null;};
+        const count = v => {const n=nn(v);return n!==null&&Number.isSafeInteger(n)?n:null;};
+        const fmt = (v,d=0) => {const n=numeric(v);return n===null?'—':n.toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});};
+        const countFmt = v => fmt(count(v));
+        const esc = v => String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        const title = v => usable(v)?String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'—';
+        const object = v => !!v&&typeof v==='object'&&!Array.isArray(v);
+        const get = (id,k) => available(id)?attributesFor(id)[k]:null;
+        const ratio = (n,d) => nn(n)!==null&&nn(d)!==null&&d>0&&n<=d?100*n/d:null;
+        const pctFmt = (n,d) => {const p=ratio(n,d);return p===null?'—':fmt(p,1)+'%';};
+        const reading = (id,places=1,kind='number') => {
+          if(!available(id))return '—';
+          const v=raw(id), n=numeric(v), unit=attributesFor(id).unit_of_measurement;
+          if(kind==='state')return title(v);
+          if(kind==='version')return String(v);
+          if(kind==='count')return countFmt(v);
+          if(n===null)return '—';
+          return fmt(n,places)+(usable(unit)?' '+unit:'');
+        };
+        const timestamp = v => {
+          if(!usable(v))return null;
+          const num=numeric(v);
+          if(num!==null)return num>0&&num<8.64e15?(num<1e11?num*1000:num):null;
+          const t=typeof v==='string'?Date.parse(v):NaN;return Number.isFinite(t)&&t>0?t:null;
+        };
+        const localTime = (v,year=false) => {
+          const t=timestamp(v); if(t===null)return '—';
+          const options={timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...(year?{year:'numeric'}:{})};
+          try{return getFormatter('en-AU',options).format(t);}catch{return '—';}
+        };
+        const age = v => {const t=timestamp(v);return t!==null&&Date.now()>=t?(Date.now()-t)/3600000:null;};
+        const BLUE='#60a5fa', TEAL='#2dd4bf', GREEN='#4ade80', AMBER='#fbbf24', RED='#f87171', PURPLE='#a78bfa', NEUTRAL='var(--secondary-text-color)';
 
-      const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
-      const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
-      const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
-      const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
-      const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
-      const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
-      const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
-      const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
-      const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
-      const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
-      const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
-      const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
-      const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
-      const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
+        const box = inner => '<div style="background:rgba(128,128,128,.075);border-radius:9px;padding:10px;min-width:0">'+inner+'</div>';
+        const grid = (cells,cols=2) => '<div style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));gap:6px;margin:6px 0">'+cells.join('')+'</div>';
+        const tile = (label,value,colour=BLUE) => box('<div style="font-size:11px;color:var(--secondary-text-color)">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere;margin-top:3px">'+esc(value)+'</div>');
+        const row = (label,value,colour='var(--primary-text-color)') => '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid rgba(128,128,128,.12);padding:6px 0;font-size:12px"><span style="color:var(--secondary-text-color);min-width:0;overflow-wrap:anywhere">'+esc(label)+'</span><span style="font-weight:550;text-align:right;color:'+colour+';min-width:0;overflow-wrap:anywhere">'+esc(value)+'</span></div>';
+        const heading = name => '<div style="font-size:12px;font-weight:650;margin:12px 0 5px;color:var(--secondary-text-color)">'+esc(name)+'</div>';
+        const note = txt => '<div style="font-size:11px;opacity:.72;margin:6px 0;overflow-wrap:anywhere">'+esc(txt)+'</div>';
+        const notice = (txt,colour=AMBER) => '<div style="padding:8px;border-radius:7px;margin:6px 0;background:rgba(128,128,128,.08);font-size:12px;color:'+colour+';overflow-wrap:anywhere">'+esc(txt)+'</div>';
+        const bar = (parts,height=5) => '<div style="display:flex;height:'+height+'px;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14);margin:4px 0 5px">'+parts.filter(([p])=>p!==null&&Number.isFinite(p)).map(([p,c])=>'<div style="height:100%;width:'+Math.min(100,Math.max(0,p))+'%;background:'+c+'"></div>').join('')+'</div>';
+        const loadColour = p => p===null?NEUTRAL:p>=90?RED:p>=75?AMBER:BLUE;
+        const gauge = (label,p,colour=loadColour(p)) => box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:20px;font-weight:650;color:'+colour+'">'+esc(p===null?'—':fmt(p,1)+'%')+'</div>'+bar([[p,colour]],6));
+        const statusRow = (label,v,yes='Online',no='Offline') => row(label,v==='on'?yes:v==='off'?no:'Unknown',v==='on'?GREEN:v==='off'?RED:AMBER);
+        const ranked = data => object(data)?Object.entries(data).map(([name,n])=>({name,n:count(n)})).filter(r=>r.n!==null).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)):[];
+        const table = (headers,rows) => '<div style="overflow-x:auto"><table style="width:100%;font-size:12px;border-collapse:collapse"><thead style="color:var(--secondary-text-color)"><tr>'+headers.map((v,i)=>'<th style="padding:5px 3px;text-align:'+(i?'right':'left')+'">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-bottom:1px solid rgba(128,128,128,.12)">'+r.map((v,i)=>'<td style="padding:6px 3px;text-align:'+(i?'right':'left')+';overflow-wrap:anywhere">'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+        const listText = (items,limit=12) => !Array.isArray(items)?note('Details unavailable'):!items.length?note('No details reported'):items.slice(0,limit).map(v=>row(v,'')).join('')+(items.length>limit?note('Showing '+limit+' of '+items.length):'');
 
-      const tz=hass.config?.time_zone||'Australia/Sydney';
-      const day = v => {const t=timestamp(v);if(t===null)return '';try{const p=Object.fromEntries(getFormatter('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(t).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;}catch{return '';}};
-      const hm = v => {const t=timestamp(v);if(t===null)return '—';try{return getFormatter('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t);}catch{return '—';}};
-      const list = (id,k) => {const a=get(id,k);return Array.isArray(a)?a.filter(object):null;};
-      const first = (...v) => v.find(usable)??'—';
-      const joined = (...v) => v.filter(usable).join(' · ');
-      const valueUnit = (v,u,d=0) => numeric(v)===null?'—':fmt(v,d)+(u?' '+u:'');
-      const val = (id,u,d=0) => valueUnit(raw(id),attributesFor(id).unit_of_measurement||u,d);
-      const textRow = (label,details,right='',colour=BLUE) => box('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(label)+'</strong>'+ (details?note(details):'')+'</div><strong style="text-align:right;min-width:0;overflow-wrap:anywhere;color:'+colour+'">'+esc(right)+'</strong></div>');
-      const linkOk = v => typeof v==='string'&&/^https?:\/\//i.test(v);
+        const tz=hass.config?.time_zone||'Australia/Sydney';
+        const day = v => {const t=timestamp(v);if(t===null)return '';try{const p=Object.fromEntries(getFormatter('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(t).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;}catch{return '';}};
+        const hm = v => {const t=timestamp(v);if(t===null)return '—';try{return getFormatter('en-AU',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t);}catch{return '—';}};
+        const list = (id,k) => {const a=get(id,k);return Array.isArray(a)?a.filter(object):null;};
+        const first = (...v) => v.find(usable)??'—';
+        const joined = (...v) => v.filter(usable).join(' · ');
+        const valueUnit = (v,u,d=0) => numeric(v)===null?'—':fmt(v,d)+(u?' '+u:'');
+        const val = (id,u,d=0) => valueUnit(raw(id),attributesFor(id).unit_of_measurement||u,d);
+        const textRow = (label,details,right='',colour=BLUE) => box('<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(label)+'</strong>'+ (details?note(details):'')+'</div><strong style="text-align:right;min-width:0;overflow-wrap:anywhere;color:'+colour+'">'+esc(right)+'</strong></div>');
+        const linkOk = v => typeof v==='string'&&/^https?:\/\//i.test(v);
 
-      const metrics=[["WHOOP", "sensor.whoop_thomas_spo2", "%", "WHOOP"], ["Apple Health", "sensor.oxygen_saturation_thomas", "%", "Apple Health"]],headingText="Blood oxygen",foot=[],threshold=172800,colour="#38bdf8";
-      const show=([label,id,originalUnit,source])=>{
-      const v=raw(id),a=attributesFor(id),n=numeric(v),stamp=timestamp(get(id,'recorded_at')),unit=usable(a.unit_of_measurement)?String(a.unit_of_measurement):originalUnit;
-      let display='—';
-      if(available(id)){
-       if(a.device_class==='timestamp')display=localTime(v);
-       else if(['s','h','min'].includes(unit)){if(n!==null&&n>=0){const mins=Math.round(n*(unit==='h'?60:unit==='s'?1/60:1));display=(mins>=60?Math.floor(mins/60)+'h ':'')+mins%60+'m';}}
-       else if(n!==null)display=n.toLocaleString('en-AU',{maximumFractionDigits:2})+(unit?' '+unit:'');
-       else display=String(v);
-      }
-      return box('<div style="font-size:11px;opacity:.75">'+esc(label)+'</div><div style="font-size:19px;font-weight:650;color:'+colour+';overflow-wrap:anywhere">'+esc(display)+'</div>'+note(source)+(stamp!==null?'<div style="font-size:11px;color:'+(Date.now()-stamp>threshold*1000?AMBER:NEUTRAL)+'">'+esc(localTime(stamp,true)+(Date.now()-stamp>threshold*1000?' · older reading':''))+'</div>':source==='Apple Health'?note('Recording time unknown'):''));
-      };
-      return heading(headingText)+grid(metrics.map(show))+foot.map(note).join('');
+        const metrics=[["WHOOP", "sensor.whoop_thomas_spo2", "%", "WHOOP"], ["Apple Health", "sensor.oxygen_saturation_thomas", "%", "Apple Health"]],headingText="Blood oxygen",foot=[],threshold=172800,colour="#38bdf8";
+        const show=([label,id,originalUnit,source])=>{
+        const v=raw(id),a=attributesFor(id),n=numeric(v),stamp=timestamp(get(id,'recorded_at')),unit=usable(a.unit_of_measurement)?String(a.unit_of_measurement):originalUnit;
+        let display='—';
+        if(available(id)){
+         if(a.device_class==='timestamp')display=localTime(v);
+         else if(['s','h','min'].includes(unit)){if(n!==null&&n>=0){const mins=Math.round(n*(unit==='h'?60:unit==='s'?1/60:1));display=(mins>=60?Math.floor(mins/60)+'h ':'')+mins%60+'m';}}
+         else if(n!==null)display=n.toLocaleString('en-AU',{maximumFractionDigits:2})+(unit?' '+unit:'');
+         else display=String(v);
+        }
+        const stale=stamp!==null&&Date.now()-stamp>threshold*1000;
+        const when=stamp!==null?localTime(stamp,true)+(stale?' · older reading':''):source==='Apple Health'?'Recording time unknown':'';
+        return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:6px 8px;background:rgba(128,128,128,.065);border-radius:6px"><div style="min-width:0;flex:1"><div style="font-size:12px;font-weight:550;line-height:1.25;overflow-wrap:anywhere">'+esc(label)+'</div><div style="font-size:10px;line-height:1.3;margin-top:2px;color:var(--secondary-text-color);overflow-wrap:anywhere">'+esc(source)+(when?' · <span style="color:'+(stale?AMBER:NEUTRAL)+'">'+esc(when)+'</span>':'')+'</div></div><strong style="font-size:16px;font-weight:650;line-height:1.2;color:'+colour+';text-align:right;max-width:48%;overflow-wrap:anywhere">'+esc(display)+'</strong></div>';
+        };
+        return '<div style="font-size:12px;font-weight:650;color:var(--secondary-text-color);margin:1px 0 5px">'+esc(headingText)+'</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:4px">'+metrics.map(show).join('')+'</div>'+foot.map(txt=>'<div style="font-size:11px;color:var(--secondary-text-color);margin-top:4px;overflow-wrap:anywhere">'+esc(txt)+'</div>').join('');
+      })();

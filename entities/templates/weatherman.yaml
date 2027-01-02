@@ -1,100 +1,185 @@
 ---
+# /config/entities/templates/weatherman.yaml
+# Companion to the new Weatherman ESPHome firmware.
+# A single heartbeat snapshot avoids partially updated forecast rows.
+# WM2;epoch;local time;key=value;...  "|" separates forecast row values.
+# The WM2 prefix forces HA to keep the attribute as text (not a native list/dict).
+# Consider excluding sensor.weatherman_data from recorder and InfluxDB:
+# the payload includes a once-per-minute heartbeat and is not historical data.
 trigger:
-  platform: time_pattern
-  minutes: "/1"
+  - platform: time_pattern
+    minutes: "/1"
+  - platform: homeassistant
+    event: start
 sensor:
   - name: Weatherman Data
     state: "OK"
+    icon: mdi:weather-partly-cloudy
     attributes:
-      weather_condition_now: >
-        {%- set cond_now = state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[0].condition %}
-        {%- if states('sun.sun') == 'below_horizon' %}
-            {% if cond_now == 'sunny' %} night {% elif cond_now == 'partlycloudy' %} night-partly-cloudy {% else %} {{ cond_now }} {% endif %}
-        {%- else %}
-            {{ cond_now }}
-        {%- endif %}
-      weather_condition_0: >
-        {%- set cond0 = state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[0].condition %}
-        {%- set next_setting = as_timestamp(state_attr('sun.sun', 'next_setting')) %}
-        {%- set next_rising = as_timestamp(state_attr('sun.sun', 'next_rising')) %}
-        {%- set cond0_time = as_timestamp(state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[0].datetime) %}
-        {%- if cond0_time < next_rising and next_rising < next_setting %}
-            {% if cond0 == 'sunny' %} night {% elif cond0 == 'partlycloudy' %} night-partly-cloudy {% else %} {{ cond0 }} {% endif %}
-        {%- else %}
-            {{ cond0 }}
-        {%- endif %}
-      weather_temperature_0: >
-        {{ state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[0].temperature | round(0) }}
-      weather_timestamp_0: >
-        {{ as_timestamp(state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[0].datetime) | timestamp_custom('%I') | int }} {{ as_timestamp(state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[0].datetime) | timestamp_custom('%p') }}
-      weather_condition_1: >
-        {%- set cond1 = state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[1].condition %}
-        {%- set next_setting = as_timestamp(state_attr('sun.sun', 'next_setting')) %}
-        {%- set next_rising = as_timestamp(state_attr('sun.sun', 'next_rising')) %}
-        {%- set cond1_time = as_timestamp(state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[1].datetime) %}
-        {%- if cond1_time < next_rising and next_rising < next_setting %}
-            {% if cond1 == 'sunny' %} night {% elif cond1 == 'partlycloudy' %} night-partly-cloudy {% else %} {{ cond1 }} {% endif %}
-        {%- else %}
-            {{ cond1 }}
-        {%- endif %}
-      weather_temperature_1: >
-        {{ state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[1].temperature | round(0) }}
-      weather_timestamp_1: >
-        {{ as_timestamp(state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[1].datetime) | timestamp_custom('%I') | int }} {{ as_timestamp(state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[1].datetime) | timestamp_custom('%p') }}
-      weather_condition_2: >
-        {%- set cond2 = state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[2].condition %}
-        {%- set next_setting = as_timestamp(state_attr('sun.sun', 'next_setting')) %}
-        {%- set next_rising = as_timestamp(state_attr('sun.sun', 'next_rising')) %}
-        {%- set cond2_time = as_timestamp(state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[2].datetime) %}
-        {%- if cond2_time < next_rising and next_rising < next_setting %}
-            {% if cond2 == 'sunny' %} night {% elif cond2 == 'partlycloudy' %} night-partly-cloudy {% else %} {{ cond2 }} {% endif %}
-        {%- else %}
-            {{ cond2 }}
-        {%- endif %}
-      weather_temperature_2: >
-        {{ state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[2].temperature | round(0) }}
-      weather_timestamp_2: >
-        {{ as_timestamp(state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[2].datetime) | timestamp_custom('%I') | int }} {{ as_timestamp(state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[2].datetime) | timestamp_custom('%p') }}
-      weather_condition_3: >
-        {%- set cond3 = state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[3].condition %}
-        {%- set next_setting = as_timestamp(state_attr('sun.sun', 'next_setting')) %}
-        {%- set next_rising = as_timestamp(state_attr('sun.sun', 'next_rising')) %}
-        {%- set cond3_time = as_timestamp(state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[3].datetime) %}
-        {%- if cond3_time < next_rising and next_rising < next_setting %}
-            {% if cond3 == 'sunny' %} night {% elif cond3 == 'partlycloudy' %} night-partly-cloudy {% else %} {{ cond3 }} {% endif %}
-        {%- else %}
-            {{ cond3 }}
-        {%- endif %}
-      weather_temperature_3: >
-        {{ state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[3].temperature | round(0) }}
-      weather_timestamp_3: >
-        {{ as_timestamp(state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[3].datetime) | timestamp_custom('%I') | int }} {{ as_timestamp(state_attr('sensor.weather_forecasts', 'weatherflow_forecast_brisbane_st_hourly')[3].datetime) | timestamp_custom('%p') }}
-      humidity: >
-        {{ states('sensor.weather_humidity') | round(0) }}
-      barometric_pressure: >
-        {{ states('sensor.weather_barometric_pressure') | round(0) }}
-      # pressure_trend: >
-      #   {% set pressure_trend = states('sensor.stratford_tendency') %}
-      #   {{ pressure_trend }}
-      wind_bearing: >
-        {{ states('sensor.weather_wind_bearing') | round(0) }}
-      wind_speed: >
-        {{ states('sensor.weather_wind_speed') | round(0) }}
-      uv_index: >
-        {{ states('sensor.weather_uv_index') | round(1) }}
-      aqhi: >
-        {{ states('sensor.waqi_air_quality_index') | round(1) }}
-      visibility: >
-        {{ states('sensor.weather_visibility') | round(1) }}
-      moon_phase: >
-        {{ states('sensor.moon') }}
-      sun_position: >
-        {%- set position_now = states('sun.sun') %}
-        {{ position_now }}
-      sunrise_time: >
-        {{ as_timestamp(state_attr('sun.sun', 'next_rising')) | timestamp_custom('%I:%M') }}
-      sunset_time: >
-        {{ as_timestamp(state_attr('sun.sun', 'next_setting')) | timestamp_custom('%I:%M') }}
-      weather_alert: >
-        {%- set weather_alert = states('sensor.east_tamworth_warnings') %}
-        {{ weather_alert | int }}
+      display_payload: >-
+        {%- macro number(v, dp=0, minimum=-100000, maximum=100000) -%}
+          {%- if is_number(v) and minimum <= v|float <= maximum -%}
+            {%- if dp == 0 -%}{{ v|float|round(0)|int }}{%- else -%}{{ v|float|round(dp) }}{%- endif -%}
+          {%- else -%}-{%- endif -%}
+        {%- endmacro -%}
+        {%- macro read(entity, dp=0, minimum=-100000, maximum=100000) -%}
+          {{- number(states(entity), dp, minimum, maximum) -}}
+        {%- endmacro -%}
+        {%- macro local_time(v, format='%H:%M') -%}
+          {%- set t=as_datetime(v,none) -%}
+          {{- as_local(t).strftime(format) if t is not none and t.tzinfo is not none else '-' -}}
+        {%- endmacro -%}
+        {%- macro icon(v, night=false) -%}
+          {%- set c=v|string|lower|trim -%}
+          {%- if c in ['night','clear-night'] or (night and c=='sunny') -%}clear-night
+          {%- elif night and c in ['partlycloudy','partly-cloudy'] -%}night-partly-cloudy
+          {%- elif c=='partly-cloudy' -%}partlycloudy
+          {%- elif c in ['sunny','partlycloudy','night-partly-cloudy','cloudy','fog','hail','lightning','lightning-rainy','pouring','rainy','snowy','snowy-rainy','windy','windy-variant','exceptional'] -%}{{ c }}
+          {%- else -%}unknown{%- endif -%}
+        {%- endmacro -%}
+
+        {%- set n=now() -%}
+        {%- set epoch=as_timestamp(n)|int -%}
+        {%- set sunrise=as_timestamp(state_attr('sun.sun','next_rising'),none) -%}
+        {%- set sunset=as_timestamp(state_attr('sun.sun','next_setting'),none) -%}
+        {%- set current=icon(states('sensor.weather_current_condition'),is_state('sun.sun','below_horizon')) -%}
+        {%- set feels=read('sensor.weather_apparent_temperature',1,-80,70) -%}
+        {%- set hi=read('sensor.weather_temperature_today_maximum',0,-80,70) if (state_attr('sensor.weather_temperature_today_maximum','date')|string == n.date().isoformat() or local_time(state_attr('sensor.weather_temperature_today_maximum','datetime'),'%Y-%m-%d') == n.date().isoformat()) else '-' -%}
+        {%- set lo=read('sensor.weather_temperature_today_minimum',0,-80,70) if (state_attr('sensor.weather_temperature_today_minimum','date')|string == n.date().isoformat() or local_time(state_attr('sensor.weather_temperature_today_minimum','datetime'),'%Y-%m-%d') == n.date().isoformat()) else '-' -%}
+        {%- set wind=states('sensor.weather_wind_speed')|float(none) -%}
+        {%- set bearing=states('sensor.weather_wind_bearing')|float(none) -%}
+        {%- set directions=['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'] -%}
+        {%- set wind_text=('-' if wind is none or not 0<=wind<=400 else 'Calm' if wind<0.5 else (directions[((bearing+11.25)/22.5)|int % 16]~' ' if bearing is not none and 0<=bearing<=360 else '')~number(wind,0,0,400)~' km/h') -%}
+        {%- set trend=states('sensor.weather_temperature_trend')|lower|trim -%}
+        {%- set pressure_trend=states('sensor.weather_pressure_trend')|lower|trim -%}
+
+        {# Existing BoM warning IDs; distinguish an unavailable feed from no warnings. #}
+        {%- set warnings=[
+          ('Severe thunderstorm','binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_severe_thunderstorm_warning'),
+          ('Severe weather','binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_severe_weather_warning'),
+          ('Flood warning','binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_flood_warning'),
+          ('Fire weather','binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_fire_weather_warning'),
+          ('Heatwave','binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_heatwave_warning'),
+          ('Flood watch','binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_flood_watch'),
+          ('Frost','binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_frost_warning'),
+          ('Road weather','binary_sensor.bom_east_tamworth_road_weather_alert'),
+          ('Bushwalkers','binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_bushwalkers_alert'),
+          ('Sheep graziers','binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_sheep_graziers_warning'),
+          ('Tropical cyclone','binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_tropical_cyclone_warning'),
+          ('Marine wind','binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_marine_wind_warning'),
+          ('Hazardous surf','binary_sensor.bom_east_tamworth_warnings_bom_east_tamworth_hazardous_surf_warning')
+        ] -%}
+        {%- set warn=namespace(names=[],known=0) -%}
+        {%- for title,entity in warnings -%}
+          {%- set s=states(entity) -%}
+          {%- if s in ['on','off'] -%}{%- set warn.known=warn.known+1 -%}{%- endif -%}
+          {%- if s=='on' -%}{%- set warn.names=warn.names+[title] -%}{%- endif -%}
+        {%- endfor -%}
+        {%- set strike=as_timestamp(states('sensor.weather_lightning_last_strike'),none) -%}
+        {%- set distance=states('sensor.weather_lightning_distance')|float(none) -%}
+        {%- set nearby=strike is not none and distance is not none and 0<=distance<10 and 0<=epoch-strike<=3600 -%}
+        {%- set lightning='on' if nearby or is_state('binary_sensor.weather_lightning_alert','on') else 'off' if strike is not none and distance is not none and distance>=0 else 'unknown' -%}
+        {%- set warning_names=warn.names|join('|') -%}
+
+        {# Use the cached forecast collector; never call a weather service here. #}
+        {%- set cache=state_attr('sensor.weather_forecasts','provider_updated') -%}
+        {%- set cache=cache if cache is mapping else {} -%}
+        {%- set h=namespace(rows=[],provider='Unavailable') -%}
+        {%- set d=namespace(rows=[],provider='Unavailable') -%}
+        {%- for key,label in [
+          ('weatherflow_forecast_brisbane_st_hourly','WeatherFlow'),
+          ('east_tamworth_hourly_hourly','BoM'),
+          ('pirateweather_hourly','Pirate Weather'),
+          ('north_tamworth_hourly','WillyWeather')
+        ] if not h.rows -%}
+          {%- set age=as_timestamp(cache.get(key),none) -%}
+          {%- set raw=state_attr('sensor.weather_forecasts',key) -%}
+          {%- if age is not none and -300<=epoch-age<=10800 and raw is sequence and raw is not string and raw is not mapping -%}
+            {%- set candidates=namespace(rows=[],seen=[]) -%}
+            {%- for row in raw if row is mapping -%}
+              {%- set dt=as_datetime(row.get('datetime'),none) -%}
+              {%- if dt is not none and dt.tzinfo is not none -%}
+                {%- set t=as_timestamp(dt) -%}
+                {%- if as_timestamp(n.replace(minute=0,second=0,microsecond=0)) <= t < epoch+86400 and t not in candidates.seen -%}
+                  {%- set night=(t<sunrise or t>=sunset) if sunrise is not none and sunset is not none and sunrise<sunset else (sunset<=t<sunrise) if sunrise is not none and sunset is not none else false -%}
+                  {%- set temp=number(row.get('temperature'),0,-80,70) -%}
+                  {%- set c=icon(row.get('condition'),night) -%}
+                  {%- set rain=number(row.get('precipitation_probability'),0,0,100) -%}
+                  {%- if temp!='-' or c!='unknown' or rain!='-' -%}
+                    {%- set candidates.rows=candidates.rows+[{'ts':t,'text':as_local(dt).strftime('%H:%M')~'|'~c~'|'~temp~'|'~rain}] -%}
+                    {%- set candidates.seen=candidates.seen+[t] -%}
+                  {%- endif -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {%- if candidates.rows -%}
+              {%- set h.rows=(candidates.rows|sort(attribute='ts'))[:6] -%}
+              {%- set h.provider=label -%}
+            {%- endif -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {%- for key,label in [
+          ('east_tamworth_daily','BoM'),
+          ('weatherflow_forecast_brisbane_st_daily','WeatherFlow'),
+          ('pirateweather_daily','Pirate Weather'),
+          ('north_tamworth_daily','WillyWeather')
+        ] if not d.rows -%}
+          {%- set age=as_timestamp(cache.get(key),none) -%}
+          {%- set raw=state_attr('sensor.weather_forecasts',key) -%}
+          {%- if age is not none and -300<=epoch-age<=21600 and raw is sequence and raw is not string and raw is not mapping -%}
+            {%- set candidates=namespace(rows=[],seen=[]) -%}
+            {%- for row in raw if row is mapping -%}
+              {%- set dt=as_datetime(row.get('datetime'),none) -%}
+              {%- if dt is not none and dt.tzinfo is not none -%}
+                {%- set day=as_local(dt).date() -%}
+                {%- if n.date()<=day<n.date()+timedelta(days=14) and day not in candidates.seen -%}
+                  {%- set high=number(row.get('temperature'),0,-80,70) -%}
+                  {%- set low=number(row.get('templow'),0,-80,70) -%}
+                  {%- set c=icon(row.get('condition')) -%}
+                  {%- set rain=number(row.get('precipitation_probability'),0,0,100) -%}
+                  {%- if high!='-' or low!='-' or c!='unknown' or rain!='-' -%}
+                    {%- set candidates.rows=candidates.rows+[{'ts':as_timestamp(dt),'text':('Today' if day==n.date() else as_local(dt).strftime('%a %d'))~'|'~c~'|'~high~'|'~low~'|'~rain}] -%}
+                    {%- set candidates.seen=candidates.seen+[day] -%}
+                  {%- endif -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endfor -%}
+            {%- if candidates.rows -%}
+              {%- set d.rows=(candidates.rows|sort(attribute='ts'))[:5] -%}
+              {%- set d.provider=label -%}
+            {%- endif -%}
+          {%- endif -%}
+        {%- endfor -%}
+
+        {%- set fields=[
+          'alert='~warn.names|join('|')~'/'~warn.known~'/'~lightning,
+          'date='~n.strftime('%a %d %b'),
+          'condition='~current,
+          'temp='~read('sensor.weather_temperature',1,-80,70),
+          'feels='~feels, 'high='~hi, 'low='~lo,
+          'trend='~(trend if trend in ['rising','falling','steady'] else '-'),
+          'hot='~('on' if is_state('binary_sensor.weather_high_temperature_alert','on') else 'off'),
+          'wind='~wind_text,
+          'humidity='~read('sensor.weather_humidity',0,0,100),
+          'pressure='~read('sensor.weather_sea_level_pressure',0,800,1150),
+          'pressure_trend='~(pressure_trend if pressure_trend in ['rising','falling','steady'] else '-'),
+          'uv='~read('sensor.weather_uv_index',1,0,30),
+          'aqi='~read('sensor.waqi_air_quality_index',0,0,1000),
+          'sunrise='~local_time(state_attr('sun.sun','next_rising')),
+          'sunset='~local_time(state_attr('sun.sun','next_setting')),
+          'rain_today='~read('sensor.weatherflow_rainfall_daily',1,0,100000),
+          'rain_week='~read('sensor.weatherflow_rainfall_weekly',1,0,100000),
+          'rain_month='~read('sensor.weatherflow_rainfall_monthly',1,0,100000),
+          'rain_year='~read('sensor.weatherflow_rainfall_yearly',1,0,100000),
+          'rain_rate='~read('sensor.weather_precipitation_rate',1,0,2000),
+          'lightning_hour='~read('sensor.weatherflow_forecast_lightning_strikes_last_hour',0,0,100000),
+          'lightning_three='~read('sensor.weatherflow_forecast_lightning_strikes_last_3_hours',0,0,100000),
+          'distance='~number(distance,1,0,10000),
+          'strike='~local_time(states('sensor.weather_lightning_last_strike'),'%d %b %H:%M'),
+          'warnings='~warning_names, 'warning_count='~warn.names|length, 'warning_known='~warn.known,
+          'lightning='~lightning, 'hsource='~h.provider, 'dsource='~d.provider
+        ] -%}
+        {%- set output=namespace(fields=fields) -%}
+        {%- for row in h.rows -%}{%- set output.fields=output.fields+['h'~loop.index0~'='~row.text] -%}{%- endfor -%}
+        {%- for row in d.rows -%}{%- set output.fields=output.fields+['d'~loop.index0~'='~row.text] -%}{%- endfor -%}
+        {{- 'WM2;'~epoch~';'~n.strftime('%H:%M')~';'~output.fields|join(';')~';end=WM2' -}}

@@ -20,8 +20,8 @@ content: |-
     '#4ade80'
   ] %}
 
-  <div class="p-4">
-    <div class="text-xs font-bold uppercase tracking-widest"
+  <div class="p-2">
+    <div class="text-xs font-bold uppercase tracking-normal"
          style="color:#1db954">
       Listening calendar
     </div>
@@ -30,26 +30,26 @@ content: |-
     </div>
 
     {% if not has_value(entity) %}
-      <div class="opacity-60 mt-4">
+      <div class="opacity-60 mt-2">
         Listening data unavailable
       </div>
     {% else %}
 
-      <div class="grid grid-cols-3 gap-2 my-4">
+      <div class="grid grid-cols-3 gap-2 my-2">
         <div>
-          <div class="text-xl font-bold">
+          <div class="text-base font-bold">
             {{ rows | count }}
           </div>
           <div class="text-xs opacity-60">Active days</div>
         </div>
         <div>
-          <div class="text-xl font-bold">
+          <div class="text-base font-bold">
             {{ '{:,}'.format(rows | sum(attribute='plays')) }}
           </div>
           <div class="text-xs opacity-60">Plays</div>
         </div>
         <div>
-          <div class="text-xl font-bold">
+          <div class="text-base font-bold">
             {{ (rows | sum(attribute='duration_ms') / 3600000) | round(0) | int }}
           </div>
           <div class="text-xs opacity-60">Hours</div>
@@ -57,16 +57,16 @@ content: |-
       </div>
 
       {% if state_attr(entity, 'stale') %}
-        <div class="text-xs text-yellow-400 mb-2">
+        <div class="text-xs text-yellow-400 mb-1">
           Showing cached data
         </div>
       {% endif %}
 
-      <div style="overflow-x:auto;padding-bottom:8px">
-        <div style="display:flex;gap:5px;width:max-content">
+      <div style="overflow-x:auto;padding-bottom:4px">
+        <div style="display:flex;gap:2px;width:max-content">
 
           <div style="display:grid;
-                      grid-template-rows:16px repeat(7,9px);
+                      grid-template-rows:12px repeat(7,9px);
                       gap:2px;
                       font-size:8px;
                       opacity:0.6">
@@ -84,7 +84,7 @@ content: |-
             {% set monday = first + timedelta(days=week * 7) %}
 
             <div style="display:grid;
-                        grid-template-rows:16px repeat(7,9px);
+                        grid-template-rows:12px repeat(7,9px);
                         gap:2px;
                         width:9px">
 
@@ -130,7 +130,7 @@ content: |-
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-1 mt-3">
+      <div class="flex items-center justify-end gap-1 mt-1">
         <span class="text-xs opacity-60 mr-1">Less</span>
         {% for colour in colours %}
           <div style="width:10px;
@@ -142,7 +142,7 @@ content: |-
         <span class="text-xs opacity-60 ml-1">More</span>
       </div>
 
-      <div class="text-xs opacity-50 mt-3">
+      <div class="text-xs opacity-50 mt-1">
         Hover over a day to view its play count.
       </div>
 

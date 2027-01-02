@@ -1,0 +1,126 @@
+---
+type: custom:tailwind-template-card
+card_mod:
+  style: 'ha-card { box-shadow: none !important; border: none !important; }'
+content: |
+  <div style="padding:8px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums"><div data-main>Waiting for data…</div></div>
+parse_jinja: false
+entities:
+  - input_select.health_period
+  - sensor.personal_health_history
+  - sensor.date
+bindings:
+  - selector: '[data-main]'
+    type: html
+    bind: |
+      return (() => {
+        const definitions=[["lean_mass", "Lean mass", "#a78bfa"], ["fat_mass", "Matched fat mass", "#fbbf24"]];
+        const headingText="Recorded lean & fat mass (kg)", unit="kg";
+        const history='sensor.personal_health_history', selection=hass.states['input_select.health_period']?.state;
+        const state=hass.states[history], validHistory=!!state&&!['unknown','unavailable',''].includes(state.state);
+        const data=validHistory?state.attributes?.series:null;
+        const days=({'Last 7 days':7,'Last 14 days':14,'Last 30 days':30,'Last 90 days':90,'Last 180 days':180,'Last 365 days':365})[selection]||30;
+        const tz=hass.config?.time_zone||'Australia/Sydney',now=Date.now(),DAY=86400000,WINDOW=14*DAY;
+        const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        const numeric=v=>(typeof v==='number'||typeof v==='string'&&v.trim()!=='')&&Number.isFinite(Number(v))?Number(v):null;
+        const fmt=(v,d=2)=>numeric(v)===null?'—':Number(v).toLocaleString('en-AU',{minimumFractionDigits:d,maximumFractionDigits:d});
+        const delta=v=>v===null?'—':(v>0?'+':'')+fmt(v,2);
+        const dt=new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+        const partsAt=t=>Object.fromEntries(dt.formatToParts(t).map(x=>[x.type,x.value]));
+        const dateOf=t=>{const p=partsAt(t);return p.year+'-'+p.month+'-'+p.day;};
+        const dateFormatter=new Intl.DateTimeFormat('en-AU',{timeZone:tz,month:'short',day:'numeric'});
+        const readingDate=new Intl.DateTimeFormat('en-AU',{timeZone:tz,year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+        const midnightCache=new Map();
+        const localMidnight=date=>{
+         if(midnightCache.has(date))return midnightCache.get(date);
+         if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return null;
+         const wall=Date.parse(date+'T00:00:00Z');
+         if(!Number.isFinite(wall)||new Date(wall).toISOString().slice(0,10)!==date)return null;
+         let t=wall;
+         for(let i=0;i<4;i++){
+          const p=partsAt(t),seen=Date.UTC(+p.year,+p.month-1,+p.day,+p.hour,+p.minute,+p.second);
+          const next=t+wall-seen;if(next===t)break;t=next;
+         }
+         midnightCache.set(date,t);return t;
+        };
+        const pointTime=v=>{
+         if(typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v))return localMidnight(v);
+         const n=numeric(v), t=n!==null?(n<1e11?n*1000:n):typeof v==='string'?Date.parse(v):NaN;
+         return Number.isFinite(t)&&t>0&&t<8.64e15?t:null;
+        };
+        const civil=Date.parse(dateOf(now)+'T00:00:00Z');
+        const start=localMidnight(new Date(civil-(days-1)*DAY).toISOString().slice(0,10));
+        const end=localMidnight(new Date(civil+DAY).toISOString().slice(0,10));
+        // Trailing 14 elapsed days, using only actual readings, including lookback
+        // before the selected period. Each recorded sample receives equal weight.
+        const traces=definitions.map(([key,label,col])=>{
+         const rawRows=Array.isArray(data?.[key])?data[key]:[];
+         const rows=rawRows.filter(r=>Array.isArray(r)&&r.length===2)
+          .map(r=>({t:pointTime(r[0]),v:numeric(r[1])}))
+          .filter(r=>r.t!==null&&r.v!==null&&r.t>start-WINDOW&&r.t<=now&&r.t<end)
+          .sort((a,b)=>a.t-b.t);
+         const actual=rows.filter(r=>r.t>=start);
+         const segments=[];let segment=[],left=0,right=0,sum=0,last=null;
+         // Group equal timestamps; every actual reading at the same timestamp is
+         // included in that point's average. No average is emitted without 2 readings.
+         for(let i=0;i<rows.length;){
+          const t=rows[i].t;
+          while(right<rows.length&&rows[right].t===t){sum+=rows[right].v;right++;}
+          while(left<right&&rows[left].t<=t-WINDOW){sum-=rows[left].v;left++;}
+          if(t>=start){
+           if(right-left>=2&&Number.isFinite(sum)){
+            if(last!==null&&t-last>=WINDOW){if(segment.length)segments.push(segment);segment=[];}
+            segment.push({t,v:sum/(right-left)});
+            last=t;
+           }else{
+            if(segment.length)segments.push(segment);
+            segment=[];last=null;
+           }
+          }
+          i=right;
+         }
+         if(segment.length)segments.push(segment);
+         // Preserve all readings for summary and trend. Only the plotted raw dots
+         // are thinned at high density; interval minima/maxima and endpoints survive.
+         let dots=actual;
+         if(actual.length>100){
+          dots=[actual[0],actual[actual.length-1]];
+          const step=Math.ceil(actual.length/48);
+          for(let i=0;i<actual.length;i+=step){
+           const group=actual.slice(i,i+step);
+           dots.push(group.reduce((a,b)=>a.v<=b.v?a:b),group.reduce((a,b)=>a.v>=b.v?a:b));
+          }
+          dots=[...new Set(dots)];
+         }
+         const first=actual[0],latest=actual[actual.length-1];
+         return {key,label,col,actual,dots,segments,latest,change:actual.length>=2?latest.v-first.v:null};
+        });
+        const total=traces.reduce((n,tr)=>n+tr.actual.length,0);
+        let out='<div style="display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-bottom:7px"><strong>'+esc(headingText)+'</strong><span style="font-size:11px;color:var(--secondary-text-color)">'+days+'d</span></div>';
+        if(!total)return out+'<div style="font-size:12px;color:var(--secondary-text-color);padding:6px 0">'+(validHistory?'No recorded measurements in this period':'Measurement history sensor unavailable')+'</div>';
+        // Include the trend values (which can include pre-period readings) in the
+        // axis bounds, without treating pre-period samples as selected-period dots.
+        let min=Infinity,max=-Infinity;
+        for(const tr of traces){
+         for(const r of tr.actual){min=Math.min(min,r.v);max=Math.max(max,r.v);}
+         for(const segment of tr.segments)if(segment.length>=2)for(const r of segment){min=Math.min(min,r.v);max=Math.max(max,r.v);}
+        }
+        const pad=Math.max(.20,(max-min)*.09),low=min-pad,high=max+pad,range=high-low;
+        const W=1000,H=134;
+        const x=t=>((t-start)/(end-start)*W).toFixed(3);
+        const y=v=>((high-v)/range*H).toFixed(3);
+        const ticks=[0,25,50,75,100];
+        const ylabels=ticks.map(p=>'<div style="position:absolute;right:3px;top:'+p+'%;transform:translateY(-50%);white-space:nowrap">'+esc(fmt(high-range*p/100,1))+'</div>').join('');
+        const rules=ticks.map(p=>'<div style="position:absolute;top:'+p+'%;left:0;right:0;border-top:1px solid rgba(128,128,128,.16)"></div><div style="position:absolute;left:'+p+'%;top:0;bottom:0;border-left:1px solid rgba(128,128,128,.10)"></div>').join('');
+        const lines=traces.map(tr=>tr.segments.filter(s=>s.length>=2).map(s=>'<polyline data-trend-line="'+tr.key+'" fill="none" stroke="'+tr.col+'" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points="'+s.map(r=>x(r.t)+','+y(r.v)).join(' ')+'"/>').join('')).join('');
+        const trend='<svg aria-hidden="true" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none">'+lines+'</svg>';
+        const dots=traces.map(tr=>tr.dots.map(r=>'<div data-reading="'+tr.key+'" title="'+esc(tr.label+' · '+fmt(r.v)+' '+unit+' · '+readingDate.format(r.t))+'" style="position:absolute;left:'+((r.t-start)/(end-start)*100).toFixed(2)+'%;top:'+((high-r.v)/range*100).toFixed(2)+'%;transform:translate(-50%,-50%);width:5px;height:5px;border-radius:50%;background:'+tr.col+';opacity:.8"></div>').join('')).join('');
+        out+='<div role="img" aria-label="'+esc(headingText+'; recorded measurements and 14-day rolling averages')+'" style="display:grid;grid-template-columns:44px minmax(0,1fr);gap:5px"><div style="position:relative;height:134px;font-size:10px;color:var(--secondary-text-color)">'+ylabels+'</div><div style="position:relative;height:134px;margin:0 4px;min-width:0">'+rules+trend+dots+'</div><div></div><div style="display:flex;justify-content:space-between;font-size:10px;color:var(--secondary-text-color)"><span>'+esc(dateFormatter.format(start))+'</span><span>'+esc(dateFormatter.format((start+end)/2))+'</span><span>'+esc(dateFormatter.format(end-1))+'</span></div></div>';
+        const rows=traces.map(tr=>'<tr style="border-top:1px solid rgba(128,128,128,.13)"><td style="padding:4px 3px;overflow-wrap:anywhere"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:'+tr.col+';margin-right:5px"></span>'+esc(tr.label)+'</td><td style="padding:4px 3px;text-align:right;white-space:nowrap;font-weight:600;color:'+tr.col+'">'+esc(tr.latest?fmt(tr.latest.v):'—')+'</td><td data-change="'+tr.key+'" style="padding:4px 3px;text-align:right;white-space:nowrap">'+esc(delta(tr.change))+'</td><td data-count="'+tr.key+'" style="padding:4px 3px;text-align:right;color:var(--secondary-text-color)">'+tr.actual.length+'</td></tr>').join('');
+        out+='<table aria-label="Selected period statistics" style="width:100%;border-collapse:collapse;line-height:1.25;font-size:12px;margin-top:5px"><thead style="font-size:10px;color:var(--secondary-text-color)"><tr><th style="text-align:left;padding:3px">Metric</th><th style="text-align:right;padding:3px">Latest</th><th title="Latest minus first recorded value in the selected period" style="text-align:right;padding:3px">Change'+(unit==='%'?' (pp)':'')+'</th><th style="text-align:right;padding:3px">Readings</th></tr></thead><tbody>'+rows+'</tbody></table>';
+        const missing=traces.filter(tr=>tr.actual.length&&!tr.segments.some(s=>s.length>=2)).map(tr=>tr.label);
+        const sampled=traces.some(tr=>tr.actual.length>100);
+        out+='<div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:10px;color:var(--secondary-text-color);margin-top:3px"><span><span style="display:inline-block;width:6px;height:6px;background:currentColor;border-radius:50%;margin-right:4px"></span>Recorded'+(sampled?' (sampled dots)':'')+'</span><span><span style="display:inline-block;width:15px;border-top:2px solid currentColor;vertical-align:middle;margin-right:4px"></span>14-day rolling average</span></div>';
+        if(missing.length)out+='<div style="color:var(--secondary-text-color);font-size:10px;margin-top:3px">'+esc('Insufficient recent readings for trend: '+missing.join(', '))+'</div>';
+        return out;
+      })();

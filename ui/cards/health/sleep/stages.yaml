@@ -1,17 +1,55 @@
 ---
 type: custom:tailwind-template-card
-parse_jinja: true
-ignore_line_breaks: true
 card_mod:
-  style: |-
-    ha-card { box-shadow: none !important; border: none !important; }
-content: |-
-  {% set groups = [('Withings',['sensor.withings_rem_sleep','sensor.withings_light_sleep','sensor.withings_deep_sleep'],60),('WHOOP',['sensor.whoop_thomas_sleep_rem_sleep_time','sensor.whoop_thomas_sleep_light_sleep_time','sensor.whoop_thomas_sleep_sws_time'],0.0166666666666667)] %}
-  <div class="p-3"><div class="text-sm font-semibold mb-2">Sleep stages · latest reports</div>
-  {% for source, entities, divisor in groups %}
-  {% set ns = namespace(values=[], valid=true,total=0) %}
-  {% for e in entities %}{% set v = states(e)|float(none) %}{% if v is none or v < 0 %}{% set ns.valid=false %}{% else %}{% set ns.values=ns.values+[v/divisor] %}{% set ns.total=ns.total+v/divisor %}{% endif %}{% endfor %}
-  <div class="mt-2 text-sm font-medium">{{ source }} · {% if ns.valid %}{% set m=ns.total|round(0)|int %}{{ m//60 }}h {{ m%60 }}m{% else %}—{% endif %}</div>
-  {% if ns.valid and ns.total>0 %}<div class="flex rounded-full overflow-hidden mt-1" style="height:9px">{% for v in ns.values %}<div style="width:{{ v/ns.total*100 }}%;background:{{ ['#38bdf8','#818cf8','#a855f7'][loop.index0] }}"></div>{% endfor %}</div>
-  <div class="grid grid-cols-3 gap-1 mt-1">{% for v in ns.values %}{% set m=v|round(0)|int %}<div class="text-xs"><span style="color:{{ ['#38bdf8','#818cf8','#a855f7'][loop.index0] }}">{{ ['REM','Light','Deep'][loop.index0] }}</span><div>{{ m//60 }}h {{ m%60 }}m</div></div>{% endfor %}</div>{% endif %}{% endfor %}
-  <div class="text-xs opacity-65 mt-2">Stage sums exclude awake time. Bars show proportions, not chronological stages. Sessions may differ.</div></div>
+  style: 'ha-card { box-shadow: none !important; border: none !important; }'
+content: |
+  <div style="padding:6px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums"><div data-main>Waiting for data…</div></div>
+parse_jinja: false
+entities:
+  - sensor.whoop_thomas_sleep_light_sleep_time
+  - sensor.whoop_thomas_sleep_rem_sleep_time
+  - sensor.whoop_thomas_sleep_sws_time
+  - sensor.withings_deep_sleep
+  - sensor.withings_light_sleep
+  - sensor.withings_rem_sleep
+bindings:
+  - selector: '[data-main]'
+    type: html
+    bind: |
+      return (() => {
+        const raw=id=>hass.states[id]?.state;
+        const attrs=id=>hass.states[id]?.attributes||{};
+        const useful=v=>typeof v==='number'?Number.isFinite(v):typeof v==='string'&&v.trim()!==''&&!['unknown','unavailable','none','null','nan','infinity','-infinity','undefined'].includes(v.trim().toLowerCase());
+        const num=v=>useful(v)&&Number.isFinite(Number(v))?Number(v):null;
+        const obj=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+        const get=(id,k)=>useful(raw(id))?attrs(id)[k]:null;
+        const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        const fmt=(v,d=2)=>num(v)===null?'—':num(v).toLocaleString('en-AU',{maximumFractionDigits:d});
+        const delta=v=>num(v)===null?'—':(num(v)>0?'+':'')+num(v).toFixed(2);
+        const withUnit=(v,u,d=2)=>num(v)===null?'—':fmt(v,d)+(u?' '+u:'');
+        const stamp=v=>{if(!useful(v))return null;const n=num(v);const t=n!==null?(n<1e11?n*1000:n):Date.parse(v);return Number.isFinite(t)&&t>0&&t<=8.64e15?t:null;};
+        const local=(v,year=false,dateOnly=false)=>{const t=stamp(v);if(t===null)return '—';try{return new Intl.DateTimeFormat('en-AU',{timeZone:hass.config?.time_zone||'Australia/Sydney',day:'numeric',month:'short',...(year?{year:'numeric'}:{}),...(!dateOnly?{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}:{})}).format(t);}catch{return '—';}};
+        const mins=(id,fallback)=>{const n=num(raw(id)),u=attrs(id).unit_of_measurement||fallback;return n===null||n<0||!['s','min','h'].includes(u)?null:n*({s:1/60,min:1,h:60}[u]);};
+        const duration=v=>num(v)===null||v<0?'—':Math.floor(Math.round(v)/60)+'h '+String(Math.round(v)%60).padStart(2,'0')+'m';
+        const BLUE='#60a5fa',PURPLE='#a78bfa',AMBER='#fbbf24',GREEN='#4ade80',MUTED='var(--secondary-text-color)';
+        const heading=(label,sub='')=>'<div style="display:flex;gap:8px;justify-content:space-between;align-items:baseline;margin:1px 0 5px"><strong style="font-size:12px;color:var(--secondary-text-color)">'+esc(label)+'</strong><span style="font-size:11px;color:var(--secondary-text-color);text-align:right">'+esc(sub)+'</span></div>';
+        const note=t=>'<div style="font-size:11px;color:var(--secondary-text-color);margin-top:4px;line-height:1.3;overflow-wrap:anywhere">'+esc(t)+'</div>';
+        const grid=cells=>'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:4px">'+cells.join('')+'</div>';
+        const cell=(label,detail,value,colour=BLUE,extra='')=>'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0;padding:6px 8px;border-radius:6px;background:rgba(128,128,128,.065)"><div style="min-width:0;flex:1"><div style="font-size:12px;font-weight:550;line-height:1.25;overflow-wrap:anywhere">'+esc(label)+'</div>'+(detail?'<div style="font-size:10px;line-height:1.3;color:var(--secondary-text-color);overflow-wrap:anywhere;margin-top:2px">'+detail+'</div>':'')+'</div><div style="max-width:48%;text-align:right;overflow-wrap:anywhere"><strong style="font-size:16px;line-height:1.2;color:'+colour+'">'+esc(value)+'</strong>'+extra+'</div></div>';
+        const small=t=>'<div style="font-size:10px;line-height:1.3;color:var(--secondary-text-color)">'+esc(t)+'</div>';
+        const table=(heads,rows)=>'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px;line-height:1.2"><thead style="color:var(--secondary-text-color);font-size:10px"><tr>'+heads.map((x,i)=>'<th style="padding:3px;text-align:'+(i?'right':'left')+'">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr style="border-top:1px solid rgba(128,128,128,.13)">'+r.map((x,i)=>'<td style="padding:4px 3px;vertical-align:middle;overflow-wrap:anywhere;text-align:'+(i?'right':'left')+'">'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+        const bar=(parts,height=6)=>'<div style="height:'+height+'px;margin-top:4px;display:flex;overflow:hidden;border-radius:5px;background:rgba(128,128,128,.14)">'+parts.filter(([x])=>Number.isFinite(x)&&x>=0).map(([x,c])=>'<div style="width:'+Math.min(100,x)+'%;background:'+c+'"></div>').join('')+'</div>';
+
+        const groups=[["Withings", ["sensor.withings_rem_sleep", "sensor.withings_light_sleep", "sensor.withings_deep_sleep"], "s", "#a78bfa"], ["WHOOP", ["sensor.whoop_thomas_sleep_rem_sleep_time", "sensor.whoop_thomas_sleep_light_sleep_time", "sensor.whoop_thomas_sleep_sws_time"], "h", "#4ade80"]];
+
+        const stageNames=['REM','Light','Deep'],colours=['#38bdf8','#818cf8','#a855f7'];
+        return heading('Sleep stages · latest reports')+groups.map(([source,ids,u])=>{
+         const vs=ids.map(id=>mins(id,u)),valid=vs.every(v=>v!==null),total=valid?vs.reduce((a,b)=>a+b,0):null;
+         let out=cell(source,'',duration(total),PURPLE);
+         if(valid&&total>0){
+          out+=bar(vs.map((v,i)=>[100*v/total,colours[i]]),8);
+          out+='<div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;font-size:11px;margin:3px 0 6px">'+vs.map((v,i)=>'<span><span style="color:'+colours[i]+'">'+stageNames[i]+'</span> '+esc(duration(v))+'</span>').join('')+'</div>';
+         }
+         return out;
+        }).join('')+note('Stage sums exclude awake time. Bars show proportions, not chronological stages. Sessions may differ.');
+      })();

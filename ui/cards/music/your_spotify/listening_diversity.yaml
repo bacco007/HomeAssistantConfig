@@ -1,5 +1,6 @@
 ---
 type: custom:statistics-graph-chart-card
+height: 190
 title: Monthly listening diversity
 group_by: month
 hours_to_show: 17520

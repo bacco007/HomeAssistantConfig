@@ -14,65 +14,39 @@ cards:
     parse_jinja: true
     ignore_line_breaks: true
     card_mod:
-      style: |-
-        ha-card { box-shadow: none !important; min-width: 0; overflow: hidden; }
+      style: 'ha-card { box-shadow: none !important; min-width: 0; overflow: hidden; }'
     content: |-
       {% macro value(e, digits=none) -%}
         {%- set s=states(e) -%}
         {%- set u=state_attr(e,'unit_of_measurement') or '' -%}
-        {%- if s in ['unknown','unavailable','none','None',''] -%}—
+        {%- if s|lower in ['unknown','unavailable','none','','nan','inf','-inf','infinity','-infinity'] -%}—
         {%- elif digits is not none and s|float(none) is not none -%}
           {{- '%.*f'|format(digits,s|float) }}{{ ' '~u if u else '' }}
         {%- else -%}
-          {{- s|replace('_',' ')|truncate(80,true,'…')|e }}{{ ' '~u|e if u else '' }}
+          {{- s|replace('_',' ')|truncate(100,true,'…') }}{{ ' '~u if u else '' }}
         {%- endif -%}
       {%- endmacro %}
-      {% macro metric(label,e,colour='var(--primary-text-color)',digits=none) %}
-        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
-          <div class="text-xs opacity-70">{{ label|e }}</div>
-          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ value(e,digits) }}</div>
-        </div>
-      {% endmacro %}
-      {% macro textmetric(label,text,colour='var(--primary-text-color)') %}
-        <div style="background:rgba(128,128,128,.075);border-radius:9px;padding:9px;min-width:0;overflow-wrap:anywhere">
-          <div class="text-xs opacity-70">{{ label|e }}</div>
-          <div class="text-base font-semibold" style="color:{{ colour }};font-variant-numeric:tabular-nums">{{ text|e }}</div>
-        </div>
-      {% endmacro %}
-      {% macro status(label,e,on,off,good='on') %}
-        {% set s=states(e) %}
-        <div class="flex justify-between items-center gap-2 py-1.5" style="border-bottom:1px solid rgba(128,128,128,.12)">
-          <span class="text-sm">{{ label|e }}</span>
-          <span class="text-xs font-semibold" style="color:{{ '#4ade80' if s==good else '#fbbf24' if s in ['on','off'] else 'var(--secondary-text-color)' }}">{{ on|e if s=='on' else off|e if s=='off' else 'Unavailable' }}</span>
-        </div>
-      {% endmacro %}
-      {% macro bar(label,e,colour='#60a5fa') %}
+      {% macro bar(label,e,colour='#60a5fa') -%}
         {% set n=states(e)|float(none) %}
-        <div class="mt-2">
-          <div class="flex justify-between text-xs"><span>{{ label|e }}</span><span class="font-semibold">{{ value(e,0) }}</span></div>
-          <div style="height:6px;background:rgba(128,128,128,.17);border-radius:8px;overflow:hidden;margin-top:4px">
-          {% if n is not none %}<div style="height:100%;width:{{ [100,[0,n]|max]|min }}%;background:{{ colour }}"></div>{% endif %}
+        {% set ok=n is not none and 0<=n<=100 and state_attr(e,'unit_of_measurement')=='%' %}
+        {% set c=('#f87171' if n<=10 else '#fbbf24' if n<=20 else '#4ade80') if ok and label in ['Battery level','Filter remaining'] else colour %}
+        <div style="padding:5px 2px">
+          <div style="display:flex;justify-content:space-between;gap:6px;font-size:12px"><span style="color:var(--secondary-text-color)">{{ label|e }}</span><strong style="color:{{ c if ok else 'var(--primary-text-color)' }}">{{ value(e,0)|e }}</strong></div>
+          <div style="height:4px;background:rgba(128,128,128,.20);border-radius:4px;overflow:hidden;margin-top:4px">
+            {% if ok %}<div style="height:100%;width:{{ n }}%;background:{{ c }}"></div>{% endif %}
           </div>
         </div>
-      {% endmacro %}
-      {% macro date(e) -%}
-        {%- set d=as_datetime(states(e),none) -%}
-        {{- as_local(d).strftime('%d %b %Y · %H:%M') if d is not none else '—' -}}
-      {%- endmacro %}
-      {% macro uptime(e) -%}
-        {%- set s=states(e)|int(none) -%}
-        {{- (s//86400)~'d '~((s%86400)//3600)~'h' if s is not none and s>=0 else '—' -}}
       {%- endmacro %}
 
-      <div class="p-3" style="min-width:0;overflow-wrap:anywhere">
+      <div style="padding:8px 12px;min-width:0;overflow-wrap:anywhere">
       {% for name,battery,charge,storage,con,version in [
        ('iPhone 17 Pro Max','sensor.tbiphone17promax_battery_level','sensor.tbiphone17promax_battery_state','sensor.tbiphone17promax_storage','sensor.tbiphone17promax_connection_type','sensor.tbiphone17promax_app_version'),
        ('iPad Pro M4','sensor.ipad_battery_level','sensor.ipad_battery_state','sensor.ipad_storage','sensor.ipad_connection_type','sensor.tbipadprom4_app_version')] %}
-      <div class="rounded-lg p-2 mb-2" style="background:rgba(96,165,250,.06)">
-       <div class="flex justify-between items-center"><div class="font-semibold">{{ name }}</div><div class="text-xl font-semibold" style="color:#7eb5e8">{{ value(battery,0) }}</div></div>
-       <div class="text-xs opacity-70">{{ value(charge) }} · {{ value(con) }}</div>
+      <div style="padding:6px 0;border-bottom:1px solid rgba(128,128,128,.15)">
+       <div class="flex justify-between items-center"><div class="font-semibold">{{ name }}</div><div class="text-lg font-semibold" style="color:{{ '#f87171' if states(battery)|float(101)<=10 else '#fbbf24' if states(battery)|float(101)<=20 else 'var(--primary-text-color)' }}">{{ value(battery,0)|e }}</div></div>
+       <div class="text-xs opacity-70">{{ value(charge)|e }} · {{ value(con)|e }}</div>
        {{ bar('Available storage',storage,'#a78bfa') }}
-       <div class="text-xs opacity-60 mt-2">Companion app {{ value(version) }}</div>
+       <div class="text-xs opacity-60 mt-2">Companion app {{ value(version)|e }}</div>
       </div>
       {% endfor %}
       </div>

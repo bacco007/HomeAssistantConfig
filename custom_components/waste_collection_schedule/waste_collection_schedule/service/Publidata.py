@@ -63,6 +63,7 @@ TYPE_MAP = {
     "enc": wt.BULKY_WASTE,
     "dv": wt.GARDEN_WASTE,
     "bio": wt.ORGANIC,
+    "alim": wt.FOOD_WASTE,
     "verre": wt.GLASS,
     "sapin": wt.OTHER,
     "jrm": wt.PAPER,
@@ -176,8 +177,15 @@ def _part(part: str) -> dict:
         return _months(part)
     if any(day in part for day in _WEEKDAYS):
         return _weekdays(part)
-    if re.match(r"^(\d{1,2})([,-]\d{1,2})*$", part):
-        return {"bymonthday": [int(d) for d in re.split("[,-]", part)]}
+    if re.fullmatch(r"\d{1,2}(?:-\d{1,2})?(?:,\d{1,2}(?:-\d{1,2})?)*", part):
+        days: list[int] = []
+        for item in part.split(","):
+            first, _, last = item.partition("-")
+            span = range(int(first), int(last or first) + 1)
+            if not span:  # rrule would read an empty list as every day
+                raise ValueError(f"Invalid day range: {item}")
+            days.extend(span)
+        return {"bymonthday": days}
     if re.match(r"^(\d{2}:\d{2})|(24/7)", part):
         return {}  # the time of day is not used
     raise ValueError(f"Invalid part: {part}")
@@ -196,8 +204,9 @@ def _week_numbers(text: str) -> dict:
     return {"byweekno": weeks}
 
 
+_DATED_RANGE = r"\d{4} \w+ \d{1,2}-\d{4} \w+ \d{1,2}"
 _RANGE = (
-    r"^(\d{4} \w+ \d{1,2}-\d{4} \w+ \d{1,2})(.*)",  # 2024 Jan 01-2024 May 12
+    rf"^({_DATED_RANGE})(.*)",  # 2024 Jan 01-2024 May 12
     r"^(\w+ \d{1,2}-\w+ \d{1,2})(.*)",  # Jan 01-Mar 14
 )
 
@@ -218,7 +227,19 @@ def _date_range(text: str, default_year: int) -> tuple[dict, str] | None:
     return None
 
 
-def _rule(schedule: dict, now: datetime) -> rrule:
+def _rules(schedule: dict, now: datetime) -> list[rrule]:
+    # A comma can separate complete date ranges with a shared weekday or time.
+    text = schedule["opening_hours"]
+    ranges = re.match(rf"^({_DATED_RANGE}(?:,\s*{_DATED_RANGE})+)(.*)", text)
+    if ranges:
+        return [
+            _rule(schedule, now, span.strip() + ranges[2])
+            for span in ranges[1].split(",")
+        ]
+    return [_rule(schedule, now, text)]
+
+
+def _rule(schedule: dict, now: datetime, text: str) -> rrule:
     start = (
         datetime.strptime(schedule["start_at"], _TIMESTAMP)
         if schedule.get("start_at")
@@ -229,7 +250,6 @@ def _rule(schedule: dict, now: datetime) -> rrule:
         end = datetime.strptime(schedule["end_at"], _TIMESTAMP)
     else:
         end = now + timedelta(days=365)
-    text = schedule["opening_hours"]
     kwargs: dict[str, Any] = {"freq": MONTHLY, "dtstart": start, "until": end}
 
     ranged = _date_range(text, start.year if start else now.year)
@@ -258,17 +278,23 @@ def _rule(schedule: dict, now: datetime) -> rrule:
 
 
 def _listed_dates(text: str) -> list[datetime]:
-    """``2025 Jan 17,2026 Jan 16 06:00-23:59``: Publidata's malformed date list."""
+    """Publidata's malformed date lists, where a year may be left out after the
+    first date: ``2025 Jan 17,2026 Jan 16 06:00-23:59`` or
+    ``2026 Jan 19,Feb 16 06:00-22:00``.
+    """
+    item = r"(?:\d{4} )?[A-Za-z]{3} \d{1,2}"
     pattern = (
-        r"^(?:\d{4} [A-Za-z]{3} \d{1,2})(?:,\d{4} [A-Za-z]{3} \d{1,2})+"
-        r"(?: \d{2}:\d{2}-\d{2}:\d{2})?$"
+        rf"^\d{{4}} [A-Za-z]{{3}} \d{{1,2}}(?:,{item})+"
+        r"(?: \d{2}:\d{2}-\d{2}:\d{2}| off\b.*)?$"
     )
     if not text or not re.match(pattern, text.strip()):
         return []
-    return [
-        datetime.strptime(token + " +0000", "%Y %b %d %z")
-        for token in re.findall(r"\d{4} [A-Za-z]{3} \d{1,2}", text)
-    ]
+    dates: list[datetime] = []
+    year = ""
+    for given, day in re.findall(r"(?:(\d{4}) )?([A-Za-z]{3} \d{1,2})", text):
+        year = given or year
+        dates.append(datetime.strptime(f"{year} {day} +0000", "%Y %b %d %z"))
+    return dates
 
 
 _ADDS = ("regular", "exception")
@@ -284,11 +310,11 @@ def collection_dates(
     for schedule in schedules:
         kind = schedule.get("schedule_type")
         try:
-            rule = _rule(schedule, now)
-            if kind in _ADDS:
-                rules.rrule(rule)
-            elif kind in _REMOVES:
-                rules.exrule(rule)
+            for rule in _rules(schedule, now):
+                if kind in _ADDS:
+                    rules.rrule(rule)
+                elif kind in _REMOVES:
+                    rules.exrule(rule)
             continue
         except Exception as err:
             listed = _listed_dates(schedule.get("opening_hours", ""))
